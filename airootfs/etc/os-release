@@ -1,9 +1,9 @@
 NAME="SimulationOS"
-PRETTY_NAME="SimulationOS Alpha"
+PRETTY_NAME="SimulationOS"
 ID=simulationos
 ID_LIKE=arch
 BUILD_ID=rolling
-ANSI_COLOR="38;2;23;147;209"
+ANSI_COLOR="38;2;127;220;255"
 HOME_URL="https://github.com/HaiderBassem/SimulationOS"
 DOCUMENTATION_URL="https://github.com/HaiderBassem/SimulationOS/blob/main/README.md"
 SUPPORT_URL="https://github.com/HaiderBassem/SimulationOS/issues"

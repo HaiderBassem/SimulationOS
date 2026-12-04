@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# SimulationOS memory guardian, started once per session by simos-session.
+#
+# When memory runs low, Linux either freezes for a while or kills a random
+# browser tab. This warns you first, names the app that uses the most memory,
+# and offers to close it properly (it can save its state, unlike a kill).
+#
+#   simos-memory          run
+#   simos-memory top      memory used per open app (the windows you see)
+#   simos-memory close    pick an app from a menu and close it
+#
+# Settings (simos.conf): MEMORY_WARN=10 - warn when less than this % of
+# RAM + swap is left; 0 turns the guardian off.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+# "MB<TAB>pid<TAB>app" per window, biggest first. An app's memory is its own
+# plus all its child processes (browser tabs, renderers, language servers).
+top_apps() {
+    local clients
+    clients="$(hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.pid > 0) | "\(.pid)\t\(.class)"' | sort -u)"
+    [ -n "$clients" ] || return 0
+    ps -eo pid=,ppid=,rss= | awk -v clients="$clients" '
+        BEGIN { n = split(clients, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, "\t"); app[f[1]] = f[2] } }
+        { parent[$1] = $2; rss[$1] = $3 }
+        END {
+            for (p in rss) {
+                q = p
+                for (d = 0; d < 64 && q > 1; d++) { if (q in app) { total[q] += rss[p]; break } q = parent[q] }
+            }
+            for (q in total) printf "%d\t%s\t%s\n", total[q] / 1024, q, app[q]
+        }' | sort -rn
+}
+
+pretty() {  # kitty -> Kitty, org.gnome.Nautilus -> Nautilus
+    local n="${1##*.}"; printf '%s' "${n^}"
+}
+
+# Pick an app from a menu and close it politely (it can save its session).
+close_menu() {
+    local choice pid
+    choice="$( { top_apps | head -12 | while IFS=$'\t' read -r m p a; do
+                printf '%6d MB   %s   [%s]\n' "$m" "$(pretty "$a")" "$p"; done
+              # Containers are not windows, but often the biggest users.
+              n="$(docker ps -q 2>/dev/null | grep -c .)"
+              [ "${n:-0}" -gt 0 ] && simos_has simos-dev && printf '%6s      %s   [dev]\n' "" "Docker: stop $n containers (dev mode)"; } |
+              wofi --dmenu --prompt "Close which app?" --lines 13 --width 420 --cache-file /dev/null)" || return 0
+    pid="${choice##*[}"; pid="${pid%]}"
+    [ "$pid" = dev ] && { simos-dev stop >/dev/null; return 0; }
+    [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null &&
+        simos_osd memory edit-delete "Closed $(sed 's/^ *[0-9]* MB *//; s/ *\[.*//' <<<"$choice")"
+}
+
+if [ "${1:-}" = close ]; then close_menu; exit 0; fi
+if [ "${1:-}" = top ]; then
+    top_apps | while IFS=$'\t' read -r mb _ app; do printf '%6d MB  %s\n' "$mb" "$(pretty "$app")"; done
+    exit 0
+fi
+
+WARN="$(simos_get MEMORY_WARN 10)"
+[ "$WARN" -gt 0 ] 2>/dev/null || exit 0
+
+exec 9>"$SIMOS_RUNTIME/memory.lock"
+flock -n 9 || exit 0
+nap() { sleep "$1" 9>&-; }
+
+# Percent of RAM + swap still available.
+left_pct() {
+    awk '/^MemTotal:/ {t+=$2} /^SwapTotal:/ {t+=$2} /^MemAvailable:/ {a+=$2} /^SwapFree:/ {a+=$2}
+         END { if (t) printf "%d", a * 100 / t; else print 100 }' /proc/meminfo
+}
+# Share of the last 10 s in which every task waited on memory (thrashing).
+stall() { awk '/^full/ { split($2, f, "="); printf "%d", f[2] }' /proc/pressure/memory 2>/dev/null || echo 0; }
+
+warned_at=0
+while nap 5; do
+    left="$(left_pct)"; st="$(stall)"
+    if [ "$left" -ge $(( WARN + 5 )) ] && [ "$st" -lt 5 ]; then warned_at=0; continue; fi
+    [ "$left" -lt "$WARN" ] || [ "$st" -ge 20 ] || continue
+    # At most one warning every 2 minutes.
+    [ $(( SECONDS - warned_at )) -ge 120 ] || [ "$warned_at" = 0 ] || continue
+    warned_at=$SECONDS
+
+    IFS=$'\t' read -r mb pid app < <(top_apps | head -1)
+    if [ -z "${pid:-}" ]; then
+        simos_notify -u critical -i dialog-warning "Memory almost full" "Only $left% left. Close something you don't need."
+        continue
+    fi
+    name="$(pretty "$app")"
+    (
+        # mako: left click runs the "default" action, right click dismisses.
+        act="$(notify-send -a SimulationOS -u critical -i dialog-warning \
+            -h string:x-canonical-private-synchronous:simos-memory -A default="Choose an app to close" \
+            "Memory almost full ($left% left)" \
+            "$name is using $(awk -v m="$mb" 'BEGIN { printf "%.1f", m / 1024 }') GB. Click to choose an app to close before the desktop freezes.")"
+        [ "$act" = default ] && exec "$0" close
+    ) 9>&- &
+done

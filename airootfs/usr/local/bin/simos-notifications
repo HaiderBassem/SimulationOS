@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SimulationOS notification history (right click the bell in the bar).
+# Lists what you missed, newest first; pick one to copy its text, or bring
+# back the last one, clear them all, or switch Do Not Disturb.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+dnd="$(makoctl mode 2>/dev/null | grep -qx do-not-disturb && echo on || echo off)"
+mapfile -t items < <(makoctl history -j 2>/dev/null | jq -r '
+    .[] | select(.app_name != "SimulationOS-OSD")
+        | "\(.app_name)\t\(.summary)\t\((.body // "") | gsub("\\s+"; " ") | .[0:90])"' | head -40)
+
+lines=("󰂚  Show the last one again" "󰂛  Do Not Disturb: $dnd")
+for it in "${items[@]}"; do
+    IFS=$'\t' read -r app sum body <<<"$it"
+    lines+=("$sum  ·  $app${body:+  ·  $body}")
+done
+[ ${#items[@]} -gt 0 ] || lines+=("(nothing in the history)")
+
+c="$(printf '%s\n' "${lines[@]}" | wofi --dmenu --prompt "Notifications" --width 620 --lines 14 --cache-file /dev/null)" || exit 0
+case "$c" in
+    *"Show the last one again") makoctl restore ;;
+    *"Do Not Disturb"*)
+        if [ "$dnd" = on ]; then makoctl mode -r do-not-disturb >/dev/null; else makoctl mode -a do-not-disturb >/dev/null; fi
+        simos_waybar_refresh 12 ;;
+    "(nothing in the history)") ;;
+    *)
+        for i in "${!items[@]}"; do
+            [ "${lines[$((i + 2))]}" = "$c" ] || continue
+            IFS=$'\t' read -r app sum body <<<"${items[$i]}"
+            printf '%s\n%s' "$sum" "$body" | wl-copy
+            simos_osd notifications edit-copy "Copied  ·  $sum"
+        done ;;
+esac

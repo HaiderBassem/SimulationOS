@@ -1,0 +1,13 @@
+[Unit]
+Description=SimulationOS: nouveau for NVIDIA GPUs the open driver does not support
+Documentation=file:///usr/lib/simulationos/gpu-fallback
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/simulationos/gpu-fallback
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

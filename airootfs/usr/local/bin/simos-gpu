@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# SimulationOS hybrid graphics (Intel/AMD + NVIDIA laptops).
+#
+# The desktop runs on the GPU that drives the screen; the NVIDIA GPU stays
+# powered off (D3cold, ~0 W) until something asks for it.
+#
+#   simos-gpu                 status: driver, power state, which apps use it
+#   simos-gpu run APP [ARGS]  run an app on the NVIDIA GPU
+#   simos-gpu launch          pick an app from the launcher, run it on NVIDIA
+#                             (Super+Shift+D)
+#   simos-gpu waybar          JSON for the bar: shown only while NVIDIA is awake
+#
+# Steam games: Properties > Launch options:  simos-gpu run %command%
+#
+# Nothing here wakes the GPU to look at it (unlike nvidia-smi): it reads the
+# PCI power state from sysfs and which processes hold the GPU's device files.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+DEV=""
+for d in /sys/bus/pci/devices/*; do
+    [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+    case "$(cat "$d/class" 2>/dev/null)" in 0x03*) DEV="$d"; break ;; esac
+done
+
+driver()  { [ -n "$DEV" ] && [ -e "$DEV/driver" ] && basename "$(readlink "$DEV/driver")" || echo none; }
+awake()   { [ "$(cat "$DEV/power/runtime_status" 2>/dev/null)" = active ]; }
+pstate()  { cat "$DEV/power_state" 2>/dev/null || cat "$DEV/power/runtime_status" 2>/dev/null; }
+# Name from the PCI ID database: asking the card itself (lspci) would wake it.
+model()   {
+    local id; id="$(cat "$DEV/device")"; id="${id#0x}"
+    awk -v id="$id" '/^10de/ { v = 1; next } /^[0-9a-f]/ { v = 0 } v && $1 == id { $1 = ""; sub(/^ /, ""); print; exit }' \
+        /usr/share/hwdata/pci.ids 2>/dev/null | sed 's/.*\[\(GeForce [^]]*\)\].*/\1/'
+}
+
+# The NVIDIA GPU's own DRM nodes (card*/renderD*) as /dev paths.
+nv_nodes() {
+    local n
+    for n in "$DEV"/drm/card* "$DEV"/drm/renderD*; do [ -e "$n" ] && echo "/dev/dri/${n##*/}"; done
+}
+
+# Names of your processes that have the NVIDIA GPU open (keeping it awake).
+users() {
+    local args=() n
+    for n in /dev/nvidia[0-9]* $(nv_nodes); do [ -e "$n" ] && args+=(-o -lname "$n"); done
+    [ ${#args[@]} -gt 0 ] || return 0
+    find /proc/[0-9]*/fd -maxdepth 1 \( "${args[@]:1}" \) -printf '%h\n' 2>/dev/null |
+        sort -u | while read -r fd; do cat "${fd%/fd}/comm" 2>/dev/null; done | sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+
+run_on_nvidia() {
+    [ $# -gt 0 ] || { echo "usage: simos-gpu run APP [ARGS...]" >&2; exit 2; }
+    case "$(driver)" in
+        nvidia)
+            export __NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only \
+                   __GLX_VENDOR_LIBRARY_NAME=nvidia __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+            ;;
+        nouveau) export DRI_PRIME=1 ;;   # works, but slowly: install the NVIDIA driver
+        *) echo "simos-gpu: no NVIDIA GPU driver loaded; running normally" >&2 ;;
+    esac
+    exec "$@"
+}
+
+case "${1:-status}" in
+    run) shift; run_on_nvidia "$@" ;;
+
+    launch)
+        # wofi prints the app's command instead of starting it.
+        cmd="$(wofi --show drun --prompt "Run on NVIDIA" -D drun-print_command=true)" || exit 0
+        cmd="$(sed -E 's/ %[fFuUdDnNickvm]//g; s/%%/%/g' <<<"$cmd")"
+        [ -n "$cmd" ] || exit 0
+        simos_osd gpu video-display "Starting on NVIDIA  ·  ${cmd%% *}"
+        setsid -f "$0" run sh -c "exec $cmd" >/dev/null 2>&1
+        ;;
+
+    waybar)
+        [ -n "$DEV" ] || { echo '{"text": ""}'; exit 0; }
+        if awake; then
+            u="$(users)"
+            tip="NVIDIA $(model) is on$( [ -n "$u" ] && printf '\\nUsed by: %s' "$u")\\nIt turns off by itself when nothing uses it."
+            [ "$(driver)" = nvidia ] || tip="$tip\\nDriver: $(driver)"
+            printf '{"text": "󰢮", "tooltip": "%s", "class": "active"}\n' "$tip"
+        else
+            echo '{"text": "", "class": "off"}'
+        fi
+        ;;
+
+    status)
+        [ -n "$DEV" ] || { echo "No NVIDIA GPU."; exit 0; }
+        printf 'GPU      %s\n' "$(model)"
+        printf 'Driver   %s' "$(driver)"
+        [ "$(driver)" = nvidia ] && printf ' %s' "$(cat /sys/module/nvidia/version 2>/dev/null)"
+        echo
+        printf 'Power    %s (%s)\n' "$(pstate)" "$(awake && echo "on" || echo "off, using no power")"
+        printf 'Runtime  power management %s\n' "$( [ "$(cat "$DEV/power/control" 2>/dev/null)" = auto ] && echo on || echo "OFF: the GPU never sleeps")"
+        printf 'Desktop  %s\n' "${AQ_DRM_DEVICES:-all GPUs}"
+        u="$(users)"; printf 'Used by  %s\n' "${u:-nothing}"
+        ;;
+
+    -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0" ;;
+    *) echo "usage: simos-gpu [status|run APP|launch|waybar]" >&2; exit 2 ;;
+esac

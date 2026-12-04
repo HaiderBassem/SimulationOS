@@ -1,0 +1,12 @@
+[Unit]
+Description=SimulationOS battery charge limit
+Documentation=file:///usr/local/bin/simos-battery
+After=systemd-udev-settle.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/simulationos/charge-limit-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

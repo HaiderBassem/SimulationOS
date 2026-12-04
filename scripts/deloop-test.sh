@@ -129,18 +129,33 @@ gate "Calamares and every module resolve their libraries${MISSING:+ (missing: $M
 gate "Calamares config has a qml directory"   "inroot test -d '$CALDIR/qml/.'"
 for mod in $(sed -n '/^sequence:/,/^branding:/p' "$R$CALDIR/settings.conf" \
              | grep -E '^[[:space:]]+-[[:space:]]' | sed 's/^[[:space:]]*-[[:space:]]*//; s/@.*//' | sort -u); do
-    gate "Calamares module '$mod' exists in the package" "[ -d '$R/usr/lib/calamares/modules/$mod' ]"
+    if [ -d "$R$CALDIR/jobs/$mod" ]; then
+        gate "SimulationOS job module '$mod' is complete" "[ -f '$R$CALDIR/jobs/$mod/module.desc' ] && [ -f '$R$CALDIR/jobs/$mod/main.py' ]"
+    else
+        gate "Calamares module '$mod' exists in the package" "[ -d '$R/usr/lib/calamares/modules/$mod' ]"
+    fi
 done
 gate "helper scripts are executable" \
     "[ -x '$R/usr/local/bin/simulationos-install' ] && [ -x '$R/usr/local/bin/simos-welcome' ] && [ -x '$R/usr/local/bin/simos-wallpaper' ] && [ -x '$R$CALDIR/scripts/simulationos-verify-target' ]"
 
-# Hyprland's own verifier, run on the configuration a new user receives.
+# Hyprland's own verifier, run on the configuration a new user receives, as
+# an unprivileged user like a real session. (As root, Hyprland 0.57 switches
+# its log to /hyprland.log during --verify-config and crashes with SIGSEGV
+# before printing a verdict; CI run 47437057390.)
 mkdir -p "$R/tmp/hyprcheck/.config" "$R/tmp/hyprcheck/run"
 cp -a "$R/etc/skel/.config/hypr" "$R/tmp/hyprcheck/.config/"
 chmod 700 "$R/tmp/hyprcheck/run"
-HYPR_OUT="$(inroot env HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
-            Hyprland --i-am-really-stupid --verify-config 2>&1 | sed -n '/Config parsing result/,$p')"
-printf '%s\n' "$HYPR_OUT" | sed 's/^/    /'
+chown -R 65534:65534 "$R/tmp/hyprcheck"
+HYPR_RAW="$(chroot --userspec=65534:65534 "$R" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin \
+            HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
+            timeout 60 Hyprland --verify-config 2>&1; echo "(exit status $?)")"
+HYPR_OUT="$(printf '%s\n' "$HYPR_RAW" | sed -n '/Config parsing result/,$p')"
+if [ -n "$HYPR_OUT" ]; then
+    printf '%s\n' "$HYPR_OUT" | sed 's/^/    /'
+else
+    # No verdict at all: show what Hyprland did say, so the failure explains itself.
+    printf '%s\n' "$HYPR_RAW" | sed 's/\x1b\[[0-9;]*m//g' | tail -25 | sed 's/^/    | /'
+fi
 gate "Hyprland --verify-config reports 'config ok'" "printf '%s' \"\$HYPR_OUT\" | grep -q 'config ok'"
 rm -rf "$R/tmp/hyprcheck"
 FF_OUT="$(inroot env TERM=xterm-256color fastfetch --pipe false 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
@@ -194,7 +209,7 @@ gate "display-manager still enabled"          "[ -L '$R/etc/systemd/system/displ
 gate "default.target still graphical"         "readlink '$R/etc/systemd/system/default.target' | grep -q graphical"
 gate "SimulationOS identity intact"           "grep -q 'ID=simulationos' '$R/etc/os-release'"
 gate "desktop skel intact for new users"      "[ -f '$R/etc/skel/.config/hypr/hyprland.lua' ] && [ -f '$R/etc/skel/.config/waybar/config.jsonc' ]"
-gate "SimOS wallpapers and logo kept"         "[ -f '$R/usr/share/backgrounds/simulationos/simos-throne.png' ] && [ -f '$R/usr/share/simulationos/fastfetch/logo.txt' ]"
+gate "SimOS wallpapers and logo kept"         "[ -f '$R/usr/share/backgrounds/simulationos/simos-cabin.png' ] && [ -f '$R/usr/share/simulationos/fastfetch/logo.txt' ]"
 gate "NetworkManager still enabled"           "[ -L '$R/etc/systemd/system/multi-user.target.wants/NetworkManager.service' ]"
 
 printf '\n'

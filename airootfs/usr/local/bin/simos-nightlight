@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SimulationOS night light (hyprsunset).
+#
+#   simos-nightlight toggle   on/off now, overriding the schedule (Super+N)
+#   simos-nightlight on|off
+#   simos-nightlight auto     back to the schedule in ~/.config/hypr/hyprsunset.conf
+#   simos-nightlight status   for Waybar (JSON)
+#
+# The schedule (warm from 19:30, normal from 07:00) is hyprsunset's own
+# profile list, so it works with nothing else running.
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+temp="$(simos_get NIGHT_TEMP 4000)"
+flag="$SIMOS_RUNTIME/nightlight"
+
+ensure() {
+    pgrep -u "$(id -u)" -x hyprsunset >/dev/null && return
+    setsid -f hyprsunset >/dev/null 2>&1; sleep 0.4
+}
+
+is_on() {  # current state from the daemon, falling back to our own flag
+    local p; p="$(hyprctl hyprsunset temperature 2>/dev/null)"
+    case "$p" in ''|*[!0-9]*) [ "$(cat "$flag" 2>/dev/null)" = on ] ;; *) [ "$p" -lt 6000 ] ;; esac
+}
+
+on()  { ensure; hyprctl hyprsunset temperature "$temp" >/dev/null; echo on > "$flag"
+        simos_osd nightlight weather-clear-night "Night light on  ·  ${temp}K"; }
+off() { ensure; hyprctl hyprsunset identity >/dev/null; echo off > "$flag"
+        simos_osd nightlight weather-clear "Night light off"; }
+
+case "${1:-toggle}" in
+    toggle) is_on && off || on ;;
+    on) on ;;
+    off) off ;;
+    auto) ensure; hyprctl hyprsunset reset >/dev/null; rm -f "$flag"
+          simos_osd nightlight weather-few-clouds "Night light on schedule" ;;
+    status)
+        if is_on; then printf '{"text":"󰖔","class":"on","tooltip":"Night light on (Super+N)"}\n'
+        else printf '{"text":"󰖨","class":"off","tooltip":"Night light off (Super+N)"}\n'; fi
+        exit 0 ;;
+    *) echo "usage: simos-nightlight toggle|on|off|auto|status" >&2; exit 2 ;;
+esac
+simos_waybar_refresh 9

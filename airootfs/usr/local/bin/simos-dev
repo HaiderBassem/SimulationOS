@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# SimulationOS dev mode: get your memory and battery back from Docker, and
+# bring everything back exactly as it was.
+#
+#   simos-dev            what is running, grouped by project, with memory
+#   simos-dev pick       menu (bar icon, Super+A "Dev mode", memory warning)
+#   simos-dev stop       stop running containers (frees their memory)
+#   simos-dev pause      freeze them (no CPU, battery-friendly; memory kept)
+#   simos-dev resume     start / unfreeze exactly the ones dev mode stopped
+#   simos-dev waybar     JSON for the bar (shown only while something is held)
+#
+# Projects are Docker Compose projects, or the name before the first "-"
+# (shop-db, shop-web -> "shop"). One project at a time:
+#   simos-dev stop shop      simos-dev resume shop
+# Containers listed in DEV_KEEP (simos.conf) are never touched.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+HELD="$SIMOS_STATE/dev-held"     # "id<TAB>name<TAB>project<TAB>stopped|paused"
+KEEP=" $(simos_get DEV_KEEP "") "
+
+docker info >/dev/null 2>&1 || {
+    [ "${1:-}" = waybar ] && { echo '{"text": ""}'; exit 0; }
+    echo "Docker is not running (or you are not in the docker group)."; exit 1; }
+
+# Running containers as "id<TAB>name<TAB>project<TAB>MiB".
+running() {
+    local ids
+    ids="$(docker ps -q)"; [ -n "$ids" ] || return 0
+    join -t $'\t' -j1 \
+        <(docker inspect $ids --format '{{.ID}}	{{.Name}}	{{index .Config.Labels "com.docker.compose.project"}}	{{.State.Status}}' |
+          sed 's#\t/#\t#' | awk -F'\t' -v OFS='\t' '$4 == "running" { p = $3; if (p == "") { p = $2; sub(/[-_].*/, "", p) } print substr($1, 1, 12), $2, p }' | sort) \
+        <(docker stats --no-stream --format '{{.ID}}	{{.MemUsage}}' | awk -F'\t' -v OFS='\t' '
+            { split($2, a, " "); v = a[1]; m = v + 0
+              if (v ~ /GiB/) m *= 1024; else if (v ~ /KiB/) m /= 1024; else if (v ~ /[0-9]B$/ && v !~ /iB/) m /= 1048576
+              print substr($1, 1, 12), int(m) }' | sort)
+}
+
+gb() { awk -v m="$1" 'BEGIN { printf (m >= 1024 ? "%.1f GB" : "%d MB"), (m >= 1024 ? m / 1024 : m) }'; }
+
+hold() {  # $1 stop|pause, $2 optional project
+    local how="$1" proj="${2:-}" id name p mb n=0 total=0 ids=()
+    while IFS=$'\t' read -r id name p mb; do
+        [ -n "$id" ] || continue
+        [ -z "$proj" ] || [ "$p" = "$proj" ] || continue
+        [[ "$KEEP" == *" $name "* ]] && continue
+        ids+=("$id"); n=$((n + 1)); total=$((total + mb))
+        printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$p" "$( [ "$how" = stop ] && echo stopped || echo paused)" >> "$HELD"
+    done < <(running)
+    [ $n -gt 0 ] || { echo "Nothing to $how."; return 0; }
+    if [ "$how" = stop ]; then
+        docker stop -t 20 "${ids[@]}" >/dev/null
+        simos_osd dev media-playback-stop "Dev mode  ·  stopped $n containers  ·  $(gb $total) freed"
+    else
+        docker pause "${ids[@]}" >/dev/null
+        simos_osd dev media-playback-pause "Dev mode  ·  paused $n containers"
+    fi
+    simos_waybar_refresh 14
+    echo "$how: $n containers ($(gb $total))"
+}
+
+resume() {  # $1 optional project
+    local proj="${1:-}" id name p how n=0 rest
+    [ -s "$HELD" ] || { echo "Nothing is held by dev mode."; return 0; }
+    rest="$(mktemp "$SIMOS_STATE/.dev-held.XXXXXX")"
+    while IFS=$'\t' read -r id name p how; do
+        if [ -n "$proj" ] && [ "$p" != "$proj" ]; then printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$p" "$how" >> "$rest"; continue; fi
+        case "$(docker inspect -f '{{.State.Status}}' "$id" 2>/dev/null)" in
+            paused) docker unpause "$id" >/dev/null && n=$((n + 1)) ;;
+            exited|created) docker start "$id" >/dev/null && n=$((n + 1)) ;;
+            running) ;;                       # someone already started it
+            *) echo "  $name no longer exists" ;;
+        esac
+    done < "$HELD"
+    mv -f "$rest" "$HELD"; [ -s "$HELD" ] || rm -f "$HELD"
+    simos_osd dev media-playback-start "Dev mode off  ·  $n containers back"
+    simos_waybar_refresh 14
+    echo "resumed $n containers"
+}
+
+status() {
+    local rows id name p mb
+    rows="$(running)"
+    if [ -n "$rows" ]; then
+        echo "Running:"
+        awk -F'\t' '{ m[$3] += $4; c[$3]++ } END { for (p in m) printf "  %-16s %2d containers  %6d MB\n", p, c[p], m[p] }' <<<"$rows" | sort -k4 -nr
+        printf '  %-16s %2d containers  %6d MB\n' total "$(grep -c . <<<"$rows")" "$(awk -F'\t' '{ s += $4 } END { print s }' <<<"$rows")"
+    else
+        echo "No containers running."
+    fi
+    if [ -s "$HELD" ]; then
+        echo "Held by dev mode (simos-dev resume):"
+        awk -F'\t' '{ c[$3 " (" $4 ")"]++ } END { for (k in c) printf "  %-26s %d\n", k, c[k] }' "$HELD"
+    fi
+}
+
+waybar() {
+    [ -s "$HELD" ] || { echo '{"text": ""}'; return; }
+    local n tip
+    n="$(grep -c . "$HELD")"
+    tip="Dev mode: $n container$( [ "$n" = 1 ] || echo s) held\\n$(awk -F'\t' '{ printf "%s  (%s)\\n", $2, $4 }' "$HELD")\\nClick: bring them back"
+    printf '{"text": "󰡨 %s", "tooltip": "%s", "class": "held"}\n' "$n" "$tip"
+}
+
+pick() {
+    local rows items=() c proj
+    rows="$(running)"
+    if [ -s "$HELD" ]; then items+=("󰐊  Bring everything back ($(grep -c . "$HELD") containers)"); fi
+    if [ -n "$rows" ]; then
+        local total; total="$(awk -F'\t' '{ s += $4 } END { print s }' <<<"$rows")"
+        items+=("󰓛  Stop all: free $(gb "$total")" "󰏤  Pause all: save battery, keep memory")
+        while read -r proj mb cnt; do
+            items+=("󰆧  Stop $proj  ·  $cnt containers  ·  $(gb "$mb")")
+        done < <(awk -F'\t' '{ m[$3] += $4; c[$3]++ } END { for (p in m) print p, m[p], c[p] }' <<<"$rows" | sort -k2 -nr)
+    fi
+    [ ${#items[@]} -gt 0 ] || { simos_notify -i docker "Dev mode" "No containers are running."; return; }
+    c="$(printf '%s\n' "${items[@]}" | wofi --dmenu --prompt "Dev mode" --width 460 --lines $(( ${#items[@]} + 1 )) --cache-file /dev/null)" || return 0
+    case "$c" in
+        *"Bring everything back"*) resume ;;
+        *"Stop all"*)  hold stop ;;
+        *"Pause all"*) hold pause ;;
+        *"Stop "*)     proj="${c#*Stop }"; hold stop "${proj%%  ·*}" ;;
+    esac
+}
+
+case "${1:-status}" in
+    status) status ;;
+    pick)   pick ;;
+    stop)   hold stop "${2:-}" ;;
+    pause)  hold pause "${2:-}" ;;
+    resume) resume "${2:-}" ;;
+    waybar) waybar ;;
+    -h|--help) sed -n '2,18s/^# \{0,1\}//p' "$0" ;;
+    *) echo "usage: simos-dev [status|pick|stop|pause|resume] [project]" >&2; exit 2 ;;
+esac

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""SimulationOS per-window keyboard layout.
+
+Every window remembers the layout you last typed in it (English / Arabic, or
+whatever kb_layout lists): switch to Arabic in a chat, go to the terminal and
+you are back in English, return to the chat and it is Arabic again.
+
+    simos-layout          run (started once per session by simos-session)
+    simos-layout status   is it running, and what it remembers
+
+Settings (simos.conf):
+    LAYOUT_PER_WINDOW=1       0 turns it off
+    LAYOUT_NEW_WINDOW=first   new windows start in the first layout (English);
+                              "keep" leaves them in whatever is active
+"""
+import fcntl
+import json
+import os
+import socket
+import subprocess
+import sys
+
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                      "simulationos", "simos.conf")
+
+
+def setting(key, default):
+    val = default
+    for path in ("/etc/xdg/simulationos/simos.conf", CONFIG):
+        try:
+            with open(path) as f:
+                for line in f:
+                    if line.startswith(key + "="):
+                        val = line.split("=", 1)[1].strip().strip('"')
+        except OSError:
+            pass
+    return val
+
+
+def hyprctl(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True).stdout
+
+
+def main_keyboard():
+    """(name, active index, number of layouts) of the main keyboard."""
+    try:
+        kbs = json.loads(hyprctl("devices", "-j"))["keyboards"]
+    except (ValueError, KeyError):
+        return None, 0, 1
+    kb = next((k for k in kbs if k.get("main")), kbs[0] if kbs else None)
+    if not kb:
+        return None, 0, 1
+    return kb["name"], kb.get("active_layout_index", 0), len(kb.get("layout", "").split(","))
+
+
+def status():
+    try:
+        with open(os.path.join(RUNTIME, "layout.lock")) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        print("not running")
+    except BlockingIOError:
+        print("running: each window keeps its own keyboard layout")
+    except OSError:
+        print("not running")
+
+
+def main():
+    if sys.argv[1:] == ["status"]:
+        return status()
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        return print(__doc__)
+    if setting("LAYOUT_PER_WINDOW", "1") != "1":
+        return
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not sig:
+        sys.exit("simos-layout: not inside Hyprland")
+
+    os.makedirs(RUNTIME, exist_ok=True)
+    lock = open(os.path.join(RUNTIME, "layout.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return  # one per session
+
+    keep_new = setting("LAYOUT_NEW_WINDOW", "first") == "keep"
+    kb_name, current, count = main_keyboard()
+    if count < 2:
+        return  # one layout: nothing to remember
+
+    remembered = {}   # window address -> layout index
+    focused = None
+
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hypr", sig, ".socket2.sock"))
+    buf = b""
+    while True:
+        chunk = sock.recv(65536)
+        if not chunk:
+            return  # Hyprland is gone
+        buf += chunk
+        *lines, buf = buf.split(b"\n")
+        for raw in lines:
+            event, _, data = raw.decode(errors="replace").partition(">>")
+            if event == "activelayout":
+                # One event per keyboard; the main keyboard speaks for all.
+                if data.split(",", 1)[0] == kb_name:
+                    _, current, _ = main_keyboard()
+                    if focused:
+                        remembered[focused] = current
+            elif event == "activewindowv2":
+                addr = data.strip()
+                if not addr or addr == focused:
+                    continue  # empty workspace: keep the layout as it is
+                focused = addr
+                want = remembered.get(addr)
+                if want is None:
+                    want = current if keep_new else 0
+                    remembered[addr] = want
+                if want != current:
+                    hyprctl("switchxkblayout", "all", str(want))
+                    current = want
+            elif event == "closewindow":
+                remembered.pop(data.strip(), None)
+            elif event == "configreloaded":
+                kb_name, current, count = main_keyboard()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

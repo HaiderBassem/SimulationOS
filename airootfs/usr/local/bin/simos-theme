@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""SimulationOS themes: one palette for the whole desktop.
+
+    simos-theme              current theme
+    simos-theme pick         choose from a menu (Super+Shift+T... see Super+/)
+    simos-theme wallpaper    colours taken from the current wallpaper
+    simos-theme auto on|off  follow every wallpaper change automatically
+    simos-theme set NAME     classic | aurora | ember | rose | grape | sand | mono
+    simos-theme list
+
+Waybar, notifications, the launcher, the lock screen, window borders and the
+terminal's accents change together, live. Your files keep their layout: the
+theme swaps its own colours in place and remembers them, so "classic" always
+brings the original look back exactly. kitty's 16 terminal colours are left
+alone, so programs in the terminal look the same.
+"""
+import colorsys
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local/state")), "simulationos")
+CURRENT = os.path.join(STATE, "theme.json")
+WALL = os.path.join(STATE, "wallpaper")
+SIMOS_CONF = os.path.join(CONF, "simulationos", "simos.conf")
+
+FILES = [
+    "waybar/style.css", "wofi/style.css", "mako/config", "hypr/hyprlock.conf",
+    "hypr/theme.lua", "kitty/cosy.conf",
+]
+# The SimulationOS look every theme is measured against.
+CLASSIC = {
+    "base": "0d1626", "surface": "1a2740", "border": "253450", "muted": "5d708c",
+    "subtext": "9fb0c9", "text": "d7e3f4", "accent": "7fdcff", "accent2": "b4befe",
+}
+# Theme roles as (lightness, saturation) in HLS, matching CLASSIC's feel.
+ROLES = {
+    "base": (0.10, 0.48), "surface": (0.18, 0.42), "border": (0.23, 0.37), "muted": (0.46, 0.20),
+    "subtext": (0.71, 0.27), "text": (0.90, 0.58), "accent": (0.75, 1.00), "accent2": (0.85, 0.95),
+}
+PRESETS = {  # name: (accent hue, second accent hue, surface hue)
+    "aurora": (150, 190, 200), "ember": (25, 45, 15), "rose": (340, 290, 320),
+    "grape": (270, 310, 255), "sand": (40, 25, 35), "mono": (215, 215, 215),
+}
+
+
+# ── colour maths ────────────────────────────────────────────────────────────
+def hx(r, g, b):
+    return "%02x%02x%02x" % tuple(max(0, min(255, round(c * 255))) for c in (r, g, b))
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def luminance(h):
+    def lin(c): return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(c) for c in rgb(h))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def build(accent_hue, accent2_hue, tint_hue, chroma=1.0):
+    p = {}
+    for role, (l, s) in ROLES.items():
+        hue = accent_hue if role == "accent" else accent2_hue if role == "accent2" else tint_hue
+        p[role] = hx(*colorsys.hls_to_rgb(hue / 360, l, s * chroma))
+    # Readability: text and accents must stand out from the background.
+    for role, need in (("text", 10), ("subtext", 6), ("accent", 7), ("accent2", 8)):
+        h, l, s = colorsys.rgb_to_hls(*rgb(p[role]))
+        while contrast(p[role], p["base"]) < need and l < 0.97:
+            l += 0.01
+            p[role] = hx(*colorsys.hls_to_rgb(h, l, s))
+    # Every role a distinct value, so themes can always be swapped back.
+    seen = set()
+    for role in p:
+        while p[role] in seen:
+            r, g, b = rgb(p[role])
+            p[role] = hx(r, g, min(1, b + 1 / 255) if b < 1 else b - 1 / 255)
+        seen.add(p[role])
+    return p
+
+
+def from_wallpaper(path):
+    """Dominant vivid hue (and a second one) of an image, via ffmpeg."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "scale=64:64:flags=area",
+                          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True).stdout
+    if len(raw) < 3:
+        raise RuntimeError("could not read the wallpaper")
+    bins = [0.0] * 36
+    hue_sum = [0.0] * 36
+    total_sat = 0.0
+    for i in range(0, len(raw) - 2, 3):
+        r, g, b = raw[i] / 255, raw[i + 1] / 255, raw[i + 2] / 255
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        # Vivid, mid-bright pixels say most about a picture's colour.
+        w = s * (1 - abs(l - 0.5) * 2) ** 0.5
+        total_sat += w
+        k = int(h * 36) % 36
+        bins[k] += w
+        hue_sum[k] += w * h * 360
+    order = sorted(range(36), key=lambda k: bins[k], reverse=True)
+    top = order[0]
+    if bins[top] == 0:
+        return build(215, 215, 215, chroma=0.25), "neutral"
+    h1 = hue_sum[top] / bins[top]
+    h2 = next((hue_sum[k] / bins[k] for k in order[1:]
+               if bins[k] > bins[top] * 0.25 and min(abs(k - top), 36 - abs(k - top)) >= 4), (h1 + 40) % 360)
+    chroma = max(0.35, min(1.0, total_sat / (len(raw) / 3) * 4))
+    return build(h1, h2, h1, chroma), f"hue {round(h1)}°"
+
+
+# ── applying ────────────────────────────────────────────────────────────────
+def load_current():
+    try:
+        with open(CURRENT) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"name": "classic", "palette": CLASSIC}
+
+
+def swap(text, old, new, kitty=False):
+    """Replace each role's old colour with the new one, in every notation."""
+    def hex_pat(h):
+        return re.compile(r"(?i)(?<![0-9a-f])" + h + r"(?=(?:[0-9a-f]{2})?(?![0-9a-f]))")
+
+    def dec_pat(h):
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+        return re.compile(r"rgba?\(\s*%d\s*,\s*%d\s*,\s*%d\s*(?=[,)])" % (r, g, b))
+
+    out = []
+    for line in text.splitlines(keepends=True):
+        if kitty and re.match(r"\s*color\d+\s", line):
+            out.append(line)  # the 16 terminal colours stay as they are
+            continue
+        # Two passes through unique placeholders, so a new colour that equals
+        # another role's old colour is never swapped twice.
+        for i, role in enumerate(old):
+            if role in new and old[role] != new[role]:
+                line = hex_pat(old[role]).sub(f"@@{i}@@", line)
+                line = dec_pat(old[role]).sub(lambda m, i=i: m.group(0)[:m.group(0).index("(") + 1] + f"@@d{i}@@", line)
+        for i, role in enumerate(old):
+            if role in new:
+                line = line.replace(f"@@{i}@@", new[role])
+                r, g, b = (int(new[role][j:j + 2], 16) for j in (0, 2, 4))
+                line = line.replace(f"@@d{i}@@", f"{r}, {g}, {b}")
+        out.append(line)
+    return "".join(out)
+
+
+def apply(name, palette, quiet=False):
+    cur = load_current()
+    old = cur["palette"]
+    backup = os.path.join(STATE, "theme-original")
+    changed = []
+    for rel in FILES:
+        path = os.path.join(CONF, rel)
+        if not os.path.isfile(path):
+            continue
+        with open(path) as f:
+            text = f.read()
+        new_text = swap(text, old, palette, kitty=rel.startswith("kitty/"))
+        if new_text != text:
+            keep = os.path.join(backup, rel)
+            if not os.path.exists(keep):  # the very first version, once
+                os.makedirs(os.path.dirname(keep), exist_ok=True)
+                shutil.copy2(path, keep)
+            tmp = path + ".simos-theme"
+            with open(tmp, "w") as f:
+                f.write(new_text)
+            shutil.copymode(path, tmp)
+            os.replace(tmp, path)
+            changed.append(rel)
+    os.makedirs(STATE, exist_ok=True)
+    with open(CURRENT, "w") as f:
+        json.dump({"name": name, "palette": palette}, f, indent=1)
+    reload_live(palette, changed)
+    if not quiet:
+        osd(f"Theme  ·  {name}")
+    return changed
+
+
+def run(*cmd):
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def reload_live(p, changed):
+    if "waybar/style.css" in changed:
+        run("pkill", "-SIGUSR2", "-x", "waybar")
+    if "mako/config" in changed:
+        run("makoctl", "reload")
+    if "kitty/cosy.conf" in changed:
+        run("pkill", "-SIGUSR1", "-x", "kitty")  # kitty re-reads its config
+    if "hypr/theme.lua" in changed:
+        # Live, without a full reload (which would drop a focus/game mode).
+        run("hyprctl", "eval",
+            'hl.config({ general = { col = { active_border = { colors = { "rgba(%sdd)", "rgba(%sdd)" }, angle = 45 },'
+            ' inactive_border = "rgba(%s24)" } } })' % (p["accent"], p["accent2"], p["accent"]))
+
+
+def osd(text):
+    run("notify-send", "-a", "SimulationOS-OSD", "-u", "low", "-t", "1400", "-i", "preferences-desktop-theme",
+        "-h", "string:x-canonical-private-synchronous:simos-theme", text)
+
+
+# ── settings ────────────────────────────────────────────────────────────────
+def get_setting(key, default=""):
+    val = default
+    for path in ("/etc/xdg/simulationos/simos.conf", SIMOS_CONF):
+        try:
+            for line in open(path):
+                if line.startswith(key + "="):
+                    val = line.split("=", 1)[1].strip().strip('"')
+        except OSError:
+            pass
+    return val
+
+
+def set_setting(key, value):
+    os.makedirs(os.path.dirname(SIMOS_CONF), exist_ok=True)
+    try:
+        lines = [l for l in open(SIMOS_CONF) if not l.startswith(key + "=")]
+    except OSError:
+        lines = []
+    lines.append(f"{key}={value}\n")
+    with open(SIMOS_CONF + ".tmp", "w") as f:
+        f.writelines(lines)
+    os.replace(SIMOS_CONF + ".tmp", SIMOS_CONF)
+
+
+def palette_for(name):
+    if name == "classic":
+        return dict(CLASSIC)
+    if name in PRESETS:
+        a, b, t = PRESETS[name]
+        return build(a, b, t, chroma=0.25 if name == "mono" else 1.0)
+    raise KeyError(name)
+
+
+def theme_wallpaper(quiet=False):
+    wall = os.path.realpath(WALL)
+    if not os.path.isfile(wall):
+        sys.exit("simos-theme: no wallpaper set (simos-wallpaper start)")
+    pal, why = from_wallpaper(wall)
+    apply("wallpaper", pal, quiet)
+    return why
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "status":
+        cur = load_current()
+        auto = get_setting("THEME_FOLLOW_WALLPAPER", "0") == "1"
+        print(f"{cur['name']}{'  (follows the wallpaper)' if auto else ''}")
+        for k, v in cur["palette"].items():
+            print(f"  {k:<8} #{v}")
+    elif cmd == "list":
+        print("\n".join(["wallpaper", "classic", *PRESETS]))
+    elif cmd == "set" and len(sys.argv) > 2:
+        name = sys.argv[2]
+        if name == "wallpaper":
+            theme_wallpaper()
+        else:
+            try:
+                apply(name, palette_for(name))
+            except KeyError:
+                sys.exit(f"simos-theme: unknown theme {name!r} (try: simos-theme list)")
+    elif cmd == "wallpaper":
+        print(theme_wallpaper())
+    elif cmd == "refresh":  # called by simos-wallpaper after a change
+        if get_setting("THEME_FOLLOW_WALLPAPER", "0") == "1":
+            theme_wallpaper(quiet=True)
+    elif cmd == "auto" and len(sys.argv) > 2:
+        on = sys.argv[2] in ("on", "1", "yes")
+        set_setting("THEME_FOLLOW_WALLPAPER", "1" if on else "0")
+        if on:
+            theme_wallpaper()
+        else:
+            osd("Theme no longer follows the wallpaper")
+    elif cmd == "pick":
+        cur = load_current()["name"]
+        auto = get_setting("THEME_FOLLOW_WALLPAPER", "0") == "1"
+        items = [("wallpaper", "󰸉  Match the wallpaper"),
+                 ("auto", "󰑓  Always match the wallpaper: " + ("on" if auto else "off")),
+                 ("classic", "󰏘  Classic (SimulationOS blue)")]
+        items += [(n, f"󰏘  {n.title()}") for n in PRESETS]
+        lines = [t + ("   ✓" if k == cur and not k == "auto" else "") for k, t in items]
+        r = subprocess.run(["wofi", "--dmenu", "--prompt", "Theme", "--lines", str(len(lines) + 1),
+                            "--width", "380", "--cache-file", "/dev/null"],
+                           input="\n".join(lines), capture_output=True, text=True)
+        if r.returncode != 0:
+            return
+        key = next((k for (k, t), l in zip(items, lines) if l == r.stdout.strip()), None)
+        if key == "auto":
+            sys.argv = ["", "auto", "off" if auto else "on"]
+            return main()
+        if key:
+            if key != "wallpaper" and auto:
+                set_setting("THEME_FOLLOW_WALLPAPER", "0")
+            sys.argv = ["", "set", key]
+            return main()
+    elif cmd in ("-h", "--help"):
+        print(__doc__)
+    else:
+        sys.exit("usage: simos-theme [pick|wallpaper|auto on|off|set NAME|list]")
+
+
+if __name__ == "__main__":
+    main()

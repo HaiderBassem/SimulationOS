@@ -97,7 +97,7 @@ else
         head -1 "$f" | grep -q '^#!' || continue
         grep -qF "[\"${f#airootfs}\"]=\"0:0:755\"" profiledef.sh \
             || err "profiledef.sh file_permissions has no 0:0:755 entry for ${f#airootfs}"
-    done < <(find airootfs/usr/local/bin airootfs/usr/share/simulationos/calamares/scripts -type f 2>/dev/null)
+    done < <(find airootfs/usr/local/bin airootfs/usr/lib/simulationos airootfs/usr/share/simulationos/calamares/scripts -type f 2>/dev/null)
     ok
 fi
 
@@ -110,7 +110,7 @@ KPKG=""
 for cand in $(printf '%s\n' "$PKGLIST" \
         | grep -E '^linux(-[a-z0-9]+)*$' \
         | grep -vE '^linux-(firmware|api-headers|atm)' \
-        | grep -vE -- '-headers$'); do
+        | grep -vE -- '-(headers|nvidia|nvidia-open|zfs)$'); do
     KPKG="$cand"
 done
 if [ -z "$KPKG" ]; then
@@ -284,7 +284,6 @@ else
         fi
         prov="$cmd"
         case "$cmd" in
-            nm-applet)       prov=network-manager-applet ;;
             blueman-applet)  prov=blueman ;;
             wl-paste)        prov=wl-clipboard ;;
             wpctl)           prov=wireplumber ;;
@@ -316,14 +315,25 @@ grep -q 'exec_cmd("simos-session")' "$HYPR" 2>/dev/null \
     || err "hyprland.lua does not start simos-session (unordered autostart races the session environment)"
 ok
 
-# Every wallpaper the switcher can select must be shipped.
-if [ -f airootfs/usr/local/bin/simos-wallpaper ]; then
-    for n in $(sed -n 's/^NAMES=(\(.*\))/\1/p' airootfs/usr/local/bin/simos-wallpaper); do
-        [ -f "airootfs/usr/share/backgrounds/simulationos/simos-$n.png" ] \
-            || err "simos-wallpaper offers '$n' but simos-$n.png is not shipped"
-    done
-fi
+# The default wallpaper (simos.conf, and simos-wallpaper's fallback) must be shipped.
+SIMOSCONF=airootfs/etc/xdg/simulationos/simos.conf
+WP="$(sed -n 's/^WALLPAPER=//p' "$SIMOSCONF" 2>/dev/null | tr -d '"' | tail -1)"
+[ -n "$WP" ] && [ ! -f "airootfs/usr/share/backgrounds/simulationos/simos-$WP.png" ] \
+    && err "simos.conf sets WALLPAPER=$WP but simos-$WP.png is not shipped"
+WP="$(sed -n 's/.*simos_get WALLPAPER \([a-z0-9-]*\).*/\1/p' airootfs/usr/local/bin/simos-wallpaper 2>/dev/null | head -1)"
+[ -n "$WP" ] && [ ! -f "airootfs/usr/share/backgrounds/simulationos/simos-$WP.png" ] \
+    && err "simos-wallpaper falls back to '$WP' but simos-$WP.png is not shipped"
 ok
+
+# Files the session loads by name must be shipped in skel.
+for f in theme.lua user.lua hypridle.conf hyprlock.conf; do
+    [ -f "$HYPRDIR/$f" ] || err "$HYPRDIR/$f is missing"
+done
+for f in kitty/kitty.conf kitty/cosy.conf wofi/style.css waybar/style.css mako/config starship.toml; do
+    [ -f "airootfs/etc/skel/.config/$f" ] || err "airootfs/etc/skel/.config/$f is missing (simos-theme and the session expect it)"
+done
+ok
+
 
 # The system-wide fastfetch config (every user, root included) and its logo.
 [ -f airootfs/etc/xdg/fastfetch/config.jsonc ] || err "airootfs/etc/xdg/fastfetch/config.jsonc is missing (fastfetch would show the Arch logo)"
@@ -339,11 +349,71 @@ WB=airootfs/etc/skel/.config/waybar/config.jsonc
 if [ -f "$WB" ]; then
     for h in $(grep -oE '"on-click":[[:space:]]*"[^"]+"' "$WB" | sed 's/.*"\([^"]*\)"$/\1/' | awk '{print $1}' | sort -u); do
         [ -x "airootfs/usr/local/bin/$h" ] && continue
-        case "$h" in nm-connection-editor|pavucontrol) has_pkg "$h" && continue ;; esac
+        case "$h" in
+            nm-connection-editor|pavucontrol|playerctl) has_pkg "$h" && continue ;;
+            hyprctl) has_pkg hyprland && continue ;;
+            makoctl) has_pkg mako && continue ;;
+        esac
         [ "$h" = "activate" ] && continue
         err "waybar runs '$h' on click, which is neither a shipped helper nor a known package binary"
     done
 fi
+ok
+
+# ---------------------------------------------------------------------------
+section "shell, NVIDIA and boot menu"
+# ---------------------------------------------------------------------------
+# fish is the default shell everywhere a new account can come from.
+has_pkg fish || err "packages.x86_64 is missing 'fish', the default shell"
+grep -q '^liveuser:.*:/usr/bin/fish$' airootfs/etc/passwd || err "liveuser's shell is not /usr/bin/fish"
+grep -qE '^[[:space:]]+shell:[[:space:]]*/usr/bin/fish' airootfs/usr/share/simulationos/calamares/modules/users.conf \
+    || err "users.conf does not give new users /usr/bin/fish"
+grep -q '^SHELL=/usr/bin/fish$' airootfs/etc/default/useradd 2>/dev/null || err "/etc/default/useradd does not default to fish"
+[ -f airootfs/etc/fish/conf.d/simulationos.fish ] || err "airootfs/etc/fish/conf.d/simulationos.fish is missing"
+if command -v fish >/dev/null 2>&1; then
+    fish --no-execute airootfs/etc/fish/conf.d/simulationos.fish 2>/dev/null || err "fish syntax error in simulationos.fish"
+fi
+ok
+
+# The NVIDIA driver must come as a matched set for the shipped kernel.
+if has_pkg "${KPKG}-nvidia-open"; then
+    has_pkg nvidia-utils || err "${KPKG}-nvidia-open is shipped without nvidia-utils"
+    [ -f airootfs/etc/systemd/system/simulationos-gpu-fallback.service ] \
+        || err "NVIDIA open driver shipped without the nouveau fallback for older GPUs"
+    for u in nvidia-suspend nvidia-resume nvidia-hibernate; do
+        grep -qs 'ConditionPathExists=/proc/driver/nvidia' "airootfs/etc/systemd/system/$u.service.d/simulationos.conf" \
+            || err "$u.service is enabled for every machine but has no NVIDIA condition"
+    done
+fi
+for p in $(printf '%s\n' "$PKGLIST" | grep -E -- '-nvidia(-open)?$'); do
+    [ "$p" = "${KPKG}-nvidia-open" ] || [ "$p" = "${KPKG}-nvidia" ] \
+        || err "NVIDIA module package '$p' does not match the shipped kernel '$KPKG'"
+done
+ok
+
+# The installed system's GRUB menu is themed and named SimulationOS.
+GRUBCFG=airootfs/usr/share/simulationos/calamares/modules/grubcfg.conf
+THEME="$(sed -n 's/^[[:space:]]*GRUB_THEME:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$GRUBCFG")"
+if [ -n "$THEME" ]; then
+    if [ -f "airootfs$THEME" ]; then
+        TD="$(dirname "airootfs$THEME")"
+        for img in $(sed -n 's/.*\(desktop-image\|pixmap_style\):[[:space:]]*"\([^"*]*\)".*/\2/p; s/.*desktop-image:[[:space:]]*"\([^"]*\)".*/\1/p' "airootfs$THEME" | sort -u); do
+            [ -f "$TD/$img" ] || err "GRUB theme image $img is not shipped in $TD"
+        done
+        for font in $(sed -n 's/.*font[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' "airootfs$THEME" | sed 's/ /_/g' | sort -u); do
+            name="${font//_/ }"
+            grep -qaF "$name" "$TD"/*.pf2 2>/dev/null || err "GRUB theme uses font '$name' but no .pf2 in $TD provides it"
+        done
+    else
+        err "grubcfg.conf sets GRUB_THEME=$THEME, which is not shipped"
+    fi
+fi
+grep -qE 'bootloaderEntryName:[[:space:]]*"SimulationOS"' airootfs/usr/share/simulationos/calamares/branding/simulationos/branding.desc \
+    || err "branding.desc bootloaderEntryName is not \"SimulationOS\" (GRUB would show another name)"
+# One name, no release stage, on every identity surface.
+HITS="$(grep -il 'alpha\|beta' airootfs/etc/os-release airootfs/etc/issue airootfs/etc/motd airootfs/etc/simulationos-release \
+        airootfs/usr/share/simulationos/calamares/branding/simulationos/branding.desc efiboot/loader/entries/*.conf syslinux/*.cfg 2>/dev/null)"
+[ -n "$HITS" ] && err "release-stage wording on an identity surface: $(echo "$HITS" | tr '\n' ' ')"
 ok
 
 # ---------------------------------------------------------------------------
@@ -432,7 +502,27 @@ else
             [ -n "$cfg" ] && [ ! -f "$CALDIR/modules/$cfg" ] \
                 && err "instance '$inst' references missing config $CALDIR/modules/$cfg"
         else
-            if ! printf '%s\n' "$CONFIGLESS" | grep -qx "$base"; then
+            jobdir="$CALDIR/jobs/$base"
+            if [ -d "$jobdir" ]; then
+                # SimulationOS's own job module: well-formed, and found by Calamares.
+                grep -qE "^name:[[:space:]]*\"?$base\"?[[:space:]]*$" "$jobdir/module.desc" 2>/dev/null \
+                    || err "job module $jobdir: module.desc missing or its name is not '$base'"
+                grep -qE '^noconfig:[[:space:]]*true' "$jobdir/module.desc" 2>/dev/null \
+                    || [ -f "$CALDIR/modules/$base.conf" ] \
+                    || err "job module '$base' needs noconfig: true or a config at $CALDIR/modules/$base.conf"
+                script="$(sed -n 's/^script:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$jobdir/module.desc" 2>/dev/null)"
+                [ -f "$jobdir/$script" ] || err "job module '$base': script '$script' not found"
+                # The syntax check needs python3, which the static CI job always
+                # has; the ISO builder validates before installing it.
+                if command -v python3 >/dev/null 2>&1; then
+                    python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$jobdir/$script" 2>/dev/null \
+                        || err "job module '$base': $script is not valid Python"
+                else
+                    warn "python3 not installed; skipping the syntax check of job module '$base'"
+                fi
+                grep -qE '^modules-search:.*/usr/share/simulationos/calamares/jobs' "$CALDIR/settings.conf" \
+                    || err "job module '$base' exists, but settings.conf modules-search does not list /usr/share/simulationos/calamares/jobs"
+            elif ! printf '%s\n' "$CONFIGLESS" | grep -qx "$base"; then
                 [ -f "$CALDIR/modules/$base.conf" ] \
                     || err "Calamares module '$base' has no config at $CALDIR/modules/$base.conf"
             fi
@@ -566,7 +656,12 @@ section "shell scripts"
 SCRIPTS="$(find airootfs/usr/local/bin airootfs/usr/share/simulationos -type f 2>/dev/null; ls scripts/*.sh 2>/dev/null)"
 for s in $SCRIPTS; do
     head -1 "$s" | grep -q '^#!' || continue
-    if ! bash -n "$s" 2>/dev/null; then
+    if head -1 "$s" | grep -q python; then
+        if command -v python3 >/dev/null 2>&1; then
+            python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$s" 2>/dev/null \
+                || err "Python syntax error in $s"
+        fi
+    elif ! bash -n "$s" 2>/dev/null; then
         err "shell syntax error in $s"
     fi
     [ -x "$s" ] || err "$s has a shebang but is not executable"
@@ -575,7 +670,7 @@ ok
 
 if command -v shellcheck >/dev/null 2>&1; then
     for s in $SCRIPTS; do
-        head -1 "$s" | grep -qE '^#!.*(bash|sh)' || continue
+        head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue
         out="$(shellcheck -S error -f gcc "$s" 2>/dev/null)"
         [ -n "$out" ] && err "shellcheck errors in $s:"$'\n'"$out"
     done

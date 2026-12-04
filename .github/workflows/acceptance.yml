@@ -55,7 +55,7 @@ jobs:
       - name: Download the ISO
         uses: actions/download-artifact@v4
         with:
-          pattern: ${{ inputs.artifact || 'simulationos-alpha-*' }}
+          pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
           merge-multiple: true
           run-id: ${{ inputs.run_id || github.run_id }}
@@ -85,7 +85,7 @@ jobs:
       - name: Download the ISO
         uses: actions/download-artifact@v4
         with:
-          pattern: ${{ inputs.artifact || 'simulationos-alpha-*' }}
+          pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
           merge-multiple: true
           run-id: ${{ inputs.run_id || github.run_id }}
@@ -108,7 +108,7 @@ jobs:
       - name: Download the ISO
         uses: actions/download-artifact@v4
         with:
-          pattern: ${{ inputs.artifact || 'simulationos-alpha-*' }}
+          pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
           merge-multiple: true
           run-id: ${{ inputs.run_id || github.run_id }}

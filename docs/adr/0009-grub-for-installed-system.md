@@ -14,7 +14,7 @@ module with `GRUB_DISTRIBUTOR="SimulationOS"`.
 ## Alternatives
 - **systemd-boot** — simpler and faster, but UEFI-only and needs the kernel on
   the ESP, which complicates sizing.
-- **Offer a choice (GRUB/systemd-boot/rEFInd/Limine)** — rejected for Alpha:
+- **Offer a choice (GRUB/systemd-boot/rEFInd/Limine)** — rejected for now:
   each option multiplies the install-test matrix.
 
 ## Consequences

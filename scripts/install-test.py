@@ -50,7 +50,7 @@ import zlib
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TEST_USER = "simulationtest"
-TEST_PASS = "Sim0S-alpha-test"
+TEST_PASS = "Sim0S-install-test"
 TEST_HOST = "simos-test"
 
 OVMF_CODE = [
@@ -71,7 +71,7 @@ MATRIX = [
     "Live ISO UEFI boot", "Live graphical.target", "Live SDDM", "Live autologin", "Live Hyprland",
     "Live Hyprland config", "Installer launcher", "Calamares UI", "Partition", "Mount", "unpackfs",
     "Machine ID", "fstab", "Locale", "Keyboard", "Timezone", "User creation", "removeuser",
-    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "NetworkManager enablement",
+    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "GRUB branding", "NetworkManager enablement",
     "SDDM enablement", "Calamares completion", "Shutdown", "ISO detached", "Installed GRUB boot",
     "Installed linux-cachyos", "Installed initramfs", "Installed systemd", "Installed SDDM",
     "Installed user login", "Installed Hyprland", "Network", "Audio", "liveuser absent",
@@ -105,7 +105,7 @@ class Results:
 
     def save(self):
         with open(os.path.join(self.outdir, "results.json"), "w") as fh:
-            json.dump({"generated_utc": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            json.dump({"generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "checks": self.data}, fh, indent=2)
         with open(os.path.join(self.outdir, "summary.md"), "w") as fh:
             fh.write("| Check | Status | Evidence |\n|---|---|---|\n")
@@ -694,10 +694,10 @@ def phase_install(args, res, outdir, T):
                        "grep -qE 'no renderer for gl formats|Failed to initialize renderer state' "
                        "/run/user/1000/hypr/*/hyprland.log && echo NO_RENDERER; "
                        "hc layers | grep -oE 'namespace: (waybar|wallpaper)' | sort -u; "
-                       "pgrep -x -u liveuser 'waybar|swaybg|mako|nm-applet|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '")
+                       "pgrep -x -u liveuser 'waybar|swaybg|mako|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '")
         o = out or ""
         res.set("Live Hyprland", "RUNNING" in o and "NO_RENDERER" not in o and "namespace: waybar" in o
-                and "namespace: wallpaper" in o and all(p in o for p in ("mako", "swaybg", "nm-applet", "hyprpolkitagen")),
+                and "namespace: wallpaper" in o and all(p in o for p in ("mako", "swaybg", "copyq", "hyprpolkitagen")),
                 " ".join(lines(o)))
         rc, out = g.sh(hc + "hc configerrors")
         res.set("Live Hyprland config", rc == 0 and not lines(out), "hyprctl configerrors: " + ("none" if not lines(out) else first_line(out)))
@@ -848,7 +848,7 @@ def inspect_target(g, res, T):
                  f"awk -F: '$1==\"{TEST_USER}\"{{print substr($2,1,3)}}' /mnt/t/etc/shadow; "
                  f"test -f /mnt/t/home/{TEST_USER}/.config/hypr/hyprland.lua && echo SKEL; cat /mnt/t/etc/hostname")
     o = out or ""
-    res.set("User creation", f"/home/{TEST_USER}:/bin/bash" in o and "1000 700" in o and "wheel" in o and "$" in o
+    res.set("User creation", f"/home/{TEST_USER}:/usr/bin/fish" in o and "1000 700" in o and "wheel" in o and "$" in o
             and "SKEL" in o and TEST_HOST in o, " | ".join(lines(o)))
     rc, out = sh("grep -c '^liveuser:' /mnt/t/etc/passwd; test -e /mnt/t/home/liveuser && echo HOME_LEFT; "
                  "grep -cE '(^|[:,])liveuser(,|$)' /mnt/t/etc/group")
@@ -876,6 +876,17 @@ def inspect_target(g, res, T):
     res.set("GRUB install", len(ls) >= 5 and all(x != "0" for x in ls[:3]) and "grubx64.efi" in ls[3].lower()
             and "boot/bootx64.efi" in ls[3].lower() and "simulationos" in ls[4].lower(),
             f"grub.cfg boots linux-cachyos by root UUID; ESP: {ls[3] if len(ls) > 3 else '?'}; {ls[4] if len(ls) > 4 else 'no EFI entry'}")
+    # The boot menu is SimulationOS's: its name, its theme, its kernel
+    # parameters, not Arch's defaults. (cachyos-calamares' grubcfg silently
+    # skipped all of this once: the menu said "Arch Linux", CI run 47431321236.)
+    rc, out = sh("G=/mnt/t/boot/grub/grub.cfg; grep -c \"^menuentry 'SimulationOS\" $G; grep -c 'Arch Linux' $G; "
+                 "grep -c 'themes/simulationos/theme.txt' $G; grep -c 'vmlinuz-linux-cachyos.*nowatchdog' $G; "
+                 "sed -n \"s/^GRUB_TIMEOUT=//p\" /mnt/t/etc/default/grub | tr -d \"'\\\"\"")
+    ls = lines(out)
+    ok = len(ls) == 5 and ls[0] != "0" and ls[1] == "0" and ls[2] != "0" and ls[3] != "0" and ls[4] == "3"
+    res.set("GRUB branding", ok,
+            "menu entry 'SimulationOS', no 'Arch Linux', SimulationOS theme, kernel parameters, 3 s timeout" if ok else
+            "menuentry SimulationOS / 'Arch Linux' / theme / nowatchdog / timeout = " + " / ".join(ls))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/multi-user.target.wants/NetworkManager.service")
     res.set("NetworkManager enablement", "NetworkManager.service" in (out or ""), first_line(out))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/display-manager.service; readlink /mnt/t/etc/systemd/system/default.target; "
@@ -933,9 +944,22 @@ def desktop_shell(g, T, name):
     # Real sudo, real password prompt, typed by "the user".
     # The console log still holds the prompts of the previous boot: only a
     # prompt that appears from here on is the getty being started now.
+    # The user@host text first appears in fastfetch's output, while the shell
+    # is still starting; keys typed then are lost (CI run 47431321236). Let
+    # the shell settle, and retype on a clean line until sudo asks.
     since = ser.mark()
-    sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
-    asked = bool(sc.wait_text("password for", T.ui, f"{name}-sudo-prompt", interval=3))
+    asked = False
+    for attempt in range(3):
+        time.sleep(8 if attempt == 0 else 4)
+        sc.key("ctrl+c")
+        time.sleep(1)
+        sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
+        asked = bool(sc.wait_text("password for", T.ui // 2, f"{name}-sudo-prompt", interval=3))
+        if asked:
+            break
+        log(f"    no sudo prompt yet (attempt {attempt + 1}/3); retyping")
+    if not asked:
+        return terminal, False, False
     sc.type(TEST_PASS + "\n")
     if not ser.wait_for(r"l+o+g+i+n+:", T.ui * 2, since=since):
         return terminal, asked, False
@@ -945,6 +969,21 @@ def desktop_shell(g, T, name):
     time.sleep(1)
     ser.send(TEST_PASS)
     time.sleep(5)
+    # The account's login shell is fish; the harness speaks POSIX sh. Fish
+    # reads typeahead into its own buffer and drops it on exec, so nothing may
+    # be sent until bash's own prompt is there (CI run 47438163580: fish echoed
+    # slowly over the UART, and the lines after exec vanished with it).
+    bash_up = None
+    for attempt in range(3):
+        since = ser.mark()
+        ser.send("exec bash --noprofile --norc")
+        bash_up = ser.wait_for(r"b+a+s+h+-+[0-9.]+\$+", T.ui, since=since)
+        if bash_up:
+            break
+        log(f"    no bash prompt on the serial console yet (attempt {attempt + 1}/3)")
+    if not bash_up:
+        return terminal, asked, False
+    time.sleep(1)
     ser.send("export PS1= PAGER=cat SYSTEMD_PAGER=cat SYSTEMD_PAGERSECURE=0 SYSTEMD_COLORS=0 TERM=dumb SIMOS_FETCH_SHOWN=1; stty -echo")
     time.sleep(2)
     rc, out = g.sh("id -un", T.cmd)
@@ -1112,12 +1151,12 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
     hc = "export XDG_RUNTIME_DIR=/run/user/$(id -u); export HYPRLAND_INSTANCE_SIGNATURE=$(command ls -t $XDG_RUNTIME_DIR/hypr | head -1); "
     rc, out = sh(hc + "pgrep -x Hyprland >/dev/null && echo RUNNING; hyprctl configerrors | grep -c .; "
                  "hyprctl layers | grep -oE 'namespace: (waybar|wallpaper)' | sort -u | tr '\\n' ' '; echo; "
-                 "pgrep -x -u $(id -u) 'waybar|swaybg|mako|nm-applet|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '; echo; "
+                 "pgrep -x -u $(id -u) 'waybar|swaybg|mako|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '; echo; "
                  "hyprctl getoption input:kb_layout | head -1; grep -rl -E 'liveuser|/mnt/m\\.2' ~/.config 2>/dev/null | head -1")
     ls = lines(out)
     o = out or ""
     res.set("Installed Hyprland", "RUNNING" in ls[:1] and ls[1:2] == ["0"] and "namespace: waybar" in o and "namespace: wallpaper" in o
-            and all(p in o for p in ("mako", "swaybg", "nm-applet", "hyprpolkitagen")) and "liveuser" not in ls[-1],
+            and all(p in o for p in ("mako", "swaybg", "copyq", "hyprpolkitagen")) and "liveuser" not in ls[-1],
             f"Hyprland running for {TEST_USER}, 0 config errors, bar + wallpaper drawn; components: {ls[3] if len(ls) > 3 else '?'}")
 
     rc, out = sh("systemctl is-enabled NetworkManager.service; systemctl is-active NetworkManager.service; nmcli -t -f STATE general; "

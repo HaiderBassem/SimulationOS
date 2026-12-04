@@ -1,0 +1,86 @@
+# Professional two-line prompt, same palette as Waybar and kitty
+add_newline = true
+format = "$username$hostname$directory$git_branch$git_state$git_status$golang$python$nodejs$rust$docker_context$line_break$jobs$character"
+right_format = "$status$cmd_duration$time"
+
+[username]
+format = "[$user]($style)"
+style_user = "bold #a6e3c1"
+style_root = "bold #f38ba8"
+
+[hostname]
+ssh_only = true
+format = "[@$hostname]($style) "
+style = "#a6e3c1"
+
+[directory]
+format = "[$path]($style)[$read_only]($read_only_style) "
+style = "bold #7fdcff"
+read_only = " "
+read_only_style = "#f38ba8"
+truncation_length = 4
+truncation_symbol = "…/"
+
+[git_branch]
+format = "[on](#5d708c) [ $branch]($style) "
+style = "bold #b4befe"
+
+[git_state]
+style = "#f9d79f"
+
+[git_status]
+format = "([$all_status$ahead_behind]($style) )"
+style = "#f38ba8"
+conflicted = "=$count "
+staged = "+$count "
+modified = "!$count "
+untracked = "?$count "
+deleted = "✘$count "
+ahead = "⇡$count"
+behind = "⇣$count"
+diverged = "⇡$ahead_count⇣$behind_count"
+
+[golang]
+format = "[ $version]($style) "
+style = "#a6e3c1"
+
+[python]
+format = "[ $version( \\($virtualenv\\))]($style) "
+style = "#f9d79f"
+
+[nodejs]
+format = "[ $version]($style) "
+style = "#a6e3c1"
+
+[rust]
+format = "[ $version]($style) "
+style = "#fab387"
+
+[docker_context]
+format = "[ $context]($style) "
+style = "#89b4fa"
+
+[jobs]
+format = "[$symbol$number]($style) "
+symbol = "✦"
+style = "#cba6f7"
+
+[status]
+disabled = false
+format = "[✘ $status]($style) "
+style = "#f38ba8"
+
+[cmd_duration]
+min_time = 2000
+format = "[$duration]($style) "
+style = "#f9d79f"
+
+[time]
+disabled = false
+format = "[$time]($style)"
+time_format = "%H:%M"
+style = "#5d708c"
+
+[character]
+success_symbol = "[❯](bold #fab387)"
+error_symbol = "[❯](bold #f38ba8)"

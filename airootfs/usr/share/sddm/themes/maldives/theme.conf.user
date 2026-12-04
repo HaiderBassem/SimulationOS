@@ -1,0 +1,3 @@
+# SimulationOS: the login screen shows the default wallpaper.
+[General]
+background=/usr/share/backgrounds/simulationos/simos-cabin.png

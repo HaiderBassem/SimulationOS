@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SimulationOS keyboard cheat sheet (Super+/).
+#
+# Built live from "hyprctl binds", so it can never be out of date: every
+# bind that has a description - stock ones and those you add in user.lua with
+#   hl.bind("SUPER + B", hl.dsp.exec_cmd("firefox"), { description = "Browser" })
+# - is listed, followed by the touchpad gestures. Type to search.
+set -euo pipefail
+
+hyprctl binds -j | jq -r '
+  def mods: [ (if (.modmask / 64 | floor) % 2 == 1 then "Super" else empty end),
+              (if (.modmask / 4  | floor) % 2 == 1 then "Ctrl"  else empty end),
+              (if (.modmask / 8  | floor) % 2 == 1 then "Alt"   else empty end),
+              (if  .modmask % 2 == 1               then "Shift" else empty end) ];
+  def pretty: {"Return":"Enter","mouse:272":"Left drag","mouse:273":"Right drag",
+               "mouse_down":"Scroll down","mouse_up":"Scroll up","slash":"/","grave":"`",
+               "Print":"PrtSc","space":"Space"}[.] // .;
+  .[] | select(.has_description and .submap == "")
+      | [ ((mods + [(.key | pretty)]) | join(" + ")), .description ]
+      | @tsv' |
+{
+awk -F'\t' '!seen[$1]++ { printf "%-26s %s\n", $1, $2 }'
+# Touchpad gestures are not binds, so they are listed here; keep in step
+# with the "touchpad gestures" block in hyprland.lua.
+cat <<'GESTURES'
+3 fingers ← →              Switch workspace
+3 fingers ↑                App launcher
+3 fingers ↓                Drop-down terminal
+3 fingers pinch out / in   Magnify / unmagnify around the pointer
+4 fingers ↑                Maximise window
+4 fingers ↓                Float / tile window
+4 fingers ← →              Move window
+Alt + 3 fingers ↓          Close window
+2-finger click / tap       Right click
+3-finger click / tap       Middle click (paste)
+Tap, then slide            Drag
+GESTURES
+} |
+wofi --dmenu --prompt 'Shortcuts - type to search' --width 620 --lines 18 \
+     --cache-file /dev/null --insensitive >/dev/null || true

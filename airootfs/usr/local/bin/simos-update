@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# SimulationOS safe updates.
+#
+#   simos-update            update the system, safely (opens in a terminal from the bar)
+#   simos-update check      number of waiting updates
+#   simos-update waybar     JSON for the bar (hidden when up to date)
+#   simos-update undo       put back the package versions from before an update
+#   simos-update news       Arch news you have not seen yet
+#
+# Before updating it shows Arch Linux news that asks for manual steps, and
+# stops if a kernel would update without its NVIDIA driver (no graphics on
+# NVIDIA after the reboot). Afterwards it tells you when a restart is needed
+# and trims the package cache to the last 3 versions, which "undo" uses.
+#
+# "undo" works on any filesystem (no Btrfs snapshots needed): it reads
+# /var/log/pacman.log and reinstalls the previous versions from the cache.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+LOG=/var/log/pacman.log
+CACHE="$(pacman-conf CacheDir 2>/dev/null | head -1)"; CACHE="${CACHE:-/var/cache/pacman/pkg/}"
+COUNT="$SIMOS_RUNTIME/updates"      # "N<TAB>pkg pkg ..." from the last check
+SEEN="$SIMOS_STATE/news-seen"       # date of the newest news item shown
+
+if [ -t 1 ]; then B=$'\e[1m' Y=$'\e[33m' R=$'\e[31m' G=$'\e[32m' C=$'\e[36m' N=$'\e[0m'; else B='' Y='' R='' G='' C='' N=''; fi
+
+# ── helpers ────────────────────────────────────────────────────────────────
+pending() { checkupdates 2>/dev/null; }   # "name old -> new", no root needed
+
+kernel_pkgs() { pacman -Qqo /usr/lib/modules/*/vmlinuz 2>/dev/null | sort -u; }
+
+reboot_needed() { [ ! -d "/usr/lib/modules/$(uname -r)" ]; }
+
+# Arch news newer than $1 (ISO date) as "date<TAB>title<TAB>link".
+news_since() {
+    curl -fsS --max-time 10 https://archlinux.org/feeds/news/ 2>/dev/null | python3 -c '
+import sys, xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+since = sys.argv[1]
+try:
+    root = ET.fromstring(sys.stdin.read())
+except ET.ParseError:
+    sys.exit(0)
+for item in root.iter("item"):
+    d = parsedate_to_datetime(item.findtext("pubDate")).strftime("%Y-%m-%d")
+    if d > since:
+        title, link = item.findtext("title"), item.findtext("link")
+        print(d, title, link, sep="\t")
+' "$1"
+}
+
+last_upgrade_date() {
+    grep -a "starting full system upgrade" "$LOG" 2>/dev/null | tail -1 | sed -E 's/^\[([0-9-]{10}).*/\1/'
+}
+
+refresh_bar() { simos_waybar_refresh 13; }
+
+# ── check / waybar ─────────────────────────────────────────────────────────
+check() {
+    local list n
+    simos_has checkupdates || { printf '0\t\n' > "$COUNT"; return; }
+    list="$(pending)"; n="$(grep -c . <<<"$list")"
+    printf '%s\t%s\n' "$n" "$(awk '{ printf "%s ", $1 }' <<<"$list")" > "$COUNT"
+    printf '%s\n' "$list" > "$COUNT.list"
+}
+
+waybar_json() {
+    local n pk kern="" cls=updates tip
+    # Re-check at most every 30 min; the bar asks every few minutes.
+    [ -n "$(find "$COUNT" -mmin -30 2>/dev/null)" ] || check
+    IFS=$'\t' read -r n pk < "$COUNT" 2>/dev/null || n=0
+    if reboot_needed; then
+        printf '{"text": "󰜉", "tooltip": "The kernel was updated: restart to finish", "class": "reboot"}\n'; return
+    fi
+    [ "${n:-0}" -gt 0 ] || { echo '{"text": ""}'; return; }
+    for k in $(kernel_pkgs); do [[ " $pk " == *" $k "* ]] && kern=1; done
+    [ -n "$kern" ] && cls="updates kernel"
+    tip="$n update$( [ "$n" = 1 ] || echo s)$( [ -n "$kern" ] && echo ', including the kernel')"
+    tip="$tip\\n$(head -15 "$COUNT.list" | awk '{ printf "%s  %s\\n", $1, $4 }')"
+    [ "$n" -gt 15 ] && tip="$tip… and $((n - 15)) more\\n"
+    tip="$tip\\nClick: update   ·   Right click: undo an update"
+    printf '{"text": "󰚰 %s", "tooltip": "%s", "class": "%s"}\n' "$n" "${tip//\"/\\\"}" "$cls"
+}
+
+# Open a command in a terminal when started from the bar.
+in_terminal() {
+    if [ -t 0 ]; then "$@"; return; fi
+    exec kitty --class simos-update --title "SimulationOS update" -e bash -c '"$@"; echo; read -rsn1 -p "Press any key to close"' _ "$@"
+}
+
+# ── news ───────────────────────────────────────────────────────────────────
+show_news() {  # $1: only after this date; returns 1 when there was news
+    local since="$1" any=1 d t l
+    while IFS=$'\t' read -r d t l; do
+        [ -n "$d" ] || continue
+        [ $any = 1 ] && printf '\n%sArch Linux news since your last update%s\n' "$B$Y" "$N"
+        any=0
+        printf '  %s%s%s  %s\n      %s%s%s\n' "$B" "$d" "$N" "$t" "$C" "$l" "$N"
+    done < <(news_since "$since")
+    return $any
+}
+
+# ── update ─────────────────────────────────────────────────────────────────
+update() {
+    local since list kmissing="" k
+    printf '%sSimulationOS update%s\n' "$B" "$N"
+
+    since="$(cat "$SEEN" 2>/dev/null || last_upgrade_date)"; since="${since:-1970-01-01}"
+    if show_news "$since"; then
+        printf '\n%sRead the news above: some updates need a manual step.%s\n' "$Y" "$N"
+        read -rp "Continue with the update? [y/N] " a; [[ "$a" == [yY]* ]] || exit 0
+    fi
+    date +%F > "$SEEN"
+
+    echo; echo "Checking for updates…"
+    list="$(pending)"
+    if [ -z "$list" ]; then echo "${G}Everything is up to date.${N}"; check; refresh_bar; return 0; fi
+    printf '%s\n' "$list" | sed 's/^/  /'
+
+    # A kernel must not update without its prebuilt NVIDIA module (they are
+    # released together; a half-synced mirror can have one without the other).
+    for k in $(kernel_pkgs); do
+        grep -q "^$k " <<<"$list" || continue
+        for m in $(pacman -Qq | grep -E "^$k-(nvidia|nvidia-open|zfs)$"); do
+            grep -q "^$m " <<<"$list" || kmissing="$kmissing $m"
+        done
+    done
+    if [ -n "$kmissing" ]; then
+        printf '\n%sStop:%s the kernel would update but not%s.\nYour mirror is half-synced; the NVIDIA GPU would not work after a restart.\nTry again in a few hours.\n' "$R$B" "$N" "$kmissing"
+        read -rp "Update anyway? [y/N] " a; [[ "$a" == [yY]* ]] || exit 1
+    fi
+
+    echo
+    sudo pacman -Syu || { echo "${R}The update did not finish.${N} Nothing else was changed."; exit 1; }
+    # Keep 3 versions of each package: enough for "simos-update undo".
+    simos_has paccache && sudo paccache -qrk3
+    check; refresh_bar
+    if reboot_needed; then
+        printf '\n%sThe kernel was updated: restart to finish.%s\n' "$Y$B" "$N"
+        simos_notify -i system-reboot "Restart to finish the update" "The new kernel is used after a restart."
+    else
+        printf '\n%sDone.%s If something broke, "simos-update undo" puts the old versions back.\n' "$G$B" "$N"
+    fi
+}
+
+# ── undo ───────────────────────────────────────────────────────────────────
+# Transactions as "startline<TAB>endline<TAB>date<TAB>what" (newest first).
+transactions() {
+    awk '
+        /\[PACMAN\] Running/ { cmd = $0; sub(/.*Running .pacman /, "", cmd); sub(/.$/, "", cmd) }
+        /\[ALPM\] transaction started/ { start = NR; d = substr($1, 2, 16); sub(/T/, " ", d); up = 0; down = 0; inst = 0 }
+        /\[ALPM\] upgraded /   { up++ }
+        /\[ALPM\] downgraded / { down++ }
+        /\[ALPM\] installed /  { inst++ }
+        /\[ALPM\] transaction completed/ && start && (up + down) > 0 {
+            printf "%d\t%d\t%s\t%d upgraded, %d downgraded, %d new  (pacman %s)\n", start, NR, d, up, down, inst, substr(cmd, 1, 40)
+        }' "$LOG" | tac
+}
+
+archive_url() {
+    local a u
+    for a in x86_64 any; do
+        u="https://archive.archlinux.org/packages/${1:0:1}/$1/$1-$2-$a.pkg.tar.zst"
+        curl -sfI --max-time 8 "$u" >/dev/null && { echo "$u"; return; }
+    done
+}
+
+# "OK <file or URL>" or "MISSING <name> <version>" for one package version.
+resolve_one() {
+    local f="" c
+    for c in "$CACHE"/"$1"-"$2"-*.pkg.tar.*; do
+        case "$c" in *.sig) ;; *) [ -e "$c" ] && { f="$c"; break; } ;; esac
+    done
+    # Not cached (e.g. installed from the ISO): the Arch Linux Archive keeps
+    # every version ever published; pacman -U takes the URL directly.
+    [ -n "$f" ] || f="$(archive_url "$1" "$2")"
+    if [ -n "$f" ]; then echo "OK $f"; else echo "MISSING $1 $2"; fi
+}
+
+undo() {
+    local tx sel start end d what files=() missing=() f
+    mapfile -t tx < <(transactions | head -10)
+    [ ${#tx[@]} -gt 0 ] || { echo "No updates to undo in $LOG."; return 1; }
+    printf '%sUndo an update%s: puts back the versions from before it.\n\n' "$B" "$N"
+    for i in "${!tx[@]}"; do
+        IFS=$'\t' read -r _ _ d what <<<"${tx[$i]}"
+        printf '  %s%d)%s %s   %s\n' "$B" $((i + 1)) "$N" "$d" "$what"
+    done
+    echo; read -rp "Which one? [1] " sel; sel="${sel:-1}"
+    [[ "$sel" =~ ^[0-9]+$ ]] && [ "$sel" -ge 1 ] && [ "$sel" -le ${#tx[@]} ] || { echo "Cancelled."; return 1; }
+    IFS=$'\t' read -r start end d _ <<<"${tx[$((sel - 1))]}"
+
+    echo "Looking up the previous versions…"
+    # Many at once: a big update can mean hundreds of archive lookups.
+    export CACHE; export -f resolve_one archive_url
+    while read -r kind rest; do
+        if [ "$kind" = OK ]; then files+=("$rest"); else missing+=("$rest"); fi
+    done < <(sed -n "${start},${end}p" "$LOG" |
+             sed -nE 's/.*\[ALPM\] (upgraded|downgraded) ([^ ]+) \(([^ ]+) -> [^)]+\).*/\2 \3/p' |
+             xargs -r -P 16 -L 1 bash -c 'resolve_one "$@"' _)
+
+    printf '\nThis puts back %d package(s) as they were before %s:\n' "${#files[@]}" "$d"
+    printf '%s\n' "${files[@]##*/}" | sed 's/\.pkg\.tar\..*//' | sort | column -c "$(tput cols 2>/dev/null || echo 100)" | sed 's/^/  /' | head -30
+    [ ${#files[@]} -gt 90 ] && echo "  …"
+    grep -q '^https://' <(printf '%s\n' "${files[@]}") && echo "  (some from the Arch Linux Archive, downloaded now)"
+    if [ ${#missing[@]} -gt 0 ]; then
+        printf '\n%sNot in the package cache any more (left as they are):%s\n' "$Y" "$N"
+        printf '  %s\n' "${missing[@]}"
+    fi
+    [ ${#files[@]} -gt 0 ] || return 1
+    echo; read -rp "Go ahead? [y/N] " a; [[ "$a" == [yY]* ]] || { echo "Cancelled."; return 1; }
+    sudo pacman -U --needed "${files[@]}" || return 1
+    check; refresh_bar
+    printf '\n%sDone.%s The next "simos-update" upgrades them again; to stay on these\nversions for now, add them to IgnorePkg in /etc/pacman.conf.\n' "$G$B" "$N"
+    reboot_needed && printf '%sThe kernel changed: restart to use it.%s\n' "$Y" "$N"
+}
+
+case "${1:-run}" in
+    run|"")  in_terminal "$0" _update ;;
+    _update) update ;;
+    check)   check; cut -f1 "$COUNT" ;;
+    waybar)  waybar_json ;;
+    undo)    in_terminal "$0" _undo ;;
+    _undo)   undo ;;
+    news)    show_news "$(cat "$SEEN" 2>/dev/null || last_upgrade_date)" || echo "No news since your last update." ;;
+    -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0" ;;
+    *) echo "usage: simos-update [check|waybar|undo|news]" >&2; exit 2 ;;
+esac

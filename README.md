@@ -1,7 +1,8 @@
 # SimulationOS
 
-An Arch-based Linux distribution built around Hyprland, shipped as a live ISO
-with a graphical installer.
+An Arch-based Linux distribution built around Hyprland: a calm, dark desktop
+that is fast, complete out of the box, and works on laptops with NVIDIA
+graphics. Shipped as a live ISO with a graphical installer.
 
 SimulationOS is an **archiso profile**: this repository is not an operating
 system you run, it is the build recipe that `mkarchiso` turns into
@@ -10,10 +11,27 @@ system you run, it is the build recipe that `mkarchiso` turns into
 out/simulationos-<YYYY.MM.DD>-x86_64.iso
 ```
 
-> **Status: Alpha.** The profile builds a complete live desktop and installs
-> itself. See [Alpha limitations](#alpha-limitations) for what is not done yet,
-> and [Verification status](#verification-status) for what has actually been
-> tested versus only statically checked.
+See [Known limitations](#known-limitations) for what is not done yet, and
+[Verification status](#verification-status) for what has actually been tested
+versus only statically checked.
+
+---
+
+## The desktop
+
+| | |
+|---|---|
+| **Look** | One palette everywhere (bar, menus, notifications, lock screen, terminal, shell, boot menu), 18 px corners, frosted glass. Wallpapers: *cabin* (default) and *singularity*. Super+T switches the whole theme, or derives one from the wallpaper. |
+| **Shell** | fish for every user, with starship, zoxide (`z`), fzf (Ctrl+T, Alt+C), atuin (Ctrl+R), bat, eza, ripgrep, fd. A new terminal is ready in ~40 ms. |
+| **Apps** | Firefox, kitty, Thunar, CopyQ (Super+C), btop, Neovim, yazi, lazygit, lazydocker, Docker with Compose. Programming languages are one step away in the welcome. |
+| **Menus** | Super+D apps · Super+A settings and actions, `= 2^10` maths, `? query` web search · Super+/ every shortcut, searchable. Wi-Fi, Bluetooth and notification history are menus on their bar icons. |
+| **Laptops** | Battery charge limit (80% by default), low-battery and charger notices, power profiles, idle dim/lock/suspend, night light, per-window keyboard layout. |
+| **NVIDIA** | The open driver is included. On hybrid laptops the desktop runs on the integrated GPU and the NVIDIA GPU stays powered off until a game asks for it (Super+Shift+D). Older GeForce cards get nouveau automatically. |
+| **Memory** | Compressed swap in RAM (zram, the size of RAM); a guardian that warns before memory runs out and names the app to close. *Dev mode* stops or pauses Docker containers and brings them back. |
+| **Updates** | `simos-update` (or the bar icon): Arch news first, a kernel/driver guard, and one-click undo of the last update. |
+| **Prayer times** | Optional prayer times and Hijri date in the bar, computed offline, with reminders. |
+| **First login** | A short welcome: wallpaper, theme, keyboard languages, prayer times, battery, games, programming tools, updates. Every step can be skipped and re-run from Super+A. |
+| **Health** | `simos-doctor` checks the whole system and says how to fix what it finds. |
 
 ---
 
@@ -32,6 +50,8 @@ SimulationOS live layer    airootfs/ overlay: identity, live user, services
     |
 Hyprland                   Wayland session, started by SDDM
     |
+SimulationOS desktop       simos-* commands, one palette, fish
+    |
 Calamares                  graphical installer, SimulationOS configuration
 ```
 
@@ -40,7 +60,7 @@ Three sources are deliberately kept distinct:
 | Layer | Role |
 |---|---|
 | **ArchISO** | The architectural baseline. Boot modes, `profiledef.sh` semantics, initramfs hooks and the `/etc/skel` mechanism follow upstream exactly. |
-| **CachyOS** | A *component supplier*, not a template. Used for `linux-cachyos`, `cachyos-calamares`, `ckbcomp`, `mkinitcpio-openswap` and the keyring/mirrorlist — nothing else. |
+| **CachyOS** | A *component supplier*, not a template. Used for `linux-cachyos` and its prebuilt `linux-cachyos-nvidia-open` module, `cachyos-calamares`, `ckbcomp`, `mkinitcpio-openswap` and the keyring/mirrorlist — nothing else. |
 | **SimulationOS** | Identity, live session design, desktop configuration and installer configuration. |
 
 Arch repositories are listed **before** `[cachyos]` in `pacman.conf`, so a
@@ -116,13 +136,20 @@ SimulationOS/
 │   │   ├── pacman.conf                                live/installed repo config
 │   │   ├── sddm.conf.d/                               greeter + live autologin
 │   │   ├── sudoers.d/, polkit-1/rules.d/              live-only privilege policy
-│   │   ├── skel/.config/{hypr,waybar,kitty,mako}/     the desktop, via /etc/skel
+│   │   ├── skel/.config/                              the desktop, via /etc/skel:
+│   │   │     hypr/ waybar/ mako/ kitty/ wofi/ gtk-*/ starship.toml
+│   │   ├── fish/conf.d/simulationos.fish              the shell, for every user
+│   │   ├── xdg/simulationos/simos.conf                desktop settings (defaults)
+│   │   ├── modprobe.d/ udev/ profile.d/               NVIDIA power + hybrid graphics
+│   │   ├── sysctl.d/ systemd/zram-generator.conf      memory: zram the size of RAM
 │   │   └── systemd/{system,user}/                     explicit service enablement
 │   └── usr/
-│       ├── local/bin/            simulationos-install, simos-* helpers
+│       ├── local/bin/            simulationos-install, the simos-* desktop commands
+│       ├── lib/simulationos/     common.sh, setup-root, charge limit, GPU fallback
 │       └── share/
 │           ├── applications/     "Install SimulationOS" launcher
-│           ├── backgrounds/simulationos/
+│           ├── backgrounds/simulationos/   cabin (default), singularity
+│           ├── grub/themes/simulationos/   the installed system's boot menu
 │           ├── pixmaps/
 │           └── simulationos/calamares/   the whole installer configuration
 │
@@ -141,7 +168,8 @@ SimulationOS/
 │   ├── deloop-test.sh            L4b image contracts (de-live, initramfs, Hyprland verifier)
 │   ├── install-test.py           L5 real graphical install + boot of the installed disk
 │   ├── test-iso.sh               boot it in QEMU yourself (UEFI or BIOS)
-│   └── make-branding.py          regenerate wallpapers, logos and the fastfetch logo
+│   ├── apply-to-system.sh        update an installed machine from this checkout
+│   └── make-branding.py          regenerate the logos and the fastfetch logo
 │
 ├── .github/workflows/
 │   ├── validate.yml              L1 static validation (seconds, no container)
@@ -149,7 +177,7 @@ SimulationOS/
 │
 └── docs/
     ├── architecture.md           design rationale
-    ├── adr/                      15 decision records
+    ├── adr/                      19 decision records
     └── research/sources.md       primary-source findings
 ```
 
@@ -223,6 +251,20 @@ rendering on macOS). With a plain VGA adapter (`-vga std`, or a hypervisor's
 black. In VirtualBox/VMware enable 3D acceleration; in virt-manager use
 "Virtio" video.
 
+### Update an installed machine
+
+A machine installed from an older ISO is brought up to this checkout without
+reinstalling:
+
+```bash
+sudo ./scripts/apply-to-system.sh        # packages, /usr, /etc, services, boot menu
+./scripts/apply-to-system.sh --user      # your ~/.config, reloaded live
+```
+
+Every replaced file is backed up first; `sudo ./scripts/apply-to-system.sh
+--rollback` restores them. Your own `hypr/user.lua`, `simos.conf` and fish
+`config.fish` are never touched.
+
 ### Automated installation test
 
 ```bash
@@ -261,7 +303,8 @@ Live session → "Install SimulationOS" (bar button / application menu)
   → machineid → fstab → locale → keyboard → localecfg
   → removeuser (liveuser)
   → simulationos-deloop (strip live config, install the kernel into /boot,
-                         drop the archiso mkinitcpio config, pacman keyring)
+                         drop the archiso mkinitcpio config, pacman keyring,
+                         remove the NVIDIA driver if there is no NVIDIA GPU)
   → initcpiocfg → initcpio (a NORMAL, non-archiso initramfs)
   → users → networkcfg → displaymanager → hwclock → services-systemd
   → packages (remove installer-only packages)
@@ -281,16 +324,16 @@ initramfs is generated; the reverse order would bake the live-medium hooks
 into the installed system. It exits non-zero if a security- or boot-critical
 step cannot be completed, which fails the installation visibly.
 
-The supported ("golden") path for Alpha is deliberately narrow:
+The supported ("golden") path is deliberately narrow:
 **x86_64, UEFI, GPT, ext4, GRUB, offline install.**
 
 ---
 
-## Alpha limitations
+## Known limitations
 
-- **NVIDIA:** no proprietary driver and no `chwd` integration. The previous
-  half-wired `chwd`-dependent NVIDIA scripts were removed rather than shipped
-  broken. NVIDIA hardware falls back to `nouveau`.
+- **NVIDIA:** the open kernel driver supports Turing (GTX 16, RTX 20) and
+  newer. Older GeForce cards run on `nouveau` (`simulationos-gpu-fallback`);
+  the closed legacy driver is not offered.
 - **Installer model:** offline only. The `unpackfs` module copies the live
   SquashFS; there is no online package selection.
 - **Bootloaders:** the installed system always gets GRUB. No systemd-boot,
@@ -310,7 +353,8 @@ The supported ("golden") path for Alpha is deliberately narrow:
   real locale for the target.
 - **sshd is installed but not enabled** on the live medium, unlike upstream
   archiso. Start it manually after setting a password if you need it.
-- The SquashFS is `xz`-compressed, which favours ISO size over boot speed.
+- The SquashFS is `zstd`-compressed (ADR 0018): a slightly larger ISO for a
+  much faster live session and installation.
 
 ---
 
@@ -332,11 +376,30 @@ did not happen.
 | **Both bootloaders present in the artefact** | **VERIFIED** | `boot/syslinux/isolinux.bin` (BIOS) and `EFI/BOOT/BOOTX64.EFI` + `loader/entries/01-simulationos-linux.conf` (UEFI) |
 | **Boot menus branded, kernel references correct** | **VERIFIED** | menus extracted *from the ISO*: say SimulationOS, no "Arch Linux install medium", both point at `vmlinuz-linux-cachyos` |
 | **Installer source path matches the ISO layout** | **VERIFIED** | `arch/x86_64/airootfs.sfs` present and equals the `unpackfs.conf` source |
-| **ISO boots (UEFI)** | **VERIFIED** | QEMU+OVMF: systemd-boot menu -> kernel -> `SimulationOS Alpha Linux 7.2.7-1-cachyos (ttyS0)` / `simulationos login:` |
+| **ISO boots (UEFI)** | **VERIFIED** | QEMU+OVMF: systemd-boot menu -> kernel -> `SimulationOS Linux 7.2.7-1-cachyos (ttyS0)` / `simulationos login:` (that build's banner still carried the old release-stage suffix) |
 | ISO boots (BIOS/syslinux) | NOT TESTED | `./scripts/boot-test.sh` with `SIMOS_BOOT_TEST_FIRMWARE=bios` |
 | Hyprland live session | NOT TESTED | requires a boot |
 | Calamares run / full install / installed-system boot | NOT TESTED | requires a boot |
 | Hardware (real GPUs, Wi-Fi, laptops) | NOT TESTED | no hardware matrix yet |
+
+### Desktop integration (December 2026)
+
+The SimulationOS desktop (the `simos-*` commands, theme, fish, NVIDIA) was
+developed and run daily on real hardware (MSI laptop, Intel UHD + GTX 1650,
+Hyprland 0.57) before it was folded into this profile. For the profile itself:
+
+| Item | Status | Evidence |
+|---|---|---|
+| Package set resolves | VERIFIED | `pacman -Sp` against current repos: 188 requested -> 848 resolved, 10 from `[cachyos]`, no conflicts. `p7zip` (gone from Arch) replaced by `7zip` |
+| Profile consistency | VERIFIED | `validate-profile.sh` passes; 11/11 new fault injections caught (fish, GRUB theme, NVIDIA set, release-stage wording, permissions, wallpaper, Python/fish syntax) |
+| Hyprland config of a new user | VERIFIED | `Hyprland --verify-config` on a fresh `/etc/skel` home: config ok (theme.lua and user.lua loaded) |
+| Theme engine on skel files | VERIFIED | switch to another palette and back restores the shipped files byte-for-byte |
+| First-login welcome | VERIFIED | full run with simulated answers; steps count correctly, keyboard keeps the installer's layout |
+| fish start-up | VERIFIED | ~40 ms with cached integrations (was ~390 ms) |
+| `apply-to-system.sh` | VERIFIED (files) | `SIMOS_DEST` test run: all 80 desktop files installed, modes as in the ISO; `--user` keeps `user.lua` and the active theme |
+| ShellCheck of the new scripts | NOT RUN LOCALLY | runs in CI (`validate.yml`) |
+| ISO build, live boot, install with this change | NOT TESTED | `sudo ./build.sh`, then `./scripts/install-test.py` |
+| GRUB theme rendering | NOT TESTED | needs a boot of an installed disk |
 
 The ISO was built on macOS arm64 through the containerised x86_64 builder and
 booted under QEMU/TCG emulation. The UEFI boot reached a login prompt showing

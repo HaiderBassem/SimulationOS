@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# SimulationOS: system-wide setup steps that need root, shared by the
+# first-login welcome (simos-welcome) and simos-gpu.
+#
+#   setup-root nvidia    NVIDIA driver for every installed kernel (then restart).
+#                        SimulationOS ships it for linux-cachyos; this covers
+#                        kernels added later.
+#   setup-root gaming    Steam, GameMode, MangoHud (+ 32-bit NVIDIA libraries)
+#   setup-root dev       programming languages and tools: Go, Node.js, Bun,
+#                        Python (uv), Kubernetes clients
+#
+# Run through sudo from a terminal, so the password prompt is visible.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "setup-root: run with sudo" >&2; exit 1; }
+
+nvidia() {
+    local d nv="" kpkg modpkg pkgs
+    for d in /sys/bus/pci/devices/*; do
+        [ "$(cat "$d/vendor")" = 0x10de ] && [[ "$(cat "$d/class")" == 0x03* ]] && nv="$d"
+    done
+    [ -n "$nv" ] || { echo "No NVIDIA GPU in this machine."; return 0; }
+
+    echo "==> NVIDIA driver"
+    # A driver built for each installed kernel, prebuilt when the repo has it.
+    pkgs=(nvidia-utils nvidia-prime)
+    grep -q '^\[multilib\]' /etc/pacman.conf && pkgs+=(lib32-nvidia-utils)   # Steam / Wine
+    for kpkg in $(pacman -Qqo /usr/lib/modules/*/vmlinuz 2>/dev/null | sort -u); do
+        modpkg="$kpkg-nvidia-open"
+        if pacman -Si "$modpkg" >/dev/null 2>&1; then pkgs+=("$modpkg")
+        else pkgs+=(nvidia-open-dkms "$kpkg-headers"); fi
+    done
+    pacman -S --needed --noconfirm "${pkgs[@]}"
+
+    # nouveau must not grab the card first.
+    printf '%s\n' "# SimulationOS: the NVIDIA driver is installed (setup-root nvidia)." \
+        "blacklist nouveau" "options nouveau modeset=0" > /etc/modprobe.d/simulationos-no-nouveau.conf
+
+    echo "==> Services"
+    for u in nvidia-suspend nvidia-resume nvidia-hibernate; do
+        systemctl list-unit-files -q "$u.service" >/dev/null 2>&1 && systemctl enable "$u.service"
+    done
+    # Keeps the GPU awake forever: meant for servers, not laptops.
+    systemctl disable --now nvidia-persistenced.service 2>/dev/null || true
+
+    echo "==> Boot image"
+    mkinitcpio -P
+
+    echo
+    echo "NVIDIA driver installed. Restart, then check with:  simos-gpu   and   simos-doctor"
+    echo "Undo: sudo pacman -Rns ${pkgs[*]} && sudo rm /etc/modprobe.d/simulationos-no-nouveau.conf && sudo mkinitcpio -P"
+}
+
+gaming() {
+    grep -q '^\[multilib\]' /etc/pacman.conf || { echo "Enable [multilib] in /etc/pacman.conf first (Steam is 32-bit)." >&2; return 1; }
+    local pkgs=(steam gamemode lib32-gamemode mangohud lib32-mangohud)
+    pacman -Q nvidia-utils >/dev/null 2>&1 && pkgs+=(lib32-nvidia-utils)
+    pacman -S --needed --noconfirm "${pkgs[@]}"
+    [ -n "${SUDO_USER:-}" ] && usermod -aG gamemode "$SUDO_USER" 2>/dev/null || true
+    echo
+    echo "Gaming tools installed. In Steam, set a game's launch options to:"
+    echo "    simos-gpu run gamemoderun %command%"
+    echo "(NVIDIA GPU + CPU/GPU boost; add 'mangohud' before %command% for an FPS overlay.)"
+}
+
+dev() {
+    # Git, Docker, lazygit, lazydocker, GitHub CLI, direnv and just ship
+    # with SimulationOS; these are the toolchains, which only developers want.
+    pacman -S --needed --noconfirm \
+        go gopls delve golangci-lint gofumpt go-tools govulncheck \
+        nodejs npm pnpm bun \
+        uv python-pip \
+        kubectl k9s \
+        mise
+    echo
+    echo "Developer tools installed. Per-project versions: mise (mise use go@1.24 node@22)."
+}
+
+case "${1:-}" in
+    nvidia) nvidia ;;
+    gaming) gaming ;;
+    dev)    dev ;;
+    *) echo "usage: setup-root nvidia|gaming|dev" >&2; exit 2 ;;
+esac

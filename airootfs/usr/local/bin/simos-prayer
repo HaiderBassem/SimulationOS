@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""SimulationOS prayer times and Hijri date - offline, no account, no API.
+
+    simos-prayer           today's times and the Hijri date
+    simos-prayer waybar    feed for the bar: next prayer, countdown, reminders
+    simos-prayer pick      choose calculation method, Asr school, location
+    simos-prayer next      "Asr 15:12" (for scripts)
+
+Location comes from your timezone (its main city) unless PRAYER_LAT and
+PRAYER_LON are set. Settings in ~/.config/simulationos/simos.conf:
+
+    PRAYER_TIMES=auto      auto (on in Muslim-majority timezones) | 1 | 0
+    PRAYER_METHOD=auto     MWL ISNA Egypt Makkah Karachi Tehran Jafari Kuwait
+                           Qatar Dubai Turkey Singapore  (auto: by country)
+    PRAYER_ASR=auto        shafi | hanafi
+    PRAYER_REMIND=10       notify N minutes before (0 = only at the time)
+    PRAYER_NOTIFY=1        0 = no notifications
+    PRAYER_ADJUST=         per-prayer minutes, e.g. "fajr=2,isha=-1"
+
+Times use the same astronomical formulas as praytimes.org; the Hijri date is
+the Umm al-Qura calendar from ICU, written in Arabic and English.
+"""
+import ctypes
+import datetime as dt
+import glob
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                      "simulationos", "simos.conf")
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
+
+# fajr angle, isha angle or minutes after maghrib, maghrib angle (None = sunset)
+METHODS = {
+    "MWL":       {"name": "Muslim World League",            "fajr": 18,   "isha": 17},
+    "ISNA":      {"name": "Islamic Society of North America", "fajr": 15, "isha": 15},
+    "Egypt":     {"name": "Egyptian General Authority",     "fajr": 19.5, "isha": 17.5},
+    "Makkah":    {"name": "Umm al-Qura, Makkah",            "fajr": 18.5, "isha": "90min"},
+    "Karachi":   {"name": "University of Karachi",          "fajr": 18,   "isha": 18},
+    "Tehran":    {"name": "Institute of Geophysics, Tehran", "fajr": 17.7, "isha": 14, "maghrib": 4.5},
+    "Jafari":    {"name": "Shia Ithna Ashari (Jafari)",     "fajr": 16,   "isha": 14, "maghrib": 4},
+    "Kuwait":    {"name": "Kuwait",                         "fajr": 18,   "isha": 17.5},
+    "Qatar":     {"name": "Qatar",                          "fajr": 18,   "isha": "90min"},
+    "Dubai":     {"name": "Dubai",                          "fajr": 18.2, "isha": 18.2},
+    "Turkey":    {"name": "Diyanet, Turkey",                "fajr": 18,   "isha": 17},
+    "Singapore": {"name": "Singapore / Malaysia / Indonesia", "fajr": 20, "isha": 18},
+}
+COUNTRY_METHOD = {
+    "SA": "Makkah", "YE": "Makkah", "KW": "Kuwait", "QA": "Qatar", "BH": "Qatar",
+    "AE": "Dubai", "OM": "Dubai", "EG": "Egypt", "SD": "Egypt", "LY": "Egypt",
+    "DZ": "Egypt", "MA": "MWL", "TN": "MWL", "PK": "Karachi", "IN": "Karachi",
+    "BD": "Karachi", "AF": "Karachi", "IR": "Tehran", "TR": "Turkey",
+    "MY": "Singapore", "SG": "Singapore", "ID": "Singapore", "BN": "Singapore",
+    "US": "ISNA", "CA": "ISNA",
+}
+HANAFI = {"PK", "IN", "BD", "AF", "TR"}
+MUSLIM_MAJORITY = set(COUNTRY_METHOD) - {"US", "CA", "IN", "SG"} | {
+    "IQ", "JO", "SY", "LB", "PS", "MR", "SN", "ML", "NE", "TD", "SO", "DJ", "KM",
+    "GM", "GN", "SL", "BF", "AZ", "UZ", "TJ", "TM", "KG", "KZ", "AL", "XK", "MV",
+}
+PRAYERS = [("fajr", "Fajr", "الفجر"), ("sunrise", "Sunrise", "الشروق"), ("dhuhr", "Dhuhr", "الظهر"),
+           ("asr", "Asr", "العصر"), ("maghrib", "Maghrib", "المغرب"), ("isha", "Isha", "العشاء")]
+
+
+# ── settings ────────────────────────────────────────────────────────────────
+def settings():
+    conf = {}
+    for path in ("/etc/xdg/simulationos/simos.conf", CONFIG):
+        try:
+            with open(path) as f:
+                for line in f:
+                    m = re.match(r"^([A-Z_]+)=(.*)$", line.strip())
+                    if m:
+                        conf[m.group(1)] = m.group(2).strip('"')
+        except OSError:
+            pass
+    return conf
+
+
+def set_setting(key, value):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    try:
+        lines = [l for l in open(CONFIG) if not l.startswith(key + "=")]
+    except OSError:
+        lines = []
+    lines.append(f"{key}={value}\n")
+    tmp = CONFIG + ".tmp"
+    with open(tmp, "w") as f:
+        f.writelines(lines)
+    os.replace(tmp, CONFIG)
+
+
+def timezone_place():
+    """(country code, lat, lon, city) of the system timezone's main city."""
+    try:
+        tz = os.path.realpath("/etc/localtime").split("zoneinfo/", 1)[1]
+    except IndexError:
+        return None
+    for tab in ("/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"):
+        try:
+            for line in open(tab):
+                f = line.rstrip("\n").split("\t")
+                if len(f) >= 3 and f[2] == tz:
+                    m = re.match(r"([+-])(\d{2})(\d{2})(\d{2})?([+-])(\d{3})(\d{2})(\d{2})?", f[1])
+                    s1, d1, m1, x1, s2, d2, m2, x2 = m.groups()
+                    lat = (int(d1) + int(m1) / 60 + int(x1 or 0) / 3600) * (1 if s1 == "+" else -1)
+                    lon = (int(d2) + int(m2) / 60 + int(x2 or 0) / 3600) * (1 if s2 == "+" else -1)
+                    return f[0].split(",")[0], lat, lon, tz.split("/")[-1].replace("_", " ")
+        except OSError:
+            continue
+    return None
+
+
+class Config:
+    def __init__(self):
+        c = settings()
+        place = timezone_place() or ("", 21.4225, 39.8262, "Makkah")
+        self.country = place[0]
+        try:
+            self.lat, self.lon = float(c["PRAYER_LAT"]), float(c["PRAYER_LON"])
+            self.city = c.get("PRAYER_CITY", f"{self.lat:.2f}, {self.lon:.2f}")
+        except (KeyError, ValueError):
+            self.lat, self.lon, self.city = place[1], place[2], place[3]
+        m = c.get("PRAYER_METHOD", "auto")
+        self.method = m if m in METHODS else COUNTRY_METHOD.get(self.country, "MWL")
+        a = c.get("PRAYER_ASR", "auto")
+        self.asr = a if a in ("shafi", "hanafi") else ("hanafi" if self.country in HANAFI else "shafi")
+        en = c.get("PRAYER_TIMES", "auto")
+        self.enabled = en == "1" or (en == "auto" and self.country in MUSLIM_MAJORITY)
+        self.remind = int(c.get("PRAYER_REMIND", "10") or 0)
+        self.notify = c.get("PRAYER_NOTIFY", "1") == "1"
+        self.adjust = {}
+        for part in c.get("PRAYER_ADJUST", "").split(","):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                try:
+                    self.adjust[k.strip().lower()] = int(v)
+                except ValueError:
+                    pass
+
+
+# ── Hijri date (ICU, Umm al-Qura) ───────────────────────────────────────────
+class Hijri:
+    def __init__(self):
+        self.ok = False
+        try:
+            path = sorted(glob.glob("/usr/lib/libicui18n.so.[0-9]*"))[0]
+            ver = re.search(r"\.so\.(\d+)", path).group(1)
+            lib = ctypes.CDLL(path)
+            P, I, S = ctypes.c_void_p, ctypes.c_int32, ctypes.POINTER(ctypes.c_int)
+            self.open = getattr(lib, f"udat_open_{ver}")
+            self.open.restype, self.open.argtypes = P, [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, P, I, P, I, S]
+            self.fmt = getattr(lib, f"udat_format_{ver}")
+            self.fmt.restype, self.fmt.argtypes = I, [P, ctypes.c_double, P, I, P, S]
+            self.close = getattr(lib, f"udat_close_{ver}")
+            self.close.argtypes = [P]
+            self.ok = True
+        except (IndexError, OSError, AttributeError):
+            pass
+
+    def format(self, locale, pattern, when=None):
+        if not self.ok:
+            return ""
+        st = ctypes.c_int(0)
+        p = pattern.encode("utf-16-le")
+        pb = ctypes.create_string_buffer(p + b"\0\0")
+        f = self.open(-2, -2, locale.encode(), None, -1, ctypes.cast(pb, ctypes.c_void_p), len(p) // 2, ctypes.byref(st))
+        if not f:
+            return ""
+        out = ctypes.create_string_buffer(512)
+        ms = (when or time.time()) * 1000
+        n = self.fmt(f, ms, ctypes.cast(out, ctypes.c_void_p), 250, None, ctypes.byref(st))
+        self.close(f)
+        return out.raw[: n * 2].decode("utf-16-le") if n > 0 else ""
+
+    def arabic(self):
+        return self.format("ar@calendar=islamic-umalqura", "EEEE d MMMM y هـ")
+
+    def english(self):
+        return self.format("en@calendar=islamic-umalqura", "d MMMM y G")
+
+    def month(self, when=None):
+        m = self.format("en@calendar=islamic-umalqura", "M", when)
+        return int(m) if m.isdigit() else 0
+
+
+# ── prayer time astronomy (praytimes.org) ───────────────────────────────────
+def _d2r(d): return d * math.pi / 180
+def _r2d(r): return r * 180 / math.pi
+def _fix(a, b): a = a - b * math.floor(a / b); return a + b if a < 0 else a
+
+
+def sun_position(jd):
+    D = jd - 2451545.0
+    g = _fix(357.529 + 0.98560028 * D, 360)
+    q = _fix(280.459 + 0.98564736 * D, 360)
+    L = _fix(q + 1.915 * math.sin(_d2r(g)) + 0.020 * math.sin(_d2r(2 * g)), 360)
+    e = 23.439 - 0.00000036 * D
+    RA = _fix(_r2d(math.atan2(math.cos(_d2r(e)) * math.sin(_d2r(L)), math.cos(_d2r(L)))) / 15, 24)
+    eqt = q / 15 - RA
+    decl = _r2d(math.asin(math.sin(_d2r(e)) * math.sin(_d2r(L))))
+    return decl, eqt
+
+
+def compute(day, cfg, hijri):
+    """{prayer: datetime} for a date, in local time."""
+    tzoff = dt.datetime(day.year, day.month, day.day, 12).astimezone().utcoffset().total_seconds() / 3600
+    jd0 = 367 * day.year - (7 * (day.year + (day.month + 9) // 12)) // 4 + (275 * day.month) // 9 + day.day + 1721013.5
+    jd0 -= cfg.lon / (15 * 24)
+    m = METHODS[cfg.method]
+    lat = cfg.lat
+
+    def midday(t):
+        return _fix(12 - sun_position(jd0 + t / 24)[1], 24)
+
+    def angle_time(angle, t, ccw):
+        decl = sun_position(jd0 + t / 24)[0]
+        noon = midday(t)
+        c = (-math.sin(_d2r(angle)) - math.sin(_d2r(decl)) * math.sin(_d2r(lat))) / \
+            (math.cos(_d2r(decl)) * math.cos(_d2r(lat)))
+        if abs(c) > 1:
+            return None  # the sun never gets that low (high latitudes in summer)
+        tt = _r2d(math.acos(c)) / 15
+        return noon - tt if ccw else noon + tt
+
+    def asr_time(factor, t):
+        decl = sun_position(jd0 + t / 24)[0]
+        angle = -_r2d(math.atan(1 / (factor + math.tan(_d2r(abs(lat - decl))))))
+        return angle_time(angle, t, False)
+
+    t = {"fajr": 5, "sunrise": 6, "dhuhr": 12, "asr": 13, "sunset": 18, "maghrib": 18, "isha": 18}
+    for _ in range(2):  # refine with the sun's position at each time
+        t = {
+            "fajr": angle_time(m["fajr"], t["fajr"] or 5, True),
+            "sunrise": angle_time(0.833, t["sunrise"] or 6, True),
+            "dhuhr": midday(t["dhuhr"] or 12),
+            "asr": asr_time(2 if cfg.asr == "hanafi" else 1, t["asr"] or 13),
+            "sunset": angle_time(0.833, t["sunset"] or 18, False),
+            "maghrib": angle_time(m.get("maghrib", 0.833), t["maghrib"] or 18, False),
+            "isha": angle_time(m["isha"], t["isha"] or 18, False) if not isinstance(m["isha"], str) else 18,
+        }
+    if isinstance(m["isha"], str):
+        mins = int(m["isha"][:-3])
+        # Umm al-Qura: two hours after maghrib during Ramadan.
+        if cfg.method == "Makkah" and hijri.month(time.mktime(day.timetuple()) + 43200) == 9:
+            mins = 120
+        t["isha"] = (t["maghrib"] or 18) + mins / 60
+
+    # Missing angles near the poles: one-seventh-of-the-night rule.
+    night = ((t["sunrise"] or 6) - (t["sunset"] or 18)) % 24
+    if t["fajr"] is None and t["sunrise"] is not None:
+        t["fajr"] = t["sunrise"] - night / 7
+    if t["isha"] is None and t["sunset"] is not None:
+        t["isha"] = t["sunset"] + night / 7
+
+    out = {}
+    base = dt.datetime(day.year, day.month, day.day)
+    for key, _, _ in PRAYERS:
+        h = t[key]
+        if h is None:
+            continue
+        h = h + tzoff - cfg.lon / 15 + cfg.adjust.get(key, 0) / 60
+        if key == "dhuhr":
+            h += 1 / 60  # a minute after the zenith, as most timetables do
+        mins = round(h * 60)
+        out[key] = base + dt.timedelta(minutes=mins)
+    return out
+
+
+# ── output ──────────────────────────────────────────────────────────────────
+def upcoming(cfg, hijri, now=None):
+    """[(key, en, ar, datetime)] for today and tomorrow, from now on."""
+    now = now or dt.datetime.now()
+    rows = []
+    for d in (now.date(), now.date() + dt.timedelta(days=1)):
+        times = compute(d, cfg, hijri)
+        rows += [(k, en, ar, times[k]) for k, en, ar in PRAYERS if k in times]
+    return [r for r in rows if r[3] > now]
+
+
+def countdown(delta):
+    m = int(delta.total_seconds() // 60) + 1
+    return f"{m // 60}h {m % 60:02d}m" if m >= 60 else f"{m} min"
+
+
+def print_today(cfg, hijri):
+    now = dt.datetime.now()
+    times = compute(now.date(), cfg, hijri)
+    nxt = next((r for r in upcoming(cfg, hijri, now) if r[0] != "sunrise"), None)
+    if hijri.ok:
+        print(f"{hijri.arabic()}\n{hijri.english()}\n")
+    print(f"{cfg.city}  ·  {METHODS[cfg.method]['name']}  ·  Asr {cfg.asr.title()}\n")
+    for k, en, ar in PRAYERS:
+        if k in times:
+            mark = "  ← next" if nxt and nxt[0] == k and nxt[3].date() == now.date() else ""
+            print(f"  {en:<8} {ar:>7}   {times[k]:%H:%M}{mark}")
+    if nxt:
+        print(f"\n{nxt[1]} in {countdown(nxt[3] - now)}")
+
+
+def notify(title, body, urgency="normal"):
+    subprocess.run(["notify-send", "-a", "SimulationOS", "-u", urgency, "-i", "simulationos-prayer",
+                    "-h", "string:x-canonical-private-synchronous:simos-prayer", title, body],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def once(tag):
+    """True the first time this tag is seen today (shared by every bar instance)."""
+    os.makedirs(RUNTIME, exist_ok=True)
+    path = os.path.join(RUNTIME, f"prayer-{dt.date.today()}-{tag}")
+    try:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL))
+        return True
+    except FileExistsError:
+        return False
+
+
+def waybar(cfg, hijri):
+    import json
+    while True:
+        cfg = Config()  # settings changes apply without restarting the bar
+        if not cfg.enabled:
+            print(json.dumps({"text": ""}), flush=True)
+            time.sleep(60)
+            continue
+        now = dt.datetime.now()
+        rows = upcoming(cfg, hijri, now)
+        nxt = next(r for r in rows if r[0] != "sunrise")
+        left = nxt[3] - now
+        today = compute(now.date(), cfg, hijri)
+        # Just after a prayer's time: say so for 15 minutes.
+        current = None
+        for k, en, ar in PRAYERS:
+            if k != "sunrise" and k in today and dt.timedelta(0) <= now - today[k] < dt.timedelta(minutes=15):
+                current = (k, en, ar)
+        if current:
+            text, cls = f"󱠧 {current[1]} now", "now"
+        elif left <= dt.timedelta(minutes=max(cfg.remind, 15)):
+            text, cls = f"󱠧 {nxt[1]} in {countdown(left)}", "soon"
+        else:
+            text, cls = f"󱠧 {nxt[1]} {nxt[3]:%H:%M}", "next"
+
+        lines = []
+        if hijri.ok:
+            lines += [hijri.arabic(), hijri.english(), ""]
+        # After Isha the next prayers are tomorrow's: show that day's table.
+        shown = today if nxt[3].date() == now.date() else compute(nxt[3].date(), cfg, hijri)
+        if shown is not today:
+            lines.append("Tomorrow")
+        for k, en, ar in PRAYERS:
+            if k in shown:
+                line = f"{en:<8} {shown[k]:%H:%M}   {ar}"
+                lines.append(f"<b>{line}</b>" if nxt[0] == k else line)
+        lines += ["", f"{cfg.city} · {METHODS[cfg.method]['name']} · Asr {cfg.asr.title()}",
+                  "Click: today's times · Right click: settings"]
+        print(json.dumps({"text": text, "class": cls,
+                          "tooltip": "<tt>" + "\n".join(lines) + "</tt>"}, ensure_ascii=False), flush=True)
+
+        if cfg.notify:
+            if current and once(current[0]):
+                notify(f"{current[1]}  ·  {current[2]}", f"It is time for {current[1]} ({today[current[0]]:%H:%M}).")
+            elif cfg.remind and dt.timedelta(0) < left <= dt.timedelta(minutes=cfg.remind) \
+                    and once(f"{nxt[0]}-remind"):
+                notify(f"{nxt[1]} in {countdown(left)}", f"{nxt[2]}  ·  {nxt[3]:%H:%M}", "low")
+        # Wake on the minute so countdowns tick exactly.
+        time.sleep(60 - dt.datetime.now().second + 0.5)
+
+
+def menu(prompt, items):
+    r = subprocess.run(["wofi", "--dmenu", "--prompt", prompt, "--lines", str(min(len(items), 14) + 1),
+                        "--width", "460", "--cache-file", "/dev/null"],
+                       input="\n".join(items), capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def pick(cfg):
+    on = cfg.enabled
+    choice = menu("Prayer times", [
+        f"󰔟  Method: {METHODS[cfg.method]['name']}",
+        f"󰥔  Asr: {cfg.asr.title()}",
+        f"󰍎  Location: {cfg.city}",
+        f"󰂚  Reminder: {cfg.remind} min before" if cfg.notify else "󰂛  Reminders: off",
+        "󰈉  Hide prayer times" if on else "󰈈  Show prayer times",
+    ])
+    if not choice:
+        return
+    if "Method" in choice:
+        keys = list(METHODS)
+        c = menu("Calculation method", [f"{k:<10} {METHODS[k]['name']}" for k in keys])
+        if c:
+            set_setting("PRAYER_METHOD", c.split()[0])
+    elif "Asr" in choice:
+        c = menu("Asr", ["Shafi  (Shafi'i, Maliki, Hanbali, Jafari)", "Hanafi"])
+        if c:
+            set_setting("PRAYER_ASR", c.split()[0].lower())
+    elif "Location" in choice:
+        c = menu("Latitude, longitude (empty: from timezone)", ["From timezone"])
+        if c == "From timezone":
+            for k in ("PRAYER_LAT", "PRAYER_LON", "PRAYER_CITY"):
+                set_setting(k, "")
+        elif c:
+            m = re.match(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*(?:,\s*(.+))?$", c)
+            if m:
+                set_setting("PRAYER_LAT", m.group(1))
+                set_setting("PRAYER_LON", m.group(2))
+                set_setting("PRAYER_CITY", m.group(3) or f"{float(m.group(1)):.2f}, {float(m.group(2)):.2f}")
+            else:
+                notify("Location not understood", "Type it as: 33.31, 44.36, Baghdad")
+    elif "Remind" in choice:
+        c = menu("Remind me before each prayer", ["0  (only at the time)", "5", "10", "15", "20", "30", "Off"])
+        if c == "Off":
+            set_setting("PRAYER_NOTIFY", "0")
+        elif c:
+            set_setting("PRAYER_NOTIFY", "1")
+            set_setting("PRAYER_REMIND", c.split()[0])
+    elif "Hide" in choice:
+        set_setting("PRAYER_TIMES", "0")
+    elif "Show" in choice:
+        set_setting("PRAYER_TIMES", "1")
+
+
+def main():
+    cfg, hijri = Config(), Hijri()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "today"
+    if cmd == "waybar":
+        waybar(cfg, hijri)
+    elif cmd == "pick":
+        pick(cfg)
+    elif cmd == "next":
+        r = next(r for r in upcoming(cfg, hijri) if r[0] != "sunrise")
+        print(f"{r[1]} {r[3]:%H:%M}")
+    elif cmd == "show":
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            print_today(cfg, hijri)
+        notify("Prayer times", buf.getvalue().strip())
+    elif cmd in ("today", "status"):
+        print_today(cfg, hijri)
+    elif cmd in ("-h", "--help"):
+        print(__doc__)
+    else:
+        sys.exit("usage: simos-prayer [today|waybar|pick|next|show]")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass

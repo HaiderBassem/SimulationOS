@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# SimulationOS menu (Super+A): settings and actions, calculator, web search.
+# Apps are in the app launcher (Super+D) and are not listed here again, but
+# typing an app's name and pressing Enter still starts it.
+#
+#   type an action          theme, Wi-Fi, updates, prayer times, ...
+#   = 12*7+3   or  2^10     calculator (the answer is copied)
+#   ? anything              search the web
+#   an app name             starts the app
+#   anything else           searched on the web
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+# label<TAB>command. Icons are Nerd Font glyphs.
+actions() {
+    cat <<'EOF'
+󰏘  Theme: colours and wallpaper match	simos-theme pick
+󰸉  Wallpaper	simos-wallpaper pick
+󰕮  Desktop mode: cosy, focus, game, glass	simos-mode pick
+󰖔  Night light on / off	simos-nightlight toggle
+󰖩  Wi-Fi	simos-wifi
+󰂯  Bluetooth	simos-bluetooth
+󰂚  Notifications: history	simos-notifications
+󰚰  Update the system	simos-update
+󰕌  Undo an update	simos-update undo
+󱠧  Prayer times today	simos-prayer show
+󱠧  Prayer times: settings	simos-prayer pick
+󰍛  Memory: close an app	simos-memory close
+󰡨  Dev mode: stop or pause Docker containers	simos-dev pick
+󰡨  Dev mode: bring containers back	simos-dev resume
+󰢮  Run an app on the NVIDIA GPU	simos-gpu launch
+󰄀  Screenshot: area	simos-screenshot area
+󰕧  Record the screen	simos-capture record
+󰊄  Copy text from the screen (OCR)	simos-capture text
+󰈊  Pick a colour from the screen	simos-capture color
+󰅌  Clipboard history	simos-clipboard
+󰌌  Keyboard shortcuts	simos-keys
+󰓅  Health check	kitty --class simos-doctor --title "SimulationOS doctor" -e bash -c 'simos-doctor; echo; read -rsn1 -p "Press any key to close"'
+󰌾  Lock	simos-lock
+󰐥  Power menu	simos-powermenu
+󰋗  Welcome & setup	simos-welcome setup
+EOF
+}
+
+# Installed apps as "label<TAB>gtk-launch id", from their .desktop files.
+apps() {
+    local d files=()
+    local -a dirs
+    IFS=: read -ra dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for d in "${dirs[@]}"; do
+        [ -d "$d/applications" ] && mapfile -t -O "${#files[@]}" files < <(find -L "$d/applications" -name '*.desktop' 2>/dev/null)
+    done
+    [ ${#files[@]} -gt 0 ] || return 0
+    # The first file with a given id wins (user entries override system ones).
+    awk -F= '
+        function flush() { if (id && name && type == "Application" && !hide) print name "\t" id }
+        FNR == 1 {
+            flush()
+            id = FILENAME; sub(/.*\/applications\//, "", id); gsub(/\//, "-", id)
+            name = ""; type = ""; hide = 0; main = 0
+        }
+        /^\[/ { main = ($0 == "[Desktop Entry]") }
+        main && $1 == "Name" && !name { name = $2 }
+        main && $1 == "Type" { type = $2 }
+        main && ($1 == "NoDisplay" || $1 == "Hidden") && $2 == "true" { hide = 1 }
+        END { flush() }
+    ' "${files[@]}" | awk -F'\t' '!seen[$2]++ && !seenname[$1]++ { print "󰀻  " $1 "\tgtk-launch " $2 }' | sort -f
+}
+
+calc() {  # safe arithmetic; prints the result or fails
+    python3 -c '
+import ast, math, operator as o, sys
+ops = {ast.Add: o.add, ast.Sub: o.sub, ast.Mult: o.mul, ast.Div: o.truediv, ast.Pow: o.pow,
+       ast.Mod: o.mod, ast.FloorDiv: o.floordiv, ast.USub: o.neg, ast.UAdd: o.pos}
+fn = {k: getattr(math, k) for k in ("sqrt", "sin", "cos", "tan", "log", "log10", "exp", "floor", "ceil")}
+fn.update(pi=math.pi, e=math.e, abs=abs, round=round)
+def ev(n):
+    if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+    if isinstance(n, ast.BinOp) and type(n.op) in ops:
+        if isinstance(n.op, ast.Pow) and abs(ev(n.right)) > 1000: raise ValueError
+        return ops[type(n.op)](ev(n.left), ev(n.right))
+    if isinstance(n, ast.UnaryOp) and type(n.op) in ops: return ops[type(n.op)](ev(n.operand))
+    if isinstance(n, ast.Name) and n.id in fn and not callable(fn[n.id]): return fn[n.id]
+    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and callable(fn.get(n.func.id)):
+        return fn[n.func.id](*[ev(a) for a in n.args])
+    raise ValueError
+x = sys.argv[1].replace("^", "**").replace("×", "*").replace("÷", "/").replace(",", "")
+r = ev(ast.parse(x, mode="eval").body)
+print(int(r) if isinstance(r, float) and r.is_integer() and abs(r) < 1e15 else (round(r, 10) if isinstance(r, float) else r))
+' "$1" 2>/dev/null
+}
+
+list="$(actions)"
+choice="$(cut -f1 <<<"$list" | wofi --dmenu --prompt "Settings & actions, = math, ? web" \
+            --matching fuzzy --insensitive --width 560 --lines 12 --cache-file /dev/null)" || exit 0
+[ -n "$choice" ] || exit 0
+
+cmd="$(awk -F'\t' -v c="$choice" '$1 == c { print $2; exit }' <<<"$list")"
+if [ -n "$cmd" ]; then
+    exec setsid -f bash -c "$cmd" >/dev/null 2>&1
+fi
+
+# Typed text that matched no action: an app by name, a sum, or a web search.
+if [ "${choice:0:1}" != "?" ] && [ "${choice:0:1}" != "=" ]; then
+    app="$(apps | awk -F'\t' -v q="$(tr '[:upper:]' '[:lower:]' <<<"$choice")" '
+        { n = tolower(substr($1, 4)) }          # drop the icon
+        n == q { print $2; found = 1; exit }    # exact name first
+        index(n, q) == 1 && !p { p = $2 }      # then "starts with"
+        END { if (!found && p) print p }')"
+    [ -n "$app" ] && exec setsid -f bash -c "$app" >/dev/null 2>&1
+fi
+q="${choice#= }"; q="${q#=}"
+if [ "${choice:0:1}" != "?" ] && r="$(calc "$q")" && [ -n "$r" ]; then
+    printf '%s' "$r" | wl-copy 2>/dev/null
+    simos_notify -i accessories-calculator "$q = $r" "Copied to the clipboard."
+    exit 0
+fi
+q="${choice#\?}"; q="${q# }"
+url="https://duckduckgo.com/?q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote_plus(sys.argv[1]))' "$q")"
+setsid -f xdg-open "$url" >/dev/null 2>&1

@@ -1,0 +1,41 @@
+/* Cosy theme to match Waybar. Also styles the power menu and clipboard. */
+* {
+  font-family: "JetBrainsMono Nerd Font", "Fira Sans", sans-serif;
+  font-size: 14px;
+}
+
+window {
+  background-color: transparent;
+  color: #d7e3f4;
+}
+
+#outer-box {
+  background-color: #0d1626;
+  border: 1px solid rgba(127, 220, 255, 0.22);
+  border-radius: 22px;
+  padding: 14px;
+}
+
+#input {
+  background-color: #1a2740;
+  color: #d7e3f4;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  box-shadow: none;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+#input:focus { border-color: #7fdcff; }
+
+#entry {
+  padding: 8px 12px;
+  margin: 2px 0;
+  border-radius: 14px;
+  outline: none;
+}
+
+#entry:selected { background-color: rgba(127, 220, 255, 0.16); }
+#text { color: #d7e3f4; }
+#text:selected { color: #7fdcff; }
+#img { margin-right: 10px; }

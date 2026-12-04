@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# SimulationOS doctor: checks the system and tells you exactly how to fix
+# what it finds. Read-only; it never changes anything by itself.
+#
+#   simos-doctor           full report
+#   simos-doctor --quiet   only problems (exit 1 if there are any)
+#   simos-doctor --notify  desktop notification summary (run at login)
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+quiet=0; notify=0
+case "${1:-}" in --quiet|-q) quiet=1 ;; --notify) quiet=1; notify=1 ;; esac
+
+if [ -t 1 ]; then G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'; else G='' Y='' R='' C='' N=''; fi
+warns=0; errs=0; fixes=(); pkgs=()
+
+ok()   { [ $quiet = 1 ] || printf '  %s✔%s %s\n' "$G" "$N" "$1"; }
+info() { [ $quiet = 1 ] || printf '  %s•%s %s\n' "$C" "$N" "$1"; }
+warn() { warns=$((warns+1)); [ $notify = 1 ] || printf '  %s⚠%s %s\n' "$Y" "$N" "$1"; [ -n "${2:-}" ] && fixes+=("$2"); }
+fail() { errs=$((errs+1));   [ $notify = 1 ] || printf '  %s✘%s %s\n' "$R" "$N" "$1"; [ -n "${2:-}" ] && fixes+=("$2"); }
+need_pkg() { pacman -Q "$1" >/dev/null 2>&1 || pkgs+=("$1"); }
+section() { [ $quiet = 1 ] || printf '\n%s%s%s\n' "$C" "$1" "$N"; }
+
+[ $quiet = 1 ] || printf '%sSimulationOS doctor%s  %s\n' "$C" "$N" "$(. /etc/simulationos-release 2>/dev/null; echo "${DISTRIB_DESCRIPTION:-}")"
+
+# ─────────────────────────────────────────────────────────── desktop session
+section "Desktop"
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    e="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
+    [ -z "$e" ] && ok "Hyprland config has no errors" || fail "Hyprland config errors: $(head -1 <<<"$e")" "Hyprland --verify-config"
+    for p in waybar mako swaybg hypridle simos-memory simos-layout; do
+        # Script daemons run as "bash"/"python3": match them by their path.
+        if pgrep -u "$(id -u)" -x "$p" >/dev/null || pgrep -u "$(id -u)" -f "/$p( |\$)" >/dev/null; then ok "$p running"
+        elif [ "$p" = hypridle ] && ! simos_has hypridle; then warn "No idle daemon: the screen never locks or sleeps by itself"; need_pkg hypridle
+        else warn "$p is not running" "setsid -f $p"; fi
+    done
+else
+    info "Not inside Hyprland; desktop checks skipped"
+fi
+pgrep -f xdg-desktop-portal-hyprland >/dev/null && ok "Screen sharing portal running" \
+    || warn "xdg-desktop-portal-hyprland not running: screen sharing will fail" "systemctl --user restart xdg-desktop-portal"
+
+# ─────────────────────────────────────────────────────────────────── services
+section "Services"
+f="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | xargs)"
+[ -z "$f" ] && ok "No failed system services" || fail "Failed system services: $f" "systemctl status $f"
+f="$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | xargs)"
+[ -z "$f" ] && ok "No failed user services" || fail "Failed user services: $f" "systemctl --user status $f"
+n="$(journalctl -b -p err --no-pager -q 2>/dev/null | wc -l)"
+[ "$n" -lt 100 ] && ok "$n errors in this boot's log" || warn "$n errors in this boot's log" "journalctl -b -p err"
+if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then ok "Clock synchronised"
+else warn "Clock is not synchronised" "sudo timedatectl set-ntp true"; fi
+if [ "$(lsblk -dno ROTA 2>/dev/null | grep -c 0)" -gt 0 ]; then
+    systemctl is-enabled fstrim.timer >/dev/null 2>&1 && ok "SSD trim scheduled" \
+        || warn "SSD trim (fstrim.timer) is off: SSD slows down over time" "sudo systemctl enable --now fstrim.timer"
+fi
+
+# ─────────────────────────────────────────────────────────────────── audio
+section "Audio & Bluetooth"
+if pgrep -x pipewire >/dev/null; then
+    pacman -Q rtkit >/dev/null 2>&1 && ok "PipeWire has realtime priority (rtkit)" \
+        || { warn "rtkit missing: PipeWire runs without realtime priority (crackles, Bluetooth dropouts)"; need_pkg rtkit; }
+fi
+if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then
+    if [ -e /dev/uinput ] && lsmod | grep -q '^uinput'; then ok "uinput loaded: headset buttons work"
+    else warn "uinput not loaded: Bluetooth headset play/pause buttons do nothing" \
+        "echo uinput | sudo tee /etc/modules-load.d/uinput.conf && sudo modprobe uinput"; fi
+fi
+
+# ───────────────────────────────────────────────────────────────── graphics
+section "Graphics"
+# From sysfs, not lspci: lspci reads the cards' config space and would wake a
+# sleeping NVIDIA GPU.
+gpu_vendors=" $(cat /sys/class/drm/card[0-9]*/device/vendor 2>/dev/null | sort -u | tr '\n' ' ')"
+if [[ "$gpu_vendors" == *" 0x8086 "* ]]; then
+    [ -e /usr/lib/dri/iHD_drv_video.so ] && ok "Intel video acceleration (VA-API) available" \
+        || { warn "Intel video acceleration missing: videos decode on the CPU and drain the battery"; need_pkg intel-media-driver; }
+fi
+NV=""
+for d in /sys/bus/pci/devices/*; do
+    [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] && [[ "$(cat "$d/class" 2>/dev/null)" == 0x03* ]] && { NV="$d"; break; }
+done
+if [ -n "$NV" ]; then
+    nvdrv="$( [ -e "$NV/driver" ] && basename "$(readlink "$NV/driver")" || echo none)"
+    case "$nvdrv" in
+        nvidia)
+            ok "NVIDIA driver $(cat /sys/module/nvidia/version 2>/dev/null) loaded"
+            [ "$(cat "$NV/power/control" 2>/dev/null)" = auto ] && ok "NVIDIA GPU powers off when idle ($(cat "$NV/power_state" 2>/dev/null))" \
+                || warn "NVIDIA GPU never powers off: about 5-8 W wasted on battery" "sudo udevadm trigger -s pci -a vendor=0x10de"
+            pm="$(sed -n 's/^DynamicPowerManagement: //p' /proc/driver/nvidia/params 2>/dev/null)"
+            [ "${pm:-0}" = 2 ] || [ "${pm:-0}" = 3 ] || warn "NVIDIA runtime power management is off (DynamicPowerManagement=$pm)" \
+                "check /etc/modprobe.d/simulationos-nvidia.conf, then reboot"
+            if [ "$(sed -n 's/^PreserveVideoMemoryAllocations: //p' /proc/driver/nvidia/params 2>/dev/null)" = 1 ]; then
+                for u in nvidia-suspend nvidia-resume nvidia-hibernate; do
+                    systemctl is-enabled -q "$u" 2>/dev/null || { warn "$u.service is off: apps on the NVIDIA GPU may crash after sleep" "sudo systemctl enable nvidia-suspend nvidia-resume nvidia-hibernate"; break; }
+                done
+            fi
+            systemctl is-active -q nvidia-persistenced 2>/dev/null && \
+                warn "nvidia-persistenced keeps the NVIDIA GPU awake on a laptop" "sudo systemctl disable --now nvidia-persistenced"
+            ;;
+        nouveau) warn "NVIDIA GPU on nouveau: it cannot run games or 3D apps (Mesa needs NVK for it)" "sudo pacman -S $(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null || echo linux)-nvidia-open nvidia-utils nvidia-prime, then reboot" ;;
+        *) info "NVIDIA GPU present but no driver loaded (Intel does all the work)" ;;
+    esac
+    # The desktop must not hold the NVIDIA GPU, or it never sleeps.
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$NV/drm" ]; then
+        held=0
+        for n in "$NV"/drm/card* "$NV"/drm/renderD*; do
+            [ -e "$n" ] && find /proc/"$(pgrep -u "$(id -u)" -x Hyprland | head -1)"/fd -lname "/dev/dri/${n##*/}" 2>/dev/null | grep -q . && held=1
+        done
+        [ $held = 0 ] && ok "Desktop runs on the integrated GPU (${AQ_DRM_DEVICES:-auto})" \
+            || warn "Hyprland holds the NVIDIA GPU, so it never powers off" "log out and back in (AQ_DRM_DEVICES is set at login by /etc/profile.d/simulationos-gpu.sh)"
+    fi
+fi
+
+# ─────────────────────────────────────────────────────────────────── power
+BAT="$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)"
+if [ -n "$BAT" ]; then
+    section "Power"
+    simos_has simos-battery && info "Battery: $(simos-battery status)"
+    full="$(cat "$BAT/charge_full" 2>/dev/null || cat "$BAT/energy_full" 2>/dev/null || echo 0)"
+    design="$(cat "$BAT/charge_full_design" 2>/dev/null || cat "$BAT/energy_full_design" 2>/dev/null || echo 0)"
+    if [ "$design" -gt 0 ]; then
+        h=$(( full * 100 / design ))
+        lim="$(cat "$BAT/charge_control_end_threshold" 2>/dev/null || echo)"
+        if [ $h -ge 80 ]; then ok "Battery health $h%"
+        elif [ $h -lt 60 ]; then fail "Battery health $h%: consider replacing the battery"
+        elif [ -n "$lim" ] && [ "$lim" -lt 100 ]; then info "Battery health $h% of design capacity (the charge limit slows further wear)"
+        elif [ -n "$lim" ]; then warn "Battery health $h% and no charge limit: sitting at 100% on the charger wears it fastest" "simos-battery limit on"
+        else warn "Battery health $h% of design capacity: avoid sitting at 100% on the charger"; fi
+    fi
+    if [ -e "$BAT/charge_control_end_threshold" ]; then
+        lim="$(cat "$BAT/charge_control_end_threshold")"
+        if [ ! -w "$BAT/charge_control_end_threshold" ]; then
+            warn "Charge limit can't be changed from the desktop" "sudo systemctl enable --now simulationos-charge-limit"
+        elif [ -e "$SIMOS_RUNTIME/charge-full-once" ]; then info "Charging to 100% once (limit returns when unplugged)"
+        elif [ "$lim" -lt 100 ]; then ok "Charge limit $lim%  (right click the battery in the bar for a full charge)"
+        fi
+    fi
+    simos_has powerprofilesctl && ok "Power profiles available ($(powerprofilesctl get 2>/dev/null))" \
+        || { warn "power-profiles-daemon missing: no automatic power-saver on battery"; need_pkg power-profiles-daemon; }
+fi
+
+# ──────────────────────────────────────────────────────────────── storage
+section "Storage"
+while read -r use mnt; do
+    use="${use%\%}"
+    if   [ "$use" -ge 95 ]; then fail "$mnt is $use% full"
+    elif [ "$use" -ge 85 ]; then warn "$mnt is $use% full"
+    else ok "$mnt $use% used"; fi
+done < <(df --output=pcent,target -x tmpfs -x devtmpfs -x efivarfs -x overlay 2>/dev/null | tail -n +2 | sort -u -k2,2 | awk '$2 == "/" || $2 == "/home" || $2 ~ /^\/boot/')
+[ "$(awk 'NR > 1' /proc/swaps | wc -l)" -gt 0 ] && ok "Swap/zram active" \
+    || warn "No swap or zram: the system can freeze when memory runs out" "sudo pacman -S zram-generator  # then see /usr/share/doc/zram-generator"
+c="$(du -sm /var/cache/pacman/pkg 2>/dev/null | cut -f1)"
+[ "${c:-0}" -lt 3000 ] && ok "Package cache ${c:-0} MB" || warn "Package cache is ${c} MB" "sudo paccache -rk3   # keeps 3 versions for simos-update undo"
+o="$(pacman -Qdtq 2>/dev/null | wc -l)"
+[ "$o" -eq 0 ] && ok "No orphaned packages" || info "$o orphaned packages (review: pacman -Qdt)"
+
+# ─────────────────────────────────────────────────────────────────── updates
+section "Updates"
+if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
+    warn "The kernel was updated: restart to finish (drivers for the old one are gone)" "systemctl reboot"
+fi
+last="$(grep -a "starting full system upgrade" /var/log/pacman.log 2>/dev/null | tail -1 | sed -E 's/^\[([0-9-]{10}).*/\1/')"
+if [ -n "$last" ]; then
+    days=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 86400 ))
+    if [ "$days" -gt 30 ]; then warn "Last full update $days days ago: a rolling system should update every week or two" "simos-update"
+    else ok "Last full update $( [ "$days" = 0 ] && echo today || echo "$days days ago")"; fi
+fi
+simos_has checkupdates || { warn "No update checker: the bar can't show waiting updates"; need_pkg pacman-contrib; }
+
+# ─────────────────────────────────────────────────────────────── languages
+if grep -qs 'ara' "${XDG_CONFIG_HOME:-$HOME/.config}"/hypr/{simos-setup,user}.lua || [ -n "$(fc-list :lang=ar family 2>/dev/null | head -1)" ]; then
+    section "Language"
+    arfont="$(fc-match -f '%{family[0]}' 'sans-serif:lang=ar' 2>/dev/null)"
+    case "$arfont" in
+        *Arabic*|*Naskh*|*Kufi*|Amiri*|Vazirmatn*|*Arab*) ok "Arabic text uses $arfont" ;;
+        *) if fc-list :lang=ar family | grep -qi 'Noto Sans Arabic'; then
+               warn "Arabic text falls back to $arfont, which draws Arabic poorly (is /etc/fonts/conf.d/65-simulationos-arabic.conf missing?)"
+           else warn "No proper Arabic font installed: Arabic text uses $arfont"; need_pkg noto-fonts; fi ;;
+    esac
+fi
+
+# ────────────────────────────────────────────────────────────────── summary
+[ ${#pkgs[@]} -gt 0 ] && fixes=("sudo pacman -S --needed ${pkgs[*]}" "${fixes[@]}")
+
+if [ $notify = 1 ]; then
+    [ $((warns + errs)) -eq 0 ] && exit 0
+    simos_notify -i dialog-warning "SimulationOS doctor: $((warns + errs)) thing(s) to look at" "Run simos-doctor in a terminal for details and fixes."
+    exit 1
+fi
+
+printf '\n'
+if [ $((warns + errs)) -eq 0 ]; then
+    printf '%sAll good.%s\n' "$G" "$N"; exit 0
+fi
+printf '%s%d problem(s), %d warning(s).%s\n' "$Y" "$errs" "$warns" "$N"
+if [ ${#fixes[@]} -gt 0 ]; then
+    printf '\n%sTo fix:%s\n' "$C" "$N"
+    printf '  %s\n' "${fixes[@]}" | awk '!seen[$0]++'
+fi
+exit 1

@@ -1,28 +1,129 @@
 // SimulationOS - Waybar
 //
-// Built-in modules plus two custom ones: the power menu (simos-powermenu) and,
-// on the live medium only, the installer button (simulationos-install). Both
-// helpers ship in airootfs/usr/local/bin.
+// Built-in modules plus SimulationOS ones (all helpers ship in
+// airootfs/usr/local/bin). Custom modules refresh instantly on a signal from
+// their script (RTMIN+N), so nothing here polls quickly.
+//   8 battery/charger   9 night light   10 recording   11 desktop mode   12 DND
 {
   "layer": "top",
   "position": "top",
-  "height": 34,
-  "spacing": 6,
+  "height": 38,
+  "spacing": 8,
+  "margin-top": 8,
+  "margin-left": 12,
+  "margin-right": 12,
 
-  "modules-left":   ["custom/install", "hyprland/workspaces", "hyprland/submap"],
-  "modules-center": ["hyprland/window"],
-  "modules-right":  ["tray", "pulseaudio", "network", "cpu", "memory", "temperature", "battery", "clock", "custom/power"],
+  "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap", "hyprland/window"],
+  "modules-center": ["custom/record", "mpris", "clock", "custom/prayer", "custom/dnd"],
+  "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/toggles", "group/status", "custom/power"],
+
+  // Each group is drawn as one rounded island.
+  "group/system": { "orientation": "horizontal", "modules": ["cpu", "memory", "temperature"] },
+  "group/status": { "orientation": "horizontal", "modules": ["pulseaudio", "backlight", "bluetooth", "network", "battery"] },
+  "group/toggles": { "orientation": "horizontal", "modules": ["idle_inhibitor", "custom/nightlight", "power-profiles-daemon"] },
+
+  // ── SimulationOS ──────────────────────────────────────────────────────
+  "custom/mode": {
+    "exec": "simos-mode status", "return-type": "json",
+    "interval": "once", "signal": 11,
+    "on-click": "simos-mode pick", "on-click-right": "simos-mode cosy"
+  },
+  "custom/nightlight": {
+    "exec": "simos-nightlight status", "return-type": "json",
+    "interval": 300, "signal": 9,
+    "on-click": "simos-nightlight toggle", "on-click-right": "simos-nightlight auto"
+  },
+  // Appears only while the NVIDIA GPU is powered on (hover: which apps use it).
+  "custom/gpu": {
+    "exec": "simos-gpu waybar", "return-type": "json", "interval": 5,
+    "on-click": "simos-gpu launch"
+  },
+  // Waiting updates (hidden when up to date); turns into "restart" after a
+  // kernel update. Click: update safely; right click: undo an update.
+  "custom/updates": {
+    "exec": "simos-update waybar", "return-type": "json",
+    "interval": 900, "signal": 13,
+    "on-click": "simos-update", "on-click-right": "simos-update undo"
+  },
+  // Next prayer and the Hijri date (hover). Hidden outside Muslim-majority
+  // timezones unless PRAYER_TIMES=1. Right click: method, Asr, location.
+  "custom/prayer": {
+    "exec": "simos-prayer waybar", "return-type": "json", "restart-interval": 30,
+    "on-click": "simos-prayer show", "on-click-right": "simos-prayer pick"
+  },
+  // Dev mode: shown while Docker containers are stopped/paused by simos-dev.
+  "custom/dev": {
+    "exec": "simos-dev waybar", "return-type": "json", "interval": 60, "signal": 14,
+    "on-click": "simos-dev resume", "on-click-right": "simos-dev pick"
+  },
+  "custom/record": {
+    "exec": "simos-capture record-status", "return-type": "json",
+    "interval": "once", "signal": 10,
+    "on-click": "simos-capture record"
+  },
+  // Do Not Disturb: shown only while it is on; click to turn it off.
+  "custom/dnd": {
+    "exec": "makoctl mode | grep -qx do-not-disturb && echo '{\"text\":\"󰂛\",\"tooltip\":\"Do Not Disturb - click to turn off\"}' || echo '{\"text\":\"\"}'",
+    "return-type": "json", "interval": 30, "signal": 12,
+    "on-click": "makoctl mode -t do-not-disturb >/dev/null; pkill -RTMIN+12 -x waybar",
+    "on-click-right": "simos-notifications"
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": { "activated": "󰅶", "deactivated": "󰾪" },
+    "tooltip-format-activated": "Keeping the screen awake (click to allow sleep)",
+    "tooltip-format-deactivated": "Screen sleeps when idle (click to keep awake)"
+  },
+  "power-profiles-daemon": {
+    "format": "{icon}",
+    "tooltip-format": "Power profile: {profile} (click to change)",
+    "format-icons": { "performance": "󰓅", "balanced": "󰾅", "power-saver": "󰾆", "default": "󰾅" }
+  },
+  "mpris": {
+    "format": "{status_icon} {title}",
+    "format-paused": "{status_icon} {title}",
+    "status-icons": { "playing": "󰏤", "paused": "󰐊", "stopped": "󰓛" },
+    "title-len": 28,
+    "tooltip-format": "{player}: {artist} - {title}",
+    // No scroll actions: a stray touchpad swipe must not skip your song.
+    "on-click": "playerctl play-pause", "on-click-right": "playerctl next", "on-click-middle": "playerctl previous"
+  },
+  "bluetooth": {
+    "format": "",
+    "format-connected": "󰂱 {num_connections}",
+    "format-connected-battery": "󰂱 {device_battery_percentage}%",
+    "tooltip-format-connected": "{device_enumerate}",
+    "tooltip-format-enumerate-connected": "{device_alias}",
+    "tooltip-format-enumerate-connected-battery": "{device_alias}: {device_battery_percentage}%",
+    "on-click": "simos-bluetooth", "on-click-right": "blueman-manager"
+  },
 
   "hyprland/workspaces": {
-    "format": "{id}",
+    "format": "{icon}",
+    "format-icons": { "active": "󰝥", "default": "󰝥", "urgent": "󰀨" },
+    "persistent-workspaces": { "*": 5 },
+    "tooltip-format": "Workspace {id}",
     "on-click": "activate",
+    // Scroll (or two-finger swipe) over the dots to change workspace.
+    "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
+    "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'",
+    "smooth-scrolling-threshold": 4,
     "all-outputs": true
   },
 
   "hyprland/window": {
     "format": "{title}",
-    "max-length": 70,
+    "max-length": 45,
     "separate-outputs": true
+  },
+
+  // Keyboard layout (Super + Space switches; click to switch too).
+  "hyprland/language": {
+    "format": "󰌌 {short}",
+    "format-en": "󰌌 EN",
+    "format-ar": "󰌌 AR",
+    "tooltip-format": "{long}",
+    "on-click": "hyprctl switchxkblayout all next"
   },
 
   "tray": {
@@ -34,17 +135,35 @@
     "format": "{icon} {volume}%",
     "format-muted": "󰝟 muted",
     "format-icons": { "default": ["󰕿", "󰖀", "󰕾"] },
-    "on-click": "pavucontrol",
-    "scroll-step": 5
+    // Click: mute. Right click: mixer. Scroll: volume with the on-screen bar.
+    "on-click": "simos-osd volume mute",
+    "on-click-right": "pavucontrol",
+    "on-scroll-up": "simos-osd volume up",
+    "on-scroll-down": "simos-osd volume down",
+    // Touchpads send many tiny scroll events; without a threshold one swipe
+    // would jump the volume by 40%.
+    "smooth-scrolling-threshold": 2,
+    "tooltip-format": "{desc}  ·  {volume}%"
+  },
+
+  "backlight": {
+    "format": "{icon} {percent}%",
+    "format-icons": ["󰃞", "󰃟", "󰃠"],
+    "on-scroll-up": "simos-osd brightness up",
+    "on-scroll-down": "simos-osd brightness down",
+    "smooth-scrolling-threshold": 2,
+    "tooltip-format": "Brightness {percent}% - scroll to change"
   },
 
   "network": {
     "format-wifi": "󰖩 {essid}",
+    "max-length": 18,
     "format-ethernet": "󰈀 {ipaddr}",
     "format-linked": "󰈀 no IP",
     "format-disconnected": "󰖪 offline",
     "tooltip-format": "{ifname} via {gwaddr}",
-    "on-click": "nm-connection-editor"
+    "on-click": "simos-wifi", "on-click-right": "nm-connection-editor",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%)  ·  {ipaddr}\n⇣ {bandwidthDownBytes}  ⇡ {bandwidthUpBytes}"
   },
 
   "cpu": {
@@ -59,7 +178,7 @@
 
   "temperature": {
     "critical-threshold": 82,
-    "format": "{icon} {temperatureC}°C",
+    "format": "󰔏 {temperatureC}°C",
     "format-icons": ["", "", ""]
   },
 
@@ -69,13 +188,29 @@
     "format-charging": "󰂄 {capacity}%",
     "format-plugged": "󰚥 {capacity}%",
     "format-icons": ["󰁺", "󰁼", "󰁾", "󰂀", "󰂂"],
-    "tooltip-format": "{timeTo}"
+    "tooltip-format": "{timeTo}\nHealth {health}%  ·  {cycles} cycles\n{power:.1f} W\nRight click: charge to 100% once",
+    // Charge limit (simos-battery): a one-off full charge for a trip.
+    "on-click-right": "simos-battery limit full"
   },
 
   "clock": {
-    "format": "󰥔 {:%H:%M}",
-    "format-alt": "󰃭 {:%a %d %b %Y}",
-    "tooltip-format": "<tt><small>{calendar}</small></tt>"
+    "format": "󰥔 {:%H:%M  ·  %a %d %b}",
+    "format-alt": "󰃭 {:%A, %d %B %Y}",
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    // Hover for the calendar; scroll over the clock to browse months,
+    // right click to jump back to today.
+    "calendar": {
+      "mode": "month",
+      "on-scroll": 1,
+      "format": { "today": "<span color='#fab387'><b><u>{}</u></b></span>",
+                  "weekdays": "<span color='#7fdcff'><b>{}</b></span>" }
+    },
+    "actions": {
+      "on-click-right": "mode",
+      "on-scroll-up": "shift_up",
+      "on-scroll-down": "shift_down"
+    },
+    "smooth-scrolling-threshold": 3
   },
 
   // Shown only while the installer exists, i.e. on the live medium:
