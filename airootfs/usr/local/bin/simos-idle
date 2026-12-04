@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SimulationOS idle actions, called by hypridle (~/.config/hypr/hypridle.conf).
+#
+#   simos-idle dim | undim     dim the backlight before locking
+#   simos-idle suspend         suspend after a long idle; on AC only when
+#                              IDLE_SUSPEND_ON_AC=1 (default 0: a plugged-in
+#                              laptop keeps downloads and builds running)
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+case "${1:-}" in
+    dim)    brightnessctl -q -s set "$(simos_get IDLE_DIM_TO 15)%" ;;
+    undim)  brightnessctl -q -r ;;
+    suspend)
+        ac="$(grep -l '^Mains$' /sys/class/power_supply/*/type 2>/dev/null | head -1)"
+        if [ -n "$ac" ] && [ "$(cat "${ac%/type}/online")" = 1 ] && [ "$(simos_get IDLE_SUSPEND_ON_AC 0)" != 1 ]; then
+            exit 0
+        fi
+        systemctl suspend ;;
+    *) echo "usage: simos-idle dim|undim|suspend" >&2; exit 2 ;;
+esac

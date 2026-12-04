@@ -214,7 +214,39 @@ else
     log "pacman keyring already present"
 fi
 
-# ------------------------------------------------------- 8. installer leftovers
+# ---------------------------------------------------------- 8. NVIDIA driver
+# The live medium carries the NVIDIA driver so it works on any machine. An
+# installed system keeps it only where there is an NVIDIA GPU: elsewhere it
+# is ~1 GB of nothing, and its suspend hooks would only ever be skipped.
+nvidia_gpu=0
+for d in /sys/bus/pci/devices/*; do
+    [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+    case "$(cat "$d/class" 2>/dev/null)" in 0x03*) nvidia_gpu=1 ;; esac
+done
+if [ "$nvidia_gpu" = 0 ] && [ -d /sys/bus/pci/devices ]; then
+    nvpkgs="$(pacman -Qq linux-cachyos-nvidia-open nvidia-prime nvidia-utils 2>/dev/null)"
+    if [ -n "$nvpkgs" ]; then
+        # shellcheck disable=SC2086
+        if pacman -Rns --noconfirm $nvpkgs >/dev/null 2>&1; then
+            log "no NVIDIA GPU: removed $(echo $nvpkgs)"
+        else
+            log "no NVIDIA GPU, but the NVIDIA packages could not be removed (harmless)"
+        fi
+    fi
+    drop /etc/systemd/system/systemd-suspend.service.wants/nvidia-suspend.service \
+         /etc/systemd/system/systemd-suspend.service.wants/nvidia-resume.service \
+         /etc/systemd/system/systemd-hibernate.service.wants/nvidia-hibernate.service \
+         /etc/systemd/system/systemd-hibernate.service.wants/nvidia-resume.service \
+         /etc/systemd/system/systemd-suspend-then-hibernate.service.wants/nvidia-suspend-then-hibernate.service \
+         /etc/systemd/system/systemd-suspend-then-hibernate.service.wants/nvidia-resume.service
+    for w in systemd-suspend systemd-hibernate systemd-suspend-then-hibernate; do
+        rmdir "/etc/systemd/system/$w.service.wants" 2>/dev/null
+    done
+else
+    log "NVIDIA GPU present: keeping the NVIDIA driver"
+fi
+
+# ------------------------------------------------------- 9. installer leftovers
 # The launcher is removed now; the Calamares configuration and its library
 # compatibility directory are removed by shellprocess@verify, once the last
 # job that needs them has run.
@@ -223,7 +255,7 @@ drop /usr/local/bin/simulationos-install \
      /root/.cache/calamares
 find /home /root -maxdepth 2 -name 'simulationos-install*.log' -delete 2>/dev/null
 
-# ---------------------------------------------------------------------- 9. motd
+# --------------------------------------------------------------------- 10. motd
 cat > /etc/motd <<'EOMOTD'
 
   SimulationOS

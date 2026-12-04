@@ -21,7 +21,7 @@ wget
 rsync
 unzip
 zip
-p7zip
+7zip
 which
 htop
 btop
@@ -36,12 +36,48 @@ terminus-font
 kitty-terminfo
 eza
 
+## ------------------------------------------------------------- shell (fish)
+# fish is the default shell of every account (users.conf, /etc/default/useradd);
+# /etc/fish/conf.d/simulationos.fish wires these together. bash stays for scripts.
+fish
+starship
+zoxide
+atuin
+fzf
+bat
+fd
+ripgrep
+dust
+duf
+tealdeer
+git-delta
+yazi
+jq
+python
+
+## ---------------------------------------------------------------- developers
+# Toolchains (Go, Node.js, Python, Kubernetes, mise) are one step away:
+# Super+A > Welcome & setup, or "sudo /usr/lib/simulationos/setup-root dev".
+base-devel
+github-cli
+lazygit
+direnv
+just
+hyperfine
+docker
+docker-compose
+docker-buildx
+lazydocker
+
 ## ---------------------------------------------------------- kernel & firmware
 # SimulationOS ships the CachyOS kernel. pkgbase is "linux-cachyos", so the
 # installed files are /boot/vmlinuz-linux-cachyos and
 # /boot/initramfs-linux-cachyos.img, and mkinitcpio generates
 # /etc/mkinitcpio.d/linux-cachyos.preset. Boot entries must match those names.
 linux-cachyos
+# NVIDIA's open kernel driver, prebuilt for linux-cachyos (Turing / GTX 16 and
+# newer). Older NVIDIA GPUs get nouveau (simulationos-gpu-fallback.service).
+linux-cachyos-nvidia-open
 linux-firmware
 linux-firmware-marvell
 sof-firmware
@@ -65,6 +101,9 @@ vulkan-radeon
 vulkan-intel
 vulkan-swrast
 vulkan-tools
+intel-media-driver
+nvidia-utils
+nvidia-prime
 
 ## ------------------------------------------------------------ Hyprland desktop
 hyprland
@@ -81,9 +120,24 @@ mako
 libnotify
 grim
 slurp
+satty
+wf-recorder
+hyprpicker
+hypridle
+hyprsunset
+playerctl
 wl-clipboard
-cliphist
+copyq
 brightnessctl
+ffmpeg
+tesseract
+tesseract-data-eng
+tesseract-data-ara
+firefox
+power-profiles-daemon
+rtkit
+zram-generator
+pacman-contrib
 polkit
 xdg-desktop-portal
 xdg-desktop-portal-hyprland
@@ -120,7 +174,6 @@ alsa-utils
 
 ## ---------------------------------------------------------------------- network
 networkmanager
-network-manager-applet
 nm-connection-editor
 wpa_supplicant
 wireless-regdb

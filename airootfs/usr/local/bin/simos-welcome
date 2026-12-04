@@ -1,28 +1,189 @@
 #!/usr/bin/env bash
-# SimulationOS session greeting, started once per Hyprland session.
+# SimulationOS welcome: a short setup at first login, again any time from
+# Super+A > "Welcome & setup" (or: simos-welcome setup).
 #
-# On the live medium it tells the user how to install; on an installed system
-# it shows the essential shortcuts the first time a user logs in.
+# Every step is one small menu; Esc skips it. Steps that do not apply to this
+# machine (no NVIDIA GPU, no charge limit, ...) are not shown at all.
+#
+#   simos-welcome          first login: greet, then offer the setup
+#   simos-welcome setup    run the setup now
 set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
-# Wait for the notification daemon rather than racing it.
+STAMP="$SIMOS_STATE/welcomed"
+SETUP_LUA="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/simos-setup.lua"
+
+# Wait for the notification daemon rather than racing it at login.
 for _ in $(seq 1 50); do
     busctl --user status org.freedesktop.Notifications >/dev/null 2>&1 && break
     sleep 0.2
 done
 
+# Live medium: only how to install.
 if [ -x /usr/local/bin/simulationos-install ]; then
     notify-send -a SimulationOS -i simulationos -t 20000 \
         "Welcome to SimOS (live session)" \
         "Click 'Install SimulationOS' in the top bar to install.
-Super+Return terminal  ·  Super+D apps  ·  Super+W wallpaper"
+Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts"
     exit 0
 fi
 
-stamp="${XDG_STATE_HOME:-$HOME/.local/state}/simulationos/welcomed"
-[ -e "$stamp" ] && exit 0
-mkdir -p "$(dirname "$stamp")" && : > "$stamp"
-notify-send -a SimulationOS -i simulationos -t 20000 \
-    "Welcome to SimOS" \
-    "Super+Return terminal  ·  Super+D apps  ·  Super+E files
-Super+W wallpaper  ·  Super+X power menu  ·  Super+Q close window"
+ask() {  # ask "Step title" option... ; prints the choice, fails on Esc
+    local title="$1"; shift
+    printf '%s\n' "$@" | wofi --dmenu --prompt "$title" --width 520 --lines $(( $# + 1 )) \
+        --cache-file /dev/null --insensitive
+}
+step=0; steps=0
+# (Counted in the loop below: title runs inside $(...), where changes are lost.)
+title() { printf 'Setup %d/%d  ·  %s' "$step" "$steps" "$1"; }
+
+in_terminal() {  # run a root step where its password prompt can be seen
+    kitty --class simos-setup --title "SimulationOS setup" -e bash -c '
+        "$@"; rc=$?; echo
+        [ $rc = 0 ] && echo "Done." || echo "That step did not finish (code $rc). You can run it again from Super+A > Welcome & setup."
+        read -rsn1 -p "Press any key to go back to the setup"' _ "$@"
+}
+
+nvidia_gpu() {
+    local d
+    for d in /sys/bus/pci/devices/*; do
+        [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] && [[ "$(cat "$d/class" 2>/dev/null)" == 0x03* ]] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+
+# ── steps ──────────────────────────────────────────────────────────────────
+step_wallpaper() { simos-wallpaper pick; }
+
+step_theme() { simos-theme pick; }
+
+step_keyboard() {
+    # The installer's keyboard (/etc/default/keyboard) is the first layout;
+    # this only adds a second language next to it.
+    local c layouts="" base add=""
+    base="$(sed -n 's/^XKBLAYOUT="\{0,1\}\([^",]*\).*/\1/p' /etc/default/keyboard 2>/dev/null)"; base="${base:-us}"
+    c="$(ask "$(title "Keyboard languages")" \
+        "Only my keyboard ($base)" "+ العربية (Arabic)" "+ فارسی (Persian)" "+ اردو (Urdu)" \
+        "+ English (US)" "+ Türkçe" "+ Français" "+ Deutsch" "+ Español" "+ Русский")" || return 0
+    case "$c" in
+        Only*) layouts="$base" ;;
+        *Arabic*) add=ara ;; *Persian*) add=ir ;; *Urdu*) add=pk ;; *English*) add=us ;;
+        *Türkçe*) add=tr ;; *Français*) add=fr ;; *Deutsch*) add=de ;; *Español*) add=es ;; *Русский*) add=ru ;;
+    esac
+    [ -n "$add" ] && { [ "$add" = "$base" ] && layouts="$base" || layouts="$base,$add"; }
+    [ -n "$layouts" ] || return 0
+    mkdir -p "$(dirname "$SETUP_LUA")"
+    cat > "$SETUP_LUA" <<EOF
+-- Written by simos-welcome (Super+A > Welcome & setup); run it again to change.
+-- Your own settings belong in user.lua, which is loaded after this file.
+hl.config({ input = { kb_layout = "$layouts", kb_options = "grp:win_space_toggle" } })
+EOF
+    simos_hl "hl.config({ input = { kb_layout = \"$layouts\", kb_options = \"grp:win_space_toggle\" } })"
+    # Each window remembers its language once there are two layouts.
+    [[ "$layouts" == *,* ]] && ! pgrep -u "$(id -u)" -f '/simos-layout( |$)' >/dev/null && setsid -f simos-layout >/dev/null 2>&1
+    simos_osd keyboard input-keyboard "Keyboard  ·  ${c}$( [[ "$layouts" == *,* ]] && echo '  ·  Super+Space switches')"
+}
+
+step_prayer() {
+    local c
+    c="$(ask "$(title "Prayer times and Hijri date")" \
+        "󱠧  Show them in the bar (with a reminder before each prayer)" "󰈉  No thanks")" || return 0
+    if [[ "$c" == *Show* ]]; then
+        simos_set PRAYER_TIMES 1
+        simos-prayer pick   # method, Asr, location, reminder
+    else
+        simos_set PRAYER_TIMES 0
+    fi
+}
+
+step_battery() {
+    local c
+    c="$(ask "$(title "Battery")" \
+        "󰂄  Stop charging at 80%: the battery lasts years longer (recommended)" \
+        "󰁹  Always charge to 100%")" || return 0
+    if [[ "$c" == *80%* ]]; then simos-battery limit on; else simos-battery limit off; fi
+}
+
+step_nvidia() {
+    local c
+    c="$(ask "$(title "NVIDIA graphics")" \
+        "󰢮  Install the NVIDIA driver (asks for your password, then restart)" \
+        "󰜺  Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)")" || return 0
+    [[ "$c" == *Install* ]] || return 0
+    in_terminal sudo /usr/lib/simulationos/setup-root nvidia && need_restart=1
+}
+
+step_gaming() {
+    local c
+    c="$(ask "$(title "Games")" "󰊴  Install Steam and game tools (GameMode, MangoHud)" "󰜺  No thanks")" || return 0
+    [[ "$c" == *Install* ]] && in_terminal sudo /usr/lib/simulationos/setup-root gaming
+}
+
+step_dev() {
+    local c
+    c="$(ask "$(title "Programming")" \
+        "󰅩  Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise" \
+        "󰜺  No thanks (Git, Docker and the editors are already here)")" || return 0
+    [[ "$c" == *Install* ]] && in_terminal sudo /usr/lib/simulationos/setup-root dev
+}
+
+step_updates() {
+    local n c
+    n="$(simos-update check 2>/dev/null || echo 0)"
+    [ "${n:-0}" -gt 0 ] || return 0
+    c="$(ask "$(title "Updates")" "󰚰  Install $n update$( [ "$n" = 1 ] || echo s) now" "󰜺  Later (the bar shows them)")" || return 0
+    [[ "$c" == *Install* ]] && kitty --class simos-update --title "SimulationOS update" -e simos-update _update
+}
+
+# ── flow ───────────────────────────────────────────────────────────────────
+setup() {
+    local todo=(step_wallpaper step_theme step_keyboard) gpu
+    need_restart=0
+    todo+=(step_prayer)
+    ls /sys/class/power_supply/BAT*/charge_control_end_threshold >/dev/null 2>&1 && todo+=(step_battery)
+    # SimulationOS ships the NVIDIA driver for its kernel. Offer it only when
+    # it is missing for the kernel running now (one added later, say); an
+    # NVIDIA GPU older than Turing runs on nouveau and is left alone.
+    if gpu="$(nvidia_gpu)" && [ "$(basename "$(readlink "$gpu/driver" 2>/dev/null)")" != nvidia ] &&
+       ! modinfo nvidia >/dev/null 2>&1; then
+        todo+=(step_nvidia)
+    fi
+    grep -q '^\[multilib\]' /etc/pacman.conf 2>/dev/null && ! pacman -Q steam >/dev/null 2>&1 && todo+=(step_gaming)
+    simos_has go || todo+=(step_dev)
+    simos_has checkupdates && todo+=(step_updates)
+    steps=${#todo[@]}; step=0
+
+    for s in "${todo[@]}"; do step=$((step + 1)); "$s"; done
+    mkdir -p "$SIMOS_STATE"; : > "$STAMP"
+
+    if [ "$need_restart" = 1 ]; then
+        c="$(ask "All set  ·  restart to start using the NVIDIA driver" "󰜉  Restart now" "󰜺  Later")" || true
+        [[ "${c:-}" == *"Restart now"* ]] && systemctl reboot
+    fi
+    notify-send -a SimulationOS -i simulationos -t 15000 "SimulationOS is ready" \
+        "Super+D  apps  ·  Super+A  settings, = maths, ? web
+Super+/  every shortcut  ·  Super+T  theme
+Run this setup again any time: Super+A > Welcome & setup"
+}
+
+first_login() {
+    [ -e "$STAMP" ] && exit 0
+    sleep 2   # let the bar and wallpaper settle first
+    local c
+    c="$(ask "Welcome to SimulationOS" \
+        "󰄬  Set up my desktop (about a minute; Esc skips any step)" \
+        "󰔟  Later (Super+A > Welcome & setup)" \
+        "󰜺  Don't ask again")" || c="Later"
+    case "$c" in
+        *"Set up"*) setup ;;
+        *"Don't ask"*) mkdir -p "$SIMOS_STATE"; : > "$STAMP" ;;
+        *) notify-send -a SimulationOS -i simulationos "Setup is waiting" "Super+A > Welcome & setup, whenever you like." ;;
+    esac
+}
+
+case "${1:-}" in
+    setup) setup ;;
+    "") first_login ;;
+    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
+    *) echo "usage: simos-welcome [setup]" >&2; exit 2 ;;
+esac

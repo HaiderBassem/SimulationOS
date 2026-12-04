@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# SimulationOS battery guardian, started once per session by simos-session.
+#
+#   * tells you when the charger is plugged in or pulled out (with time left)
+#   * warns at BATTERY_LOW (20%) and BATTERY_CRITICAL (10%)
+#   * at BATTERY_ACTION (5%) suspends, or hibernates when swap allows it,
+#     after a 60 s countdown you can stop by plugging in
+#   * switches the power profile with the charger (AUTO_POWER_PROFILE=1):
+#     balanced on AC, power-saver on battery; needs power-profiles-daemon
+#
+#   * keeps the charge limit (CHARGE_LIMIT, 80%) on laptops that support it,
+#     and lifts a one-off "charge to 100%" when you unplug
+#
+#   simos-battery status        one-line summary (also used by simos-doctor)
+#   simos-battery limit         show the charge limit
+#   simos-battery limit full    charge to 100% once (until unplugged); again = undo
+#   simos-battery limit on|off|N  keep the battery at 80% / 100% / N%
+#
+# Reads sysfs directly: no polling of D-Bus, no extra daemon.
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+BAT="$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)"
+AC="$(grep -l '^Mains$' /sys/class/power_supply/*/type 2>/dev/null | head -1)"; AC="${AC%/type}"
+
+read_state() {
+    cap="$(cat "$BAT/capacity" 2>/dev/null || echo 100)"
+    status="$(cat "$BAT/status" 2>/dev/null || echo Unknown)"
+    online=1; [ -n "$AC" ] && online="$(cat "$AC/online" 2>/dev/null || echo 1)"
+}
+
+health() {
+    local full design
+    full="$(cat "$BAT/charge_full" 2>/dev/null || cat "$BAT/energy_full" 2>/dev/null)" || return 1
+    design="$(cat "$BAT/charge_full_design" 2>/dev/null || cat "$BAT/energy_full_design" 2>/dev/null)" || return 1
+    [ "${design:-0}" -gt 0 ] && echo $(( full * 100 / design ))
+}
+
+time_left() {  # "2h 15m" from charge/current (µAh/µA) or energy/power
+    local now rate
+    now="$(cat "$BAT/charge_now" 2>/dev/null || cat "$BAT/energy_now" 2>/dev/null)" || return
+    rate="$(cat "$BAT/current_now" 2>/dev/null || cat "$BAT/power_now" 2>/dev/null)" || return
+    [ "${rate:-0}" -gt 0 ] || return
+    local min=$(( now * 60 / rate ))
+    printf '%dh %02dm' $(( min / 60 )) $(( min % 60 ))
+}
+
+# ── charge limit ─────────────────────────────────────────────────────────
+END="$BAT/charge_control_end_threshold"
+FULL_ONCE="$SIMOS_RUNTIME/charge-full-once"
+limit_setting() {
+    local l; l="$(simos_get CHARGE_LIMIT 80)"
+    case "$l" in off) l=100 ;; ''|*[!0-9]*) l=80 ;; esac
+    [ "$l" -lt 50 ] && l=50; [ "$l" -gt 100 ] && l=100
+    echo "$l"
+}
+limit_wanted() { [ -e "$FULL_ONCE" ] && echo 100 || limit_setting; }
+apply_limit() {  # quiet; returns 1 when the limit cannot be written
+    [ -e "$END" ] || return 0
+    local want; want="$(limit_wanted)"
+    [ "$(cat "$END" 2>/dev/null)" = "$want" ] && return 0
+    { echo "$want" > "$END"; } 2>/dev/null
+}
+
+limit_cmd() {
+    [ -e "$END" ] || { echo "This laptop does not support a charge limit."; exit 1; }
+    local l msg
+    case "${1:-show}" in
+        show)
+            l="$(cat "$END")"
+            if [ -e "$FULL_ONCE" ]; then echo "charging to 100% once (limit $(limit_setting)% returns when unplugged)"
+            elif [ "$l" -ge 100 ]; then echo "off (charges to 100%)"
+            else echo "$l%"; fi
+            exit 0 ;;
+        full|toggle)
+            if [ -e "$FULL_ONCE" ]; then rm -f "$FULL_ONCE"; msg="Charge limit back on  ·  $(limit_setting)%"
+            else : > "$FULL_ONCE"; msg="Charging to 100% once  ·  limit returns when unplugged"; fi ;;
+        on)  rm -f "$FULL_ONCE"; simos_set CHARGE_LIMIT 80;  msg="Charge limit on  ·  80%" ;;
+        off) rm -f "$FULL_ONCE"; simos_set CHARGE_LIMIT 100; msg="Charge limit off  ·  charges to 100%" ;;
+        *[!0-9]*|'') echo "usage: simos-battery limit [full|on|off|50-100]" >&2; exit 2 ;;
+        *)   rm -f "$FULL_ONCE"; simos_set CHARGE_LIMIT "$1"; msg="Charge limit  ·  $(limit_setting)%" ;;
+    esac
+    if ! apply_limit; then
+        echo "Cannot change the charge limit yet. Run once: sudo systemctl enable --now simulationos-charge-limit" >&2
+        simos_notify -u normal -i battery "Charge limit unavailable" \
+            "Run once in a terminal: sudo systemctl enable --now simulationos-charge-limit"
+        exit 1
+    fi
+    simos_osd charge-limit battery-good-charging "$msg"
+    simos_waybar_refresh 8
+    exit 0
+}
+
+set_profile() {
+    [ "$(simos_get AUTO_POWER_PROFILE 1)" = 1 ] && simos_has powerprofilesctl || return 0
+    # Respect game mode: it pins "performance" itself.
+    [ -e "$SIMOS_RUNTIME/mode-game" ] && return 0
+    powerprofilesctl set "$1" 2>/dev/null || true
+}
+
+[ "${1:-}" = limit ] && { [ -n "$BAT" ] || { echo "no battery"; exit 1; }; limit_cmd "${2:-show}"; }
+
+if [ "${1:-}" = status ]; then
+    [ -n "$BAT" ] || { echo "no battery"; exit 0; }
+    read_state
+    printf '%s%% %s' "$cap" "$status"
+    t="$(time_left)"; [ -n "$t" ] && [ "$status" = Discharging ] && printf ', %s left' "$t"
+    h="$(health)"; [ -n "$h" ] && printf ', health %s%%' "$h"
+    [ -e "$END" ] && [ "$(cat "$END")" -lt 100 ] && printf ', limit %s%%' "$(cat "$END")"
+    echo
+    exit 0
+fi
+
+[ -n "$BAT" ] || exit 0   # desktops: nothing to guard
+# One guardian per user.
+exec 9>"$SIMOS_RUNTIME/battery.lock"
+flock -n 9 || exit 0
+# Children must not inherit the lock, or a stray "sleep" outlives a killed
+# daemon and blocks the next start.
+nap() { sleep "$1" 9>&-; }
+
+LOW="$(simos_get BATTERY_LOW 20)"
+CRIT="$(simos_get BATTERY_CRITICAL 10)"
+ACT="$(simos_get BATTERY_ACTION 5)"
+
+read_state
+apply_limit || true
+last_online="$online"; warned=100; full_told=0; grace_until=0
+[ "$online" = 1 ] && set_profile balanced || set_profile power-saver
+
+while nap 15; do
+    read_state
+    # Re-assert the limit: firmware can reset it after sleep or a BIOS update.
+    apply_limit || true
+
+    if [ "$online" != "$last_online" ]; then
+        last_online="$online"
+        if [ "$online" = 1 ]; then
+            simos_osd power battery-good-charging "Charging  ·  $cap%"
+            set_profile balanced; warned=100
+        else
+            nap 3; t="$(time_left)"
+            simos_osd power battery "On battery  ·  $cap%${t:+  ·  $t left}"
+            set_profile power-saver; full_told=0
+            # A one-off full charge ends when the charger comes out.
+            [ -e "$FULL_ONCE" ] && { rm -f "$FULL_ONCE"; apply_limit || true; }
+        fi
+        simos_waybar_refresh 8
+    fi
+
+    if [ "$online" = 1 ]; then
+        if [ "$status" = Full ] && [ "$full_told" = 0 ] && [ "$cap" -ge 99 ]; then
+            full_told=1
+            simos_notify -u low -i battery-full-charged "Battery full" \
+                "You can unplug the charger. Keeping a battery at 100% on the charger all day wears it faster."
+        fi
+        continue
+    fi
+
+    # After waking from an automatic suspend, give the user 5 minutes to plug in.
+    if [ "$cap" -le "$ACT" ] && [ "$SECONDS" -ge "$grace_until" ]; then
+        action=suspend; verb=Suspending
+        if grep -q . /sys/power/disk 2>/dev/null && [ "$(awk 'NR > 1 { s += $3 } END { print s + 0 }' /proc/swaps)" -ge "$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)" ]; then
+            action=hibernate; verb=Hibernating
+        fi
+        simos_notify -u critical -i battery-empty "Battery at $cap%" \
+            "$verb in 60 seconds to protect your work. Plug in the charger to cancel."
+        for _ in $(seq 60); do
+            nap 1; read_state; [ "$online" = 1 ] && continue 2
+        done
+        systemctl "$action"
+        # sleep runs on the monotonic clock, so this ends ~20 s AFTER resume.
+        nap 20
+        grace_until=$(( SECONDS + 300 ))
+    elif [ "$cap" -le "$CRIT" ] && [ "$warned" -gt "$CRIT" ]; then
+        warned="$cap"
+        simos_notify -u critical -i battery-caution "Battery critical: $cap%" "$(time_left) left. Plug in now."
+    elif [ "$cap" -le "$LOW" ] && [ "$warned" -gt "$LOW" ]; then
+        warned="$cap"
+        simos_notify -i battery-low "Battery low: $cap%" "About $(time_left) left."
+    fi
+done

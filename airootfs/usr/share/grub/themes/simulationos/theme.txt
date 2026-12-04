@@ -1,0 +1,51 @@
+# SimulationOS boot menu (GRUB): the singularity, the name, the entries.
+# Fonts were made with grub-mkfont from Fira Sans (SIL Open Font License).
+title-text: ""
+desktop-image: "background.jpg"
+desktop-image-scale-method: "crop"
+desktop-color: "#0d1626"
+terminal-font: "Fira Sans Regular 18"
+terminal-left: "15%"
+terminal-top: "15%"
+terminal-width: "70%"
+terminal-height: "70%"
+
++ label {
+    top = 63%
+    left = 0
+    width = 100%
+    align = "center"
+    text = "SimulationOS"
+    font = "Fira Sans Regular 40"
+    color = "#d7e3f4"
+}
+
++ boot_menu {
+    left = 30%
+    top = 71%
+    width = 40%
+    height = 18%
+    item_font = "Fira Sans Regular 24"
+    item_color = "#9fb0c9"
+    selected_item_font = "Fira Sans Regular 24"
+    selected_item_color = "#7fdcff"
+    selected_item_pixmap_style = "select_*.png"
+    item_height = 44
+    item_padding = 16
+    item_spacing = 6
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    top = 92%
+    left = 0
+    width = 100%
+    align = "center"
+    font = "Fira Sans Regular 18"
+    color = "#5d708c"
+    text = "Starting SimulationOS in %d s   ·   ↑ ↓ choose   ·   e edit"
+}

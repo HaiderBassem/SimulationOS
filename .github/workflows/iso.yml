@@ -69,7 +69,7 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: simulationos-alpha-${{ github.sha }}-x86_64
+          name: simulationos-${{ github.sha }}-x86_64
           path: |
             out/*.iso
             out/*.iso.sha256
@@ -92,11 +92,11 @@ jobs:
     needs: build
     uses: ./.github/workflows/boot.yml
     with:
-      artifact: simulationos-alpha-${{ github.sha }}-x86_64
+      artifact: simulationos-${{ github.sha }}-x86_64
 
   acceptance:
     name: Runtime acceptance
     needs: [build, boot]
     uses: ./.github/workflows/acceptance.yml
     with:
-      artifact: simulationos-alpha-${{ github.sha }}-x86_64
+      artifact: simulationos-${{ github.sha }}-x86_64

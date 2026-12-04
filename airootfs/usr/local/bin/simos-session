@@ -11,7 +11,8 @@
 #      autostart list does on a slow machine.
 #   2. only then start the desktop components.
 #
-# Every command here is provided by packages.x86_64 or airootfs/usr/local/bin.
+# Optional components start only when installed, so a missing package costs
+# one feature, never the session. "simos-doctor" lists what is missing.
 set -u
 
 dbus-update-activation-environment --systemd \
@@ -20,14 +21,44 @@ dbus-update-activation-environment --systemd \
 # must be allowed to start again.
 systemctl --user reset-failed mako.service hyprpolkitagent.service 2>/dev/null
 
-start() { setsid -f "$@" >/dev/null 2>&1; }
+# Dark mode for GTK 3/4, libadwaita, Firefox and (through the portal) Qt.
+# Set once per user, so a later change in an app's settings sticks.
+dark="${XDG_STATE_HOME:-$HOME/.local/state}/simulationos/dark-mode-set"
+if [ ! -e "$dark" ] && command -v gsettings >/dev/null; then
+    gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+    gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark
+    gsettings set org.gnome.desktop.interface icon-theme Papirus-Dark
+    gsettings set org.gnome.desktop.interface font-name 'Fira Sans 11'
+    gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11'
+    mkdir -p "${dark%/*}" && : > "$dark"
+fi
+
+start()    { setsid -f "$@" >/dev/null 2>&1; }
+optional() { command -v "$1" >/dev/null 2>&1 && start "$@"; }
 
 start simos-wallpaper start
 start waybar
 start mako
 systemctl --user start hyprpolkitagent.service
-start nm-applet --indicator
-start blueman-applet
-start wl-paste --watch cliphist store
+# Wi-Fi and Bluetooth live in Waybar (simos-wifi / simos-bluetooth), so no
+# tray icons for them. blueman-applet still runs, without its icon, because
+# it answers pairing requests ("confirm PIN 123456").
+if command -v blueman-applet >/dev/null; then
+    gsettings set org.blueman.general plugin-list "['!StatusNotifierItem']" 2>/dev/null
+    start blueman-applet
+fi
+# Clipboard history (Super+C).
+start copyq --start-server
+optional hypridle          # dim, lock, screen off, suspend when idle
+optional hyprsunset        # night light schedule (~/.config/hypr/hyprsunset.conf)
+start simos-battery        # charger / low battery / power profile (laptops only)
+start simos-memory         # warns before memory runs out, names the biggest app
+start simos-layout         # each window keeps its own keyboard layout
+start simos-mode restore   # last desktop mode (focus, game, glass)
+# One-shot notices left by updates (e.g. "your session was restarted because").
+notice="${XDG_STATE_HOME:-$HOME/.local/state}/simulationos/notice"
+[ -s "$notice" ] && start bash -c 'sleep 4; notify-send -a SimulationOS -i simulationos -t 0 "SimulationOS" "$(cat "$0")"; rm -f "$0"' "$notice"
 # First-session greeting (and, on the live medium, how to install).
 start simos-welcome
+# A quiet health check: one notification only if something needs attention.
+start bash -c 'sleep 25; exec simos-doctor --notify'

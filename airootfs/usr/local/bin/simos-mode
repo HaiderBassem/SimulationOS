@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# SimulationOS desktop modes: one key changes how the whole desktop behaves.
+#
+#   simos-mode cosy     the normal desktop (your config, as written)
+#   simos-mode focus    Do Not Disturb, bar hidden, other windows dimmed
+#   simos-mode game     no animations/blur/shadows/gaps, performance power
+#                       profile, Do Not Disturb, screen never sleeps
+#   simos-mode glass    frosted, translucent eye candy
+#   simos-mode pick     menu (Super+M)        simos-mode next   cycle
+#   simos-mode status   for Waybar (JSON)
+#
+# Modes are runtime-only: "cosy" simply reloads your config, so nothing a mode
+# does can ever be left behind in a file. The last mode is re-applied at the
+# next login (REMEMBER_MODE=1 in simos.conf).
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+MODES=(cosy focus game glass)
+cur="$(cat "$SIMOS_STATE/mode" 2>/dev/null || echo cosy)"
+
+icon_of() { case "$1" in focus) echo 󰽥 ;; game) echo 󰊗 ;; glass) echo 󰂵 ;; *) echo 󰋜 ;; esac; }
+desc_of() {
+    case "$1" in
+        focus) echo "Do Not Disturb, bar hidden, other windows dimmed" ;;
+        game)  echo "Maximum frame rate, no distractions, never sleeps" ;;
+        glass) echo "Frosted translucent windows" ;;
+        *)     echo "The normal SimulationOS desktop" ;;
+    esac
+}
+
+dnd()  { simos_has makoctl && { [ "$1" = on ] && makoctl mode -a do-not-disturb || makoctl mode -r do-not-disturb; } >/dev/null 2>&1; }
+bar()  { # Waybar: SIGUSR1 toggles visibility; track it so we only flip when needed
+    local hidden=0; [ -e "$SIMOS_RUNTIME/bar-hidden" ] && hidden=1
+    if [ "$1" = hide ] && [ $hidden = 0 ]; then pkill -USR1 -x waybar && : > "$SIMOS_RUNTIME/bar-hidden"; fi
+    if [ "$1" = show ] && [ $hidden = 1 ]; then pkill -USR1 -x waybar; rm -f "$SIMOS_RUNTIME/bar-hidden"; fi
+}
+inhibit_idle() {  # keep the screen awake while gaming (hypridle honours this)
+    local pidf="$SIMOS_RUNTIME/game-inhibit.pid"
+    if [ "$1" = on ]; then
+        [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null && return
+        setsid -f bash -c 'echo $$ > "$0"; exec systemd-inhibit --what=idle:sleep --who=SimulationOS --why="Game mode" sleep infinity' "$pidf"
+    else
+        [ -f "$pidf" ] && kill "$(cat "$pidf")" 2>/dev/null; rm -f "$pidf"
+    fi
+}
+
+reset_to_cosy() {
+    hyprctl reload config-only >/dev/null 2>&1
+    sleep 0.3
+    dnd off; bar show; inhibit_idle off
+    rm -f "$SIMOS_RUNTIME/mode-game"
+    if simos_has powerprofilesctl; then
+        ac="$(grep -l '^Mains$' /sys/class/power_supply/*/type 2>/dev/null | head -1)"
+        if [ -z "$ac" ] || [ "$(cat "${ac%/type}/online")" = 1 ]; then powerprofilesctl set balanced
+        else powerprofilesctl set power-saver; fi 2>/dev/null
+    fi
+}
+
+apply() {
+    local m="$1"
+    reset_to_cosy
+    case "$m" in
+        focus)
+            dnd on; bar hide
+            simos_hl 'hl.config({ decoration = { dim_inactive = true, dim_strength = 0.35 }, general = { gaps_out = 24 } })' ;;
+        game)
+            dnd on; inhibit_idle on; : > "$SIMOS_RUNTIME/mode-game"
+            simos_has powerprofilesctl && powerprofilesctl set performance 2>/dev/null
+            simos_hl 'hl.config({ animations = { enabled = false }, general = { gaps_in = 0, gaps_out = 0, border_size = 1 },
+                       decoration = { rounding = 0, blur = { enabled = false }, shadow = { enabled = false } } })' ;;
+        glass)
+            simos_hl 'hl.config({ decoration = { active_opacity = 0.90, inactive_opacity = 0.80, rounding = 20,
+                       blur = { enabled = true, size = 8, passes = 3, vibrancy = 0.25, noise = 0.02, popups = true },
+                       shadow = { enabled = true, range = 30, render_power = 2, color = "rgba(00000077)" } },
+                       general = { gaps_in = 6, gaps_out = 14 } })' ;;
+    esac
+    printf '%s\n' "$m" > "$SIMOS_STATE/mode"
+    simos_waybar_refresh 11
+}
+
+case "${1:-pick}" in
+    status)
+        printf '{"text":"%s","class":"%s","tooltip":"Mode: %s - %s (Super+M)"}\n' \
+            "$(icon_of "$cur")" "$cur" "$cur" "$(desc_of "$cur")"
+        exit 0 ;;
+    restore)  # session start
+        [ "$(simos_get REMEMBER_MODE 1)" = 1 ] && [ "$cur" != cosy ] && apply "$cur"
+        exit 0 ;;
+    next)
+        m=cosy
+        for i in "${!MODES[@]}"; do [ "${MODES[$i]}" = "$cur" ] && m="${MODES[$(( (i + 1) % ${#MODES[@]} ))]}"; done ;;
+    pick)
+        m="$(for x in "${MODES[@]}"; do
+                mark=""; [ "$x" = "$cur" ] && mark="  ●"
+                printf '%s  %-6s  %s%s\n' "$(icon_of "$x")" "$x" "$(desc_of "$x")" "$mark"
+             done | wofi --dmenu --prompt 'Desktop mode' --lines 5 --width 560 --cache-file /dev/null)" || exit 0
+        m="$(awk '{ print $2 }' <<<"$m")" ;;
+    cosy|focus|game|glass) m="$1" ;;
+    *) sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
+
+apply "$m"
+simos_osd mode "preferences-desktop" "$(icon_of "$m")  ${m^} mode"

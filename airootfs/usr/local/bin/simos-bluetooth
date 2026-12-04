@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# SimulationOS Bluetooth picker (Super+B, or the Bluetooth icon in the bar).
+# Connect / disconnect your devices in one click; "Add a device" scans,
+# pairs, trusts and connects. Battery level is shown when the device tells.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+menu() { wofi --dmenu --prompt "$1" --width 460 --lines "${2:-10}" --cache-file /dev/null; }
+bt() { timeout "${BT_TIMEOUT:-15}" bluetoothctl "$@" 2>/dev/null; }
+icon() {  # device class -> glyph
+    case "$(bt info "$1" | sed -n 's/^\s*Icon: //p')" in
+        audio-headset|audio-headphones) echo 󰋋 ;; audio-card) echo 󰓃 ;; input-mouse) echo 󰍽 ;;
+        input-keyboard) echo 󰌌 ;; input-gaming) echo 󰊴 ;; phone) echo 󰏲 ;; *) echo 󰂯 ;;
+    esac
+}
+
+if ! bt show | grep -q "Powered: yes"; then
+    c="$(printf '%s\n' "󰂯  Turn Bluetooth on" | menu "Bluetooth is off" 2)" || exit 0
+    rfkill unblock bluetooth 2>/dev/null; bt power on >/dev/null && simos_osd bluetooth bluetooth-active "Bluetooth on"
+    exit 0
+fi
+
+lines=(); macs=()
+while read -r _ mac name; do
+    [ -n "$mac" ] || continue
+    info="$(bt info "$mac")"
+    state=""; grep -q "Connected: yes" <<<"$info" && state="  ✓ connected"
+    batt="$(sed -n 's/^\s*Battery Percentage: .*(\([0-9]*\))/\1/p' <<<"$info")"
+    [ -n "$batt" ] && state="$state  · $batt%"
+    lines+=("$(icon "$mac")  $name$state"); macs+=("$mac")
+done < <(bt devices Paired)
+lines+=("󰐕  Add a device" "󰂲  Turn Bluetooth off" "󰒓  Bluetooth manager")
+
+c="$(printf '%s\n' "${lines[@]}" | menu "Bluetooth" 12)" || exit 0
+case "$c" in
+    *"Turn Bluetooth off") bt power off >/dev/null && simos_osd bluetooth bluetooth-disabled "Bluetooth off"; exit 0 ;;
+    *"Bluetooth manager") exec setsid -f blueman-manager ;;
+    *"Add a device")
+        simos_osd bluetooth bluetooth-active "Searching for 12 s: put your device in pairing mode"
+        BT_TIMEOUT=14 bt --timeout 12 scan on >/dev/null
+        paired="$(bt devices Paired | awk '{ print $2 }')"
+        found=(); fmacs=()
+        while read -r _ mac name; do
+            grep -qx "$mac" <<<"$paired" && continue
+            [ "$name" = "${mac//:/-}" ] && continue   # nameless beacons
+            found+=("$(icon "$mac")  $name"); fmacs+=("$mac")
+        done < <(bt devices)
+        [ ${#found[@]} -gt 0 ] || { simos_notify -i bluetooth "No new devices found" "Is it in pairing mode and close by?"; exit 0; }
+        c="$(printf '%s\n' "${found[@]}" | menu "Pair with" 10)" || exit 0
+        for i in "${!found[@]}"; do [ "${found[$i]}" = "$c" ] && mac="${fmacs[$i]}"; done
+        [ -n "${mac:-}" ] || exit 0
+        simos_osd bluetooth bluetooth-active "Pairing…"
+        if BT_TIMEOUT=30 bt pair "$mac" | grep -q -E "Pairing successful|AlreadyExists" && bt trust "$mac" >/dev/null &&
+           bt connect "$mac" | grep -q "Connection successful"; then
+            simos_osd bluetooth bluetooth-active "Connected  ·  ${c#*  }"
+        else
+            simos_notify -i bluetooth "Pairing with ${c#*  } failed" "Try again, or use the Bluetooth manager."
+        fi
+        exit 0 ;;
+esac
+
+for i in "${!lines[@]}"; do [ "${lines[$i]}" = "$c" ] && mac="${macs[$i]}"; done
+[ -n "${mac:-}" ] || exit 0
+name="$(sed 's/^[^ ]*  //; s/  [✓·].*//' <<<"$c")"
+if [[ "$c" == *"connected"* ]]; then
+    a="$(printf '%s\n' "Disconnect" "Forget this device" | menu "$name" 3)" || exit 0
+    case "$a" in
+        Disconnect) bt disconnect "$mac" >/dev/null && simos_osd bluetooth bluetooth-active "Disconnected  ·  $name" ;;
+        Forget*) bt remove "$mac" >/dev/null && simos_osd bluetooth bluetooth-active "Forgot $name" ;;
+    esac
+else
+    simos_osd bluetooth bluetooth-active "Connecting  ·  $name"
+    if bt connect "$mac" | grep -q "Connection successful"; then
+        simos_osd bluetooth bluetooth-active "Connected  ·  $name"
+    else
+        simos_notify -i bluetooth "Could not connect to $name" "Is it switched on and in range?"
+    fi
+fi

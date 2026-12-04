@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SimulationOS on-screen display for the hardware keys.
+#
+#   simos-osd volume up|down|mute
+#   simos-osd mic mute
+#   simos-osd brightness up|down
+#   simos-osd media play|next|prev
+#
+# Changes the value AND shows a replacing progress popup (mako), so holding
+# a key does not pile up notifications. No extra daemon is needed.
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+step="$(simos_get OSD_STEP 5)"
+
+volume_state() {
+    # "Volume: 0.45 [MUTED]" -> percent + muted flag
+    local out; out="$(wpctl get-volume "$1" 2>/dev/null)" || return 1
+    pct="$(awk '{ printf "%d", $2 * 100 + 0.5 }' <<<"$out")"
+    muted=0; [[ "$out" == *MUTED* ]] && muted=1
+}
+
+show_volume() {
+    volume_state @DEFAULT_AUDIO_SINK@ || return
+    local icon=audio-volume-high
+    if [ "$muted" = 1 ];      then simos_osd volume audio-volume-muted "Muted" 0; return
+    elif [ "$pct" -lt 34 ];   then icon=audio-volume-low
+    elif [ "$pct" -lt 67 ];   then icon=audio-volume-medium
+    fi
+    simos_osd volume "$icon" "Volume  $pct%" "$pct"
+}
+
+case "${1:-} ${2:-}" in
+    "volume up")
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+        wpctl set-volume -l "$(simos_get VOLUME_LIMIT 1.0)" @DEFAULT_AUDIO_SINK@ "${step}%+"
+        show_volume ;;
+    "volume down")
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "${step}%-"
+        show_volume ;;
+    "volume mute")
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        show_volume ;;
+    "mic mute")
+        wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+        volume_state @DEFAULT_AUDIO_SOURCE@ || exit 0
+        if [ "$muted" = 1 ]; then
+            simos_osd mic microphone-sensitivity-muted "Microphone off"
+        else
+            simos_osd mic audio-input-microphone "Microphone on"
+        fi ;;
+    "brightness up"|"brightness down")
+        [ "$2" = up ] && delta="${step}%+" || delta="${step}%-"
+        # Never go fully black: 1% keeps the panel readable.
+        brightnessctl -q -n1 set "$delta"
+        pct="$(brightnessctl -m | awk -F, '{ gsub(/%/, "", $4); print $4 }')"
+        simos_osd brightness display-brightness "Brightness  $pct%" "$pct" ;;
+    "media play"|"media next"|"media prev")
+        case "$2" in
+            play) playerctl play-pause ;;
+            next) playerctl next ;;
+            prev) playerctl previous ;;
+        esac
+        sleep 0.15
+        status="$(playerctl status 2>/dev/null)" || exit 0
+        title="$(playerctl metadata --format '{{ title }}' 2>/dev/null)"
+        artist="$(playerctl metadata --format '{{ artist }}' 2>/dev/null)"
+        icon=media-playback-start; [ "$status" = Paused ] && icon=media-playback-pause
+        simos_osd media "$icon" "${title:-$status}${artist:+  ·  $artist}" ;;
+    *)
+        sed -n '2,9s/^# \{0,1\}//p' "$0" >&2
+        exit 2 ;;
+esac

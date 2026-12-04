@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# SimulationOS clipboard history picker.
-# Requires: cliphist, wofi, wl-clipboard.
-set -euo pipefail
-
-cliphist list \
-    | wofi --dmenu --prompt 'Clipboard' --width 720 --lines 12 \
-    | cliphist decode \
-    | wl-copy
+# SimulationOS clipboard history (Super+C): CopyQ - searchable, with pinned
+# items, images and editing. simos-session starts its server at login.
+command -v copyq >/dev/null || { notify-send -a SimulationOS "Clipboard" "CopyQ is not installed (sudo pacman -S copyq)"; exit 1; }
+exec copyq toggle

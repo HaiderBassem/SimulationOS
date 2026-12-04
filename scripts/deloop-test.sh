@@ -194,7 +194,7 @@ gate "display-manager still enabled"          "[ -L '$R/etc/systemd/system/displ
 gate "default.target still graphical"         "readlink '$R/etc/systemd/system/default.target' | grep -q graphical"
 gate "SimulationOS identity intact"           "grep -q 'ID=simulationos' '$R/etc/os-release'"
 gate "desktop skel intact for new users"      "[ -f '$R/etc/skel/.config/hypr/hyprland.lua' ] && [ -f '$R/etc/skel/.config/waybar/config.jsonc' ]"
-gate "SimOS wallpapers and logo kept"         "[ -f '$R/usr/share/backgrounds/simulationos/simos-throne.png' ] && [ -f '$R/usr/share/simulationos/fastfetch/logo.txt' ]"
+gate "SimOS wallpapers and logo kept"         "[ -f '$R/usr/share/backgrounds/simulationos/simos-cabin.png' ] && [ -f '$R/usr/share/simulationos/fastfetch/logo.txt' ]"
 gate "NetworkManager still enabled"           "[ -L '$R/etc/systemd/system/multi-user.target.wants/NetworkManager.service' ]"
 
 printf '\n'

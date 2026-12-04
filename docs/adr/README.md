@@ -3,7 +3,7 @@
 One short record per significant decision: context, decision, alternatives,
 consequences, sources.
 
-Status values: `accepted` · `provisional` (right for Alpha, revisit later) ·
+Status values: `accepted` · `provisional` (right for now, revisit later) ·
 `open` (needs evidence before implementing) · `superseded`.
 
 | ADR | Decision | Status |
@@ -23,3 +23,7 @@ Status values: `accepted` · `provisional` (right for Alpha, revisit later) ·
 | [0013](0013-profiles-as-metapackages.md) | Capability profiles as meta-packages | open |
 | [0014](0014-nftables-firewall.md) | nftables default policy | open |
 | [0015](0015-single-build-engine.md) | One build engine: `./build.sh` | accepted |
+| [0016](0016-nvidia-open-driver.md) | NVIDIA open driver on the medium, nouveau fallback | accepted |
+| [0017](0017-fish-default-shell.md) | fish is the default shell | accepted |
+| [0018](0018-squashfs-zstd.md) | zstd for the live image | accepted |
+| [0019](0019-simos-desktop-suite.md) | The desktop is a set of small `simos-*` commands | accepted |

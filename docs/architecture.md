@@ -248,13 +248,28 @@ stacks are ever enabled at once.
 Generic support: `linux-firmware`, `sof-firmware`, `mesa`, `vulkan-radeon`,
 `vulkan-intel`, `vulkan-swrast`, `xorg-xwayland`, `bluez`.
 
-**SIMULATIONOS DECISION — no `chwd`, no NVIDIA scripts (Alpha).** The profile
-inherited `nvidia-module-loader`, `remove-nvidia` and `removeun`, all of which
-call CachyOS's `chwd` hardware-detection tool. `chwd` was never in the package
-list and nothing invoked those scripts, so the "NVIDIA support" was inert. The
-honest choice for Alpha is removal rather than shipping a half-working
-hardware-detection path. NVIDIA hardware falls back to the in-kernel `nouveau`
-driver.
+**SIMULATIONOS DECISION — NVIDIA's open driver, without `chwd`** (ADR 0016).
+The inherited `chwd`-based scripts were removed (nothing installed `chwd`, so
+they were inert). NVIDIA support is instead built from three plain parts:
+
+1. **The driver is on the medium.** `linux-cachyos-nvidia-open` (prebuilt for
+   the shipped kernel, so no DKMS and no compiler at install time) plus
+   `nvidia-utils` and `nvidia-prime`. `nvidia-utils` blacklists `nouveau`.
+2. **Older GPUs still get a picture.** The open driver supports Turing (GTX 16,
+   RTX 20) and newer. `simulationos-gpu-fallback.service` runs before the
+   display manager and loads `nouveau` for any NVIDIA display controller that
+   is still unbound — the blacklist stops automatic loading, not `modprobe`.
+3. **Installs only keep it where it is needed.** `simulationos-deloop` removes
+   the NVIDIA packages (~1 GB) from a target without an NVIDIA GPU.
+
+Hybrid laptops run the desktop on the integrated GPU (`AQ_DRM_DEVICES`, set
+per login by `/etc/profile.d/simulationos-gpu.sh`), so the NVIDIA GPU powers
+off (D3cold: `NVreg_DynamicPowerManagement=0x02` and a runtime-PM udev rule)
+until `simos-gpu run APP` / Super+Shift+D asks for it.
+`NVreg_PreserveVideoMemoryAllocations=1` keeps GPU memory across suspend; it
+requires `nvidia-suspend/resume/hibernate`, which are enabled on every machine
+with a `ConditionPathExists=/proc/driver/nvidia/suspend` drop-in, so machines
+without the driver skip them instead of failing suspend.
 
 `cursor:no_hardware_cursors = true` is set in the Hyprland config because
 SimulationOS is expected to be evaluated in a VM, where hardware cursor planes
@@ -280,12 +295,26 @@ laptop setup and was replaced wholesale rather than patched. It contained:
 
 **SIMULATIONOS DECISION:** one `hyprland.lua` (Hyprland >= 0.55 is configured
 in Lua; a legacy `hyprland.conf` produces a wall of config errors at login)
-plus a deliberately empty `user.lua` for personal overrides, loaded last
-through `pcall`. Every command the session starts maps to a package in
+plus three files loaded after it, each through `pcall`: `theme.lua` (window
+border colours, written by `simos-theme`), `simos-setup.lua` (choices from the
+first-login welcome) and a deliberately empty `user.lua` for personal
+overrides, loaded last so it always wins. Every command the session starts maps to a package in
 `packages.x86_64` or to a script in `airootfs/usr/local/bin/`. One wallpaper
 daemon (`swaybg`), one launcher (`wofi`), one terminal (`kitty`), one file
 manager (`thunar`), one notification daemon (`mako`), one polkit agent
-(`hyprpolkitagent`) and one screen locker (`hyprlock`).
+(`hyprpolkitagent`), one screen locker (`hyprlock`), one clipboard history
+(`copyq`) and one browser (`firefox`). Nothing is offered twice: Wi-Fi and
+Bluetooth are Waybar menus (`simos-wifi`, `simos-bluetooth`), so there is no
+`nm-applet`, and `blueman-applet` runs without its tray icon only to answer
+pairing requests.
+
+The desktop's behaviour lives in the `simos-*` commands (ADR 0019), which share
+`/usr/lib/simulationos/common.sh` and one settings file,
+`/etc/xdg/simulationos/simos.conf` (overridden per user in
+`~/.config/simulationos/simos.conf`). Root-only steps the desktop offers
+(NVIDIA for extra kernels, gaming, developer toolchains) are one script,
+`/usr/lib/simulationos/setup-root`, always run in a visible terminal through
+`sudo`.
 
 Three things were learned by running the session instead of reading it:
 
@@ -318,12 +347,25 @@ On a plain VGA adapter it starts and every process runs, but nothing is drawn.
 All VM tests therefore use virtio-gpu, and assert on the renderer and on the
 bar/wallpaper layers rather than on process names.
 
-The wallpapers, logos and the fastfetch logo are generated assets
+The logos and the fastfetch logo are generated assets
 (`scripts/make-branding.py`): the SimOS wordmark as a dot matrix of binary
-digits, captioned with the name in ASCII binary.
+digits, captioned with the name in ASCII binary. The wallpapers (`cabin`, the
+default, and `singularity`) are committed artwork; the BIOS boot splash and the
+installed system's GRUB theme are cut from `singularity`, so every screen from
+power-on to the desktop carries the same look and the name SimulationOS.
 
-`.bashrc` was also fixed: it aliased `rm` to `trash-put` and `n` to `nvim`
-without shipping either, so `rm` was broken in the live session.
+**The look** ("classic"): navy base `#0d1626`, text `#d7e3f4`, accent
+`#7fdcff` → `#b4befe`, 18 px corners, frosted glass behind the bar, menus and
+notifications. Waybar, wofi, mako, hyprlock, kitty, fish, starship, fzf and
+the GRUB theme share it. `simos-theme` (Super+T) swaps the whole palette at
+once, including palettes derived from the wallpaper.
+
+**The shell is fish** (ADR 0017), configured once for every user in
+`/etc/fish/conf.d/simulationos.fish`. Shell integrations (starship, zoxide,
+fzf, atuin, direnv, mise) are generated once and cached until the tool is
+updated, so a new terminal is ready in ~40 ms instead of ~400 ms. bash stays
+installed for scripts; `.bashrc` was also fixed: it aliased `rm` to
+`trash-put` and `n` to `nvim` without shipping either.
 
 Two other inherited defects worth recording: `airootfs/etc/hosts` contained
 *only* a hardcoded GitHub IP with no `localhost` entries, and
@@ -405,8 +447,11 @@ The script never deletes the file it is executing from; removing
 **SIMULATIONOS DECISION: GRUB.** The ISO uses syslinux + systemd-boot; the
 installed system uses GRUB. These are separate concerns and conflating them is
 a common mistake. GRUB covers BIOS and UEFI with one code path, which is the
-right trade for an Alpha. `grubcfg` writes `/etc/default/grub` with
-`GRUB_DISTRIBUTOR="SimulationOS"`.
+right trade for now. `grubcfg` writes `/etc/default/grub` with
+`GRUB_DISTRIBUTOR="SimulationOS"`, the SimulationOS GRUB theme
+(`/usr/share/grub/themes/simulationos`), a 3 s menu, and the kernel options
+`quiet loglevel=3 nowatchdog zswap.enabled=0` (swap is compressed in RAM by
+zram, sized to the whole RAM, so zswap would only compress twice).
 
 ---
 

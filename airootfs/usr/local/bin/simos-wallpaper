@@ -2,50 +2,100 @@
 # SimulationOS wallpaper.
 #
 #   simos-wallpaper start       show the selected wallpaper (session startup)
-#   simos-wallpaper next        cycle to the next shipped wallpaper (Super+W)
-#   simos-wallpaper <name>      throne | winter | fire
-#   simos-wallpaper list
+#   simos-wallpaper next|prev   cycle through all wallpapers   (Super+W)
+#   simos-wallpaper pick        choose one from a menu          (Super+Shift+W)
+#   simos-wallpaper random
+#   simos-wallpaper <name|file> e.g. cabin, singularity, ~/Pictures/x.jpg
+#   simos-wallpaper list | current
 #
-# The wallpaper is drawn by swaybg. It was chosen over hyprpaper on purpose:
-# swaybg uses plain shared-memory buffers, so it works identically on real
-# GPUs and on software-rendered machines (VMs without 3D acceleration), where
-# hyprpaper >= 0.8 cannot allocate its buffers and crashes.
+# Wallpapers are collected from (first match of a name wins):
+#   ~/.local/share/backgrounds   ~/Pictures/Wallpapers   (yours)
+#   /usr/share/backgrounds/simulationos                  (shipped)
+# Drop an image into one of your folders and it is in the rotation; no
+# config needed. "simos-cabin.png" is called "cabin".
 #
-# The selection is stored per user and survives re-login.
+# The current image is also linked at ~/.local/state/simulationos/wallpaper,
+# which the lock screen uses, so lock screen and desktop always match.
+#
+# swaybg draws it (plain shm buffers, works on any GPU and in VMs where
+# hyprpaper >= 0.8 cannot allocate buffers).
 set -euo pipefail
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
-DIR=/usr/share/backgrounds/simulationos
-STATE="${XDG_CONFIG_HOME:-$HOME/.config}/simulationos/wallpaper"
-NAMES=(throne winter fire)
+DIRS=("$HOME/.local/share/backgrounds" "${XDG_PICTURES_DIR:-$HOME/Pictures}/Wallpapers" /usr/share/backgrounds/simulationos)
+STATE="$SIMOS_CONFIG/wallpaper"
+LINK="$SIMOS_STATE/wallpaper"
+
+name_of() { local b="${1##*/}"; b="${b%.*}"; printf '%s' "${b#simos-}"; }
+
+# All wallpapers as "name<TAB>path", first occurrence of each name only.
+catalogue() {
+    local d f
+    for d in "${DIRS[@]}"; do
+        [ -d "$d" ] || continue
+        find -L "$d" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | sort |
+        while IFS= read -r f; do printf '%s\t%s\n' "$(name_of "$f")" "$f"; done
+    done | awk -F'\t' '!seen[$1]++'
+}
+
+resolve() {  # name or path -> path
+    if [ -f "$1" ]; then readlink -f "$1"; return; fi
+    catalogue | awk -F'\t' -v n="$1" '$1 == n { print $2; exit }'
+}
+
+mapfile -t ALL < <(catalogue)
+[ "${#ALL[@]}" -gt 0 ] || { echo "simos-wallpaper: no wallpapers found" >&2; exit 1; }
 
 current="$(cat "$STATE" 2>/dev/null || true)"
-[ -f "$DIR/simos-$current.png" ] || current="${NAMES[0]}"
+cur_path="$(resolve "$current" 2>/dev/null || true)"
+[ -n "$cur_path" ] || { current="$(simos_get WALLPAPER cabin)"; cur_path="$(resolve "$current" || true)"; }
+[ -n "$cur_path" ] || { current="${ALL[0]%%$'\t'*}"; cur_path="${ALL[0]#*$'\t'}"; }
+
+index_of_current() {
+    local i
+    for i in "${!ALL[@]}"; do
+        [ "${ALL[$i]#*$'\t'}" = "$cur_path" ] && { echo "$i"; return; }
+    done
+    echo 0
+}
 
 case "${1:-next}" in
-    list)  printf '%s\n' "${NAMES[@]}"; exit 0 ;;
-    start) want="$current" ;;
-    next)
-        want="${NAMES[0]}"
-        for i in "${!NAMES[@]}"; do
-            if [ "${NAMES[$i]}" = "$current" ]; then
-                want="${NAMES[$(( (i + 1) % ${#NAMES[@]} ))]}"
-            fi
+    list)    printf '%s\n' "${ALL[@]%%$'\t'*}"; exit 0 ;;
+    current) printf '%s\t%s\n' "$current" "$cur_path"; exit 0 ;;
+    start)   want="$cur_path" ;;
+    next|prev)
+        i="$(index_of_current)"; n="${#ALL[@]}"
+        [ "$1" = next ] && i=$(( (i + 1) % n )) || i=$(( (i - 1 + n) % n ))
+        want="${ALL[$i]#*$'\t'}" ;;
+    random)
+        want="$cur_path"
+        [ "${#ALL[@]}" -gt 1 ] && while [ "$want" = "$cur_path" ]; do
+            want="${ALL[$(( RANDOM % ${#ALL[@]} ))]#*$'\t'}"
         done ;;
-    *) want="$1" ;;
+    pick)
+        choice="$(printf '%s\n' "${ALL[@]%%$'\t'*}" |
+            wofi --dmenu --prompt "Wallpaper (now: $current)" --lines 10 --width 380)" || exit 0
+        want="$(resolve "$choice")" ;;
+    -h|--help) sed -n '2,20s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) want="$(resolve "$1" || true)" ;;
 esac
 
-path="$DIR/simos-$want.png"
-[ -f "$path" ] || { printf 'simos-wallpaper: no such wallpaper: %s\n' "$want" >&2; exit 1; }
+[ -n "${want:-}" ] && [ -f "$want" ] || { printf 'simos-wallpaper: no such wallpaper: %s\n' "${1:-}" >&2; exit 1; }
 
-mkdir -p "$(dirname "$STATE")"
-printf '%s\n' "$want" > "$STATE"
+# Remember a name when it resolves back to the same file, else the path.
+nm="$(name_of "$want")"
+[ "$(resolve "$nm")" = "$want" ] && printf '%s\n' "$nm" > "$STATE" || printf '%s\n' "$want" > "$STATE"
+ln -sfn "$want" "$LINK"
 
-# Start the new instance before stopping the old one, so the screen never
-# flashes to an empty background.
+# Start the new instance before stopping the old one: no flash of black.
 old="$(pgrep -u "$(id -u)" -x swaybg || true)"
-setsid -f swaybg -m fill -i "$path" >/dev/null 2>&1
+setsid -f swaybg -m fill -i "$want" >/dev/null 2>&1
 if [ -n "$old" ]; then
     sleep 0.6
     # shellcheck disable=SC2086  # a list of PIDs
     kill $old 2>/dev/null || true
 fi
+[ "${1:-}" = start ] || simos_osd wallpaper preferences-desktop-wallpaper "Wallpaper  ·  $nm"
+# Desktop colours follow the wallpaper when that is switched on (simos-theme).
+[ "${1:-}" = start ] || { simos_has simos-theme && setsid -f simos-theme refresh >/dev/null 2>&1; }

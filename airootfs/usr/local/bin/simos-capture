@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# SimulationOS capture tools.
+#
+#   simos-capture text      select an area, copy the TEXT in it (OCR)  Super+Shift+T
+#                           English + Arabic; set OCR_LANGS in simos.conf
+#   simos-capture color     pick a colour anywhere, copy its hex        Super+Shift+P
+#   simos-capture record    start/stop recording the screen or an area  Super+Shift+R
+#                           (area if you drag, full screen if you click)
+#   simos-capture annotate  screenshot an area and draw on it (satty)   Super+Shift+S
+set -u
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+need() { simos_has "$1" || { simos_notify -u critical "$1 is not installed" "Run: sudo pacman -S $2"; exit 1; }; }
+outdir_pics="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+outdir_vids="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
+recpid="$SIMOS_RUNTIME/record.pid"
+
+case "${1:-}" in
+    text)
+        need tesseract "tesseract tesseract-data-eng tesseract-data-ara"
+        geo="$(slurp)" || exit 0
+        langs="$(simos_get OCR_LANGS eng+ara)"
+        txt="$(grim -g "$geo" -t png - | tesseract - - -l "$langs" 2>/dev/null | sed -e 's/[[:space:]]*$//' | sed -e '/./,$!d')"
+        if [ -z "$txt" ]; then simos_notify -i edit-find "No text found" "Try selecting a larger area."; exit 0; fi
+        printf '%s' "$txt" | wl-copy
+        simos_notify -i edit-copy "Text copied" "$(printf '%s' "$txt" | head -c 180)" ;;
+    color)
+        need hyprpicker hyprpicker
+        hex="$(hyprpicker -a -f hex 2>/dev/null)" || exit 0
+        [ -n "$hex" ] || exit 0
+        rgb="$(printf '%d, %d, %d' "0x${hex:1:2}" "0x${hex:3:2}" "0x${hex:5:2}")"
+        # Draw a swatch for the notification icon.
+        sw="$SIMOS_RUNTIME/swatch.svg"
+        printf '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect rx="14" width="64" height="64" fill="%s"/></svg>' "$hex" > "$sw"
+        simos_notify -i "$sw" "$hex copied" "rgb($rgb)" ;;
+    record)
+        need wf-recorder wf-recorder
+        if [ -f "$recpid" ] && kill -0 "$(cat "$recpid")" 2>/dev/null; then
+            kill -INT "$(cat "$recpid")"; rm -f "$recpid"; simos_waybar_refresh 10
+            f="$(ls -t "$outdir_vids"/*.mp4 2>/dev/null | head -1)"
+            simos_notify -i media-record "Recording saved" "$f"
+            exit 0
+        fi
+        mkdir -p "$outdir_vids"
+        geo="$(slurp -o 2>/dev/null)" || exit 0
+        f="$outdir_vids/simos-$(date +%Y%m%d-%H%M%S).mp4"
+        audio=(); [ "$(simos_get RECORD_AUDIO 1)" = 1 ] && audio=(--audio="$(pactl get-default-sink 2>/dev/null).monitor")
+        # Hardware (VA-API) encoding when available: near-zero CPU use.
+        enc=(); [ -e /dev/dri/renderD128 ] && [ -e /usr/lib/dri/iHD_drv_video.so ] && enc=(-c h264_vaapi -d /dev/dri/renderD128)
+        setsid -f bash -c 'echo $$ > "$0"; exec wf-recorder -g "$1" -f "$2" "${@:3}"' "$recpid" "$geo" "$f" "${audio[@]}" "${enc[@]}" >/dev/null 2>&1
+        sleep 0.3; simos_waybar_refresh 10
+        simos_osd record media-record "Recording  ·  Super+Shift+R to stop" ;;
+    record-status)
+        if [ -f "$recpid" ] && kill -0 "$(cat "$recpid")" 2>/dev/null; then
+            printf '{"text":"󰑊 REC","class":"recording","tooltip":"Recording - Super+Shift+R or click to stop"}\n'
+        else echo '{"text":""}'; fi ;;
+    annotate)
+        need satty satty
+        mkdir -p "$outdir_pics"
+        geo="$(slurp)" || exit 0
+        grim -g "$geo" -t ppm - | satty --filename - --early-exit --copy-command wl-copy \
+            --output-filename "$outdir_pics/simos-$(date +%Y%m%d-%H%M%S)-note.png" ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

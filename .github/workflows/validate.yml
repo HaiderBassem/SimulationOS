@@ -35,15 +35,25 @@ jobs:
 
       - name: ShellCheck
         run: |
-          shellcheck -S warning build.sh scripts/*.sh \
-            airootfs/usr/local/bin/simos-* \
+          # Shell scripts only: some simos-* commands are Python.
+          files=()
+          for f in airootfs/usr/local/bin/simos-* airootfs/usr/lib/simulationos/*; do
+            head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
+          done
+          shellcheck -S warning build.sh scripts/*.sh "${files[@]}" \
             airootfs/usr/local/bin/simulationos-install \
             airootfs/usr/share/simulationos/calamares/scripts/simulationos-deloop \
             airootfs/usr/share/simulationos/calamares/scripts/simulationos-verify-target \
+            airootfs/etc/profile.d/simulationos-gpu.sh \
             .github/enable-kvm.sh
 
       - name: Python tooling compiles
-        run: python3 -m py_compile scripts/install-test.py scripts/make-branding.py
+        run: |
+          python3 -m py_compile scripts/install-test.py scripts/make-branding.py
+          for f in airootfs/usr/local/bin/simos-*; do
+            head -1 "$f" | grep -q python || continue
+            python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f"
+          done
 
       - name: Installer config is valid YAML
         run: |

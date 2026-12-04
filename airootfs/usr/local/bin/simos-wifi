@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# SimulationOS Wi-Fi picker (Super+Shift+N, or the network icon in the bar).
+# Lists networks by signal; picks up saved ones directly, asks for the
+# password of new ones. "Advanced" opens the full connection editor.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+menu() { wofi --dmenu --prompt "$1" --width 460 --lines "${2:-12}" --cache-file /dev/null; }
+bars() { local s=$1; [ "$s" -ge 75 ] && echo 󰤨 || { [ "$s" -ge 50 ] && echo 󰤥 || { [ "$s" -ge 25 ] && echo 󰤢 || echo 󰤟; }; }; }
+
+if [ "$(nmcli radio wifi)" != enabled ]; then
+    c="$(printf '%s\n' "󰖩  Turn Wi-Fi on" "󰒓  Advanced settings" | menu "Wi-Fi is off" 3)" || exit 0
+    case "$c" in
+        *on) nmcli radio wifi on && simos_osd wifi network-wireless "Wi-Fi on" ;;
+        *Advanced*) setsid -f nm-connection-editor ;;
+    esac
+    exit 0
+fi
+
+simos_osd wifi network-wireless "Looking for networks…"
+saved="$(nmcli -t -f NAME,TYPE con show | awk -F: '$2 == "802-11-wireless" { print $1 }')"
+# in-use:ssid:signal:security, strongest first, one line per network name.
+nets="$(nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan auto 2>/dev/null |
+        sed 's/\\:/\x01/g' | awk -F: '$2 != "" && !seen[$2]++' | sort -t: -k3,3nr)"
+
+lines=(); ssids=()
+while IFS=: read -r use ssid sig sec; do
+    ssid="${ssid//$'\x01'/:}"
+    flag=""; [ "$use" = "*" ] && flag="  ✓ connected"
+    lock=""; [ -n "$sec" ] && [ "$sec" != "--" ] && lock=" 󰌾"
+    grep -qxF "$ssid" <<<"$saved" && [ -z "$flag" ] && flag="  · saved"
+    lines+=("$(bars "$sig")  $ssid$lock$flag"); ssids+=("$ssid")
+done <<<"$nets"
+lines+=("󰖪  Turn Wi-Fi off" "󰒓  Advanced settings")
+
+c="$(printf '%s\n' "${lines[@]}" | menu "Wi-Fi" 14)" || exit 0
+case "$c" in
+    *"Turn Wi-Fi off") nmcli radio wifi off && simos_osd wifi network-wireless-offline "Wi-Fi off"; exit 0 ;;
+    *"Advanced settings") exec setsid -f nm-connection-editor ;;
+esac
+for i in "${!lines[@]}"; do [ "${lines[$i]}" = "$c" ] && ssid="${ssids[$i]}"; done
+[ -n "${ssid:-}" ] || exit 0
+
+if [[ "$c" == *"connected"* ]]; then
+    a="$(printf '%s\n' "Disconnect" "Forget this network" | menu "$ssid" 3)" || exit 0
+    case "$a" in
+        Disconnect) nmcli con down id "$ssid" >/dev/null && simos_osd wifi network-wireless-offline "Disconnected" ;;
+        Forget*) nmcli con delete id "$ssid" >/dev/null && simos_osd wifi network-wireless "Forgot $ssid" ;;
+    esac
+    exit 0
+fi
+
+if grep -qxF "$ssid" <<<"$saved"; then
+    out="$(nmcli con up id "$ssid" 2>&1)"
+elif [[ "$c" == *"󰌾"* ]]; then
+    pw="$(: | wofi --dmenu --password --prompt "Password for $ssid" --width 460 --lines 1 --cache-file /dev/null)" || exit 0
+    out="$(nmcli dev wifi connect "$ssid" password "$pw" 2>&1)"
+else
+    out="$(nmcli dev wifi connect "$ssid" 2>&1)"
+fi
+if [ $? -eq 0 ]; then
+    simos_osd wifi network-wireless "Connected  ·  $ssid"
+else
+    simos_notify -i network-wireless-offline "Could not connect to $ssid" "$(tail -1 <<<"$out" | sed 's/^Error: //')"
+    # A failed new network leaves a broken profile behind: remove it.
+    grep -qxF "$ssid" <<<"$saved" || nmcli con delete id "$ssid" >/dev/null 2>&1
+fi

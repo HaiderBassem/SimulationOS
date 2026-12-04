@@ -162,7 +162,7 @@ run displaymanager   'systemctl is-active display-manager.service; systemctl is-
 run sessions         'loginctl list-sessions --no-legend; loginctl list-users --no-legend'
 run liveuser         'id liveuser'
 run hyprland         'pgrep -a Hyprland || echo NO_HYPRLAND'
-run session-procs    'pgrep -a -f "waybar|swaybg|mako|hyprpolkitagent|nm-applet" || echo NO_SESSION_PROCS'
+run session-procs    'pgrep -a -f "waybar|swaybg|mako|hyprpolkitagent|copyq" || echo NO_SESSION_PROCS'
 run portals          'runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop >/dev/null 2>&1 && echo PORTAL_ACTIVATES || echo PORTAL_NO_ACTIVATE; pgrep -a -f xdg-desktop-portal || true'
 run networkmanager   'systemctl is-active NetworkManager; nmcli -t general status; nmcli -t device status'
 run dns              'getent hosts archlinux.org || echo DNS_FAIL'

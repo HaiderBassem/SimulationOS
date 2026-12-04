@@ -1,19 +1,39 @@
 #!/usr/bin/env bash
 # SimulationOS power menu (wofi based).
+#
+# Suspend and hibernate lock the screen first (hypridle does it on
+# "before_sleep"); hibernate is only offered when swap can hold the RAM.
 set -euo pipefail
+# Shared helpers: system-wide install, or a per-user one in ~/.local.
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
-choice="$(printf '%s\n' \
-    'Lock session' \
-    'Log out' \
-    'Reboot' \
-    'Power off' \
-    | wofi --dmenu --prompt 'SimulationOS' --lines 5 --width 320)" || exit 0
+can_hibernate() {
+    [ "$(cat /sys/power/disk 2>/dev/null)" != "" ] || return 1
+    local swap mem
+    swap="$(awk 'NR > 1 { s += $3 } END { print s + 0 }' /proc/swaps)"
+    mem="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
+    [ "$swap" -ge "$mem" ]
+}
 
-case "$choice" in
-    'Lock session')
-        hyprlock
-        ;;
-    'Log out')  hyprctl dispatch exit ;;
-    'Reboot')   systemctl reboot ;;
-    'Power off') systemctl poweroff ;;
+up="$(awk '{ s = int($1); printf "%dh %02dm", s / 3600, (s % 3600) / 60 }' /proc/uptime)"
+
+items=('󰌾  Lock' '󰤄  Suspend')
+can_hibernate && items+=('󰒲  Hibernate')
+items+=('󰍃  Log out' '󰜉  Reboot')
+# Straight into the firmware setup, when the machine supports it.
+[ -d /sys/firmware/efi ] && items+=('󰢻  Reboot to firmware')
+items+=('󰐥  Power off')
+
+choice="$(printf '%s\n' "${items[@]}" |
+    wofi --dmenu --prompt "SimulationOS · up $up" --lines "$(( ${#items[@]} + 1 ))" --width 340 \
+         --cache-file /dev/null)" || exit 0
+
+case "${choice#*  }" in
+    'Lock')               simos-lock ;;
+    'Suspend')            systemctl suspend ;;
+    'Hibernate')          systemctl hibernate ;;
+    'Log out')            hyprctl dispatch 'hl.dsp.exit()' ;;
+    'Reboot')             systemctl reboot ;;
+    'Reboot to firmware') systemctl reboot --firmware-setup ;;
+    'Power off')          systemctl poweroff ;;
 esac

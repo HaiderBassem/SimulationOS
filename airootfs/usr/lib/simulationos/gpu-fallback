@@ -1,0 +1,24 @@
+#!/bin/sh
+# SimulationOS: a driver for every NVIDIA GPU.
+#
+# SimulationOS ships NVIDIA's open kernel driver (linux-cachyos-nvidia-open),
+# and nvidia-utils blacklists nouveau so the two never fight over a card. The
+# open driver supports Turing (GTX 16xx, RTX 20xx) and everything newer; an
+# older GeForce is left with no driver at all, which on a desktop without
+# integrated graphics means no picture. Run once at boot, before the login
+# screen: any NVIDIA display controller that is still unbound gets nouveau.
+# (The blacklist only stops automatic loading; an explicit modprobe works.)
+unbound() {
+    for d in /sys/bus/pci/devices/*; do
+        [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+        case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+        [ -e "$d/driver" ] || echo "${d##*/}"
+    done
+}
+[ -n "$(unbound)" ] || exit 0
+udevadm settle --timeout=15          # the NVIDIA driver may still be probing
+left="$(unbound)"
+[ -n "$left" ] || exit 0
+echo "NVIDIA GPU without a driver (older than Turing?): $left; loading nouveau"
+modprobe nouveau
+exit 0
