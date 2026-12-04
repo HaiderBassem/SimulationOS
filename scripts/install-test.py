@@ -969,9 +969,21 @@ def desktop_shell(g, T, name):
     time.sleep(1)
     ser.send(TEST_PASS)
     time.sleep(5)
-    # The account's login shell is fish; the harness speaks POSIX sh.
-    ser.send("exec bash --noprofile --norc")
-    time.sleep(2)
+    # The account's login shell is fish; the harness speaks POSIX sh. Fish
+    # reads typeahead into its own buffer and drops it on exec, so nothing may
+    # be sent until bash's own prompt is there (CI run 47438163580: fish echoed
+    # slowly over the UART, and the lines after exec vanished with it).
+    bash_up = None
+    for attempt in range(3):
+        since = ser.mark()
+        ser.send("exec bash --noprofile --norc")
+        bash_up = ser.wait_for(r"b+a+s+h+-+[0-9.]+\$+", T.ui, since=since)
+        if bash_up:
+            break
+        log(f"    no bash prompt on the serial console yet (attempt {attempt + 1}/3)")
+    if not bash_up:
+        return terminal, asked, False
+    time.sleep(1)
     ser.send("export PS1= PAGER=cat SYSTEMD_PAGER=cat SYSTEMD_PAGERSECURE=0 SYSTEMD_COLORS=0 TERM=dumb SIMOS_FETCH_SHOWN=1; stty -echo")
     time.sleep(2)
     rc, out = g.sh("id -un", T.cmd)
