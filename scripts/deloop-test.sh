@@ -138,9 +138,15 @@ gate "helper scripts are executable" \
 mkdir -p "$R/tmp/hyprcheck/.config" "$R/tmp/hyprcheck/run"
 cp -a "$R/etc/skel/.config/hypr" "$R/tmp/hyprcheck/.config/"
 chmod 700 "$R/tmp/hyprcheck/run"
-HYPR_OUT="$(inroot env HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
-            Hyprland --i-am-really-stupid --verify-config 2>&1 | sed -n '/Config parsing result/,$p')"
-printf '%s\n' "$HYPR_OUT" | sed 's/^/    /'
+HYPR_RAW="$(inroot env HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
+            timeout 60 Hyprland --i-am-really-stupid --verify-config 2>&1; echo "(exit status $?)")"
+HYPR_OUT="$(printf '%s\n' "$HYPR_RAW" | sed -n '/Config parsing result/,$p')"
+if [ -n "$HYPR_OUT" ]; then
+    printf '%s\n' "$HYPR_OUT" | sed 's/^/    /'
+else
+    # No verdict at all: show what Hyprland did say, so the failure explains itself.
+    printf '%s\n' "$HYPR_RAW" | sed 's/\x1b\[[0-9;]*m//g' | tail -25 | sed 's/^/    | /'
+fi
 gate "Hyprland --verify-config reports 'config ok'" "printf '%s' \"\$HYPR_OUT\" | grep -q 'config ok'"
 rm -rf "$R/tmp/hyprcheck"
 FF_OUT="$(inroot env TERM=xterm-256color fastfetch --pipe false 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
