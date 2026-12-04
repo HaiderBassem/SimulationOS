@@ -32,7 +32,8 @@ docs/architecture.md     why things are the way they are
 docs/adr/                one record per significant decision
 ```
 
-Read [`docs/architecture.md`](docs/architecture.md) before a large change, and
+[`docs/building.md`](docs/building.md) explains the build, the tests and the
+release process. Read [`docs/architecture.md`](docs/architecture.md) before a large change, and
 add an ADR in [`docs/adr/`](docs/adr) when you make a decision someone could
 reasonably have made differently.
 
@@ -85,6 +86,9 @@ Release notes are generated from merged PRs and grouped by label.
 
 - Shell: `bash`, `set -u` (or `-euo pipefail`), clean under
   `shellcheck -S warning`. Comments explain *why*, not *what*.
+- Docs: user-facing changes update [`docs/using.md`](docs/using.md) or
+  [`docs/install.md`](docs/install.md). `scripts/check-doc-links.py` (run in
+  CI) fails on broken links.
 - User-facing text: short, plain, no jargon. The desktop speaks to people who
   are not Linux experts.
 - Colours come from the palette in `simos-theme` (`classic`); do not hardcode

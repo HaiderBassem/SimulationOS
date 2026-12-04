@@ -56,6 +56,11 @@ one name from the boot menu to the desktop.
 - Fixed: the build failed because `p7zip` left the Arch repositories
   (replaced by `7zip`).
 
+### Installation
+- **Dual boot:** the boot menu lists Windows and other installed systems
+  (os-prober).
+- A step-by-step [install guide](docs/install.md) and a [user guide](docs/using.md).
+
 ### For contributors
 - Contribution guide, issue forms (bug, feature, hardware report), pull
   request template, code of conduct, security policy.

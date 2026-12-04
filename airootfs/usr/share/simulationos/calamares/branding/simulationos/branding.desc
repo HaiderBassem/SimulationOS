@@ -19,7 +19,7 @@ strings:
     shortVersionedName:     "SimulationOS"
     bootloaderEntryName:    "SimulationOS"
     productUrl:             "https://github.com/HaiderBassem/SimulationOS"
-    supportUrl:             "https://github.com/HaiderBassem/SimulationOS"
+    supportUrl:             "https://github.com/HaiderBassem/SimulationOS/blob/main/SUPPORT.md"
     knownIssuesUrl:         "https://github.com/HaiderBassem/SimulationOS/issues"
     releaseNotesUrl:        "https://github.com/HaiderBassem/SimulationOS"
 

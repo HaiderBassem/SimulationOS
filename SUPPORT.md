@@ -1,5 +1,8 @@
 # Getting help
 
+- **Installing:** the [install guide](docs/install.md), including dual boot
+  and a troubleshooting table.
+- **Everyday use:** the [user guide](docs/using.md).
 - **Questions, setups, ideas:** [Discussions](../../discussions).
 - **Something is broken:** first run `simos-doctor` in a terminal; it checks
   the whole system and often names the fix. If not, open a
