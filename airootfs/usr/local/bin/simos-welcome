@@ -67,8 +67,8 @@ step_keyboard() {
         "+ English (US)" "+ Türkçe" "+ Français" "+ Deutsch" "+ Español" "+ Русский")" || return 0
     case "$c" in
         Only*) layouts="$base" ;;
-        *Arabic*) add=ara ;; *Persian*) add=ir ;; *Urdu*) add=pk ;; *English*) add=us ;;
-        *Türkçe*) add=tr ;; *Français*) add=fr ;; *Deutsch*) add=de ;; *Español*) add=es ;; *Русский*) add=ru ;;
+        *Arabic*) add="ara" ;; *Persian*) add="ir" ;; *Urdu*) add="pk" ;; *English*) add="us" ;;
+        *Türkçe*) add="tr" ;; *Français*) add="fr" ;; *Deutsch*) add="de" ;; *Español*) add="es" ;; *Русский*) add="ru" ;;
     esac
     [ -n "$add" ] && { [ "$add" = "$base" ] && layouts="$base" || layouts="$base,$add"; }
     [ -n "$layouts" ] || return 0

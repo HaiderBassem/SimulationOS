@@ -22,7 +22,7 @@ CACHE="$(pacman-conf CacheDir 2>/dev/null | head -1)"; CACHE="${CACHE:-/var/cach
 COUNT="$SIMOS_RUNTIME/updates"      # "N<TAB>pkg pkg ..." from the last check
 SEEN="$SIMOS_STATE/news-seen"       # date of the newest news item shown
 
-if [ -t 1 ]; then B=$'\e[1m' Y=$'\e[33m' R=$'\e[31m' G=$'\e[32m' C=$'\e[36m' N=$'\e[0m'; else B= Y= R= G= C= N=; fi
+if [ -t 1 ]; then B=$'\e[1m' Y=$'\e[33m' R=$'\e[31m' G=$'\e[32m' C=$'\e[36m' N=$'\e[0m'; else B='' Y='' R='' G='' C='' N=''; fi
 
 # ── helpers ────────────────────────────────────────────────────────────────
 pending() { checkupdates 2>/dev/null; }   # "name old -> new", no root needed
@@ -167,8 +167,10 @@ archive_url() {
 
 # "OK <file or URL>" or "MISSING <name> <version>" for one package version.
 resolve_one() {
-    local f
-    f="$(ls "$CACHE"/"$1"-"$2"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -1)"
+    local f="" c
+    for c in "$CACHE"/"$1"-"$2"-*.pkg.tar.*; do
+        case "$c" in *.sig) ;; *) [ -e "$c" ] && { f="$c"; break; } ;; esac
+    done
     # Not cached (e.g. installed from the ISO): the Arch Linux Archive keeps
     # every version ever published; pacman -U takes the URL directly.
     [ -n "$f" ] || f="$(archive_url "$1" "$2")"
@@ -176,7 +178,7 @@ resolve_one() {
 }
 
 undo() {
-    local tx sel start end d what files=() missing=() name old f
+    local tx sel start end d what files=() missing=() f
     mapfile -t tx < <(transactions | head -10)
     [ ${#tx[@]} -gt 0 ] || { echo "No updates to undo in $LOG."; return 1; }
     printf '%sUndo an update%s: puts back the versions from before it.\n\n' "$B" "$N"

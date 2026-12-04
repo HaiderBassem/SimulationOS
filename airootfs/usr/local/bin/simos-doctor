@@ -12,7 +12,7 @@ set -u
 quiet=0; notify=0
 case "${1:-}" in --quiet|-q) quiet=1 ;; --notify) quiet=1; notify=1 ;; esac
 
-if [ -t 1 ]; then G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' D=$'\e[2m' N=$'\e[0m'; else G= Y= R= C= D= N=; fi
+if [ -t 1 ]; then G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'; else G='' Y='' R='' C='' N=''; fi
 warns=0; errs=0; fixes=(); pkgs=()
 
 ok()   { [ $quiet = 1 ] || printf '  %s✔%s %s\n' "$G" "$N" "$1"; }
@@ -106,7 +106,7 @@ if [ -n "$NV" ]; then
     if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$NV/drm" ]; then
         held=0
         for n in "$NV"/drm/card* "$NV"/drm/renderD*; do
-            [ -e "$n" ] && ls -l /proc/"$(pgrep -u "$(id -u)" -x Hyprland | head -1)"/fd 2>/dev/null | grep -q "/dev/dri/${n##*/}\$" && held=1
+            [ -e "$n" ] && find /proc/"$(pgrep -u "$(id -u)" -x Hyprland | head -1)"/fd -lname "/dev/dri/${n##*/}" 2>/dev/null | grep -q . && held=1
         done
         [ $held = 0 ] && ok "Desktop runs on the integrated GPU (${AQ_DRM_DEVICES:-auto})" \
             || warn "Hyprland holds the NVIDIA GPU, so it never powers off" "log out and back in (AQ_DRM_DEVICES is set at login by /etc/profile.d/simulationos-gpu.sh)"

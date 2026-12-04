@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # SimulationOS: on hybrid-graphics laptops, run the desktop on the GPU that
 # drives the built-in screen, so the NVIDIA GPU can stay powered off until a
 # game or app asks for it (Super+Shift+D, or "simos-gpu run APP").
@@ -7,7 +8,7 @@
 # boots, so the list is worked out at each login. Set AQ_DRM_DEVICES
 # yourself (e.g. in ~/.profile) to override.
 if [ -z "${AQ_DRM_DEVICES:-}" ]; then
-    _simos_main= _simos_nv= _simos_nv_out=
+    _simos_main='' _simos_nv='' _simos_nv_out=''
     for _simos_c in /sys/class/drm/card[0-9] /sys/class/drm/card[0-9][0-9]; do
         [ -e "$_simos_c/device/vendor" ] || continue
         _simos_n="${_simos_c##*/}"
