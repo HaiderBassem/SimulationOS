@@ -1,0 +1,13 @@
+---
+# Records GRUB as the chosen boot loader before grubcfg runs.
+#
+# cachyos-calamares' grubcfg skips its whole job unless the global
+# "packagechooser_bootloader" is "grub"; CachyOS sets it from a boot-loader
+# choice page that SimulationOS does not have (it always installs GRUB).
+# Without this, /etc/default/grub keeps Arch's defaults: the boot menu says
+# "Arch Linux", without the SimulationOS theme or kernel parameters.
+type:       "job"
+name:       "simulationos-bootloader"
+interface:  "python"
+script:     "main.py"
+noconfig:   true

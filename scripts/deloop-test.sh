@@ -129,7 +129,11 @@ gate "Calamares and every module resolve their libraries${MISSING:+ (missing: $M
 gate "Calamares config has a qml directory"   "inroot test -d '$CALDIR/qml/.'"
 for mod in $(sed -n '/^sequence:/,/^branding:/p' "$R$CALDIR/settings.conf" \
              | grep -E '^[[:space:]]+-[[:space:]]' | sed 's/^[[:space:]]*-[[:space:]]*//; s/@.*//' | sort -u); do
-    gate "Calamares module '$mod' exists in the package" "[ -d '$R/usr/lib/calamares/modules/$mod' ]"
+    if [ -d "$R$CALDIR/jobs/$mod" ]; then
+        gate "SimulationOS job module '$mod' is complete" "[ -f '$R$CALDIR/jobs/$mod/module.desc' ] && [ -f '$R$CALDIR/jobs/$mod/main.py' ]"
+    else
+        gate "Calamares module '$mod' exists in the package" "[ -d '$R/usr/lib/calamares/modules/$mod' ]"
+    fi
 done
 gate "helper scripts are executable" \
     "[ -x '$R/usr/local/bin/simulationos-install' ] && [ -x '$R/usr/local/bin/simos-welcome' ] && [ -x '$R/usr/local/bin/simos-wallpaper' ] && [ -x '$R$CALDIR/scripts/simulationos-verify-target' ]"

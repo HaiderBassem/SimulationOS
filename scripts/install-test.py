@@ -71,7 +71,7 @@ MATRIX = [
     "Live ISO UEFI boot", "Live graphical.target", "Live SDDM", "Live autologin", "Live Hyprland",
     "Live Hyprland config", "Installer launcher", "Calamares UI", "Partition", "Mount", "unpackfs",
     "Machine ID", "fstab", "Locale", "Keyboard", "Timezone", "User creation", "removeuser",
-    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "NetworkManager enablement",
+    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "GRUB branding", "NetworkManager enablement",
     "SDDM enablement", "Calamares completion", "Shutdown", "ISO detached", "Installed GRUB boot",
     "Installed linux-cachyos", "Installed initramfs", "Installed systemd", "Installed SDDM",
     "Installed user login", "Installed Hyprland", "Network", "Audio", "liveuser absent",
@@ -876,6 +876,17 @@ def inspect_target(g, res, T):
     res.set("GRUB install", len(ls) >= 5 and all(x != "0" for x in ls[:3]) and "grubx64.efi" in ls[3].lower()
             and "boot/bootx64.efi" in ls[3].lower() and "simulationos" in ls[4].lower(),
             f"grub.cfg boots linux-cachyos by root UUID; ESP: {ls[3] if len(ls) > 3 else '?'}; {ls[4] if len(ls) > 4 else 'no EFI entry'}")
+    # The boot menu is SimulationOS's: its name, its theme, its kernel
+    # parameters, not Arch's defaults. (cachyos-calamares' grubcfg silently
+    # skipped all of this once: the menu said "Arch Linux", CI run 47431321236.)
+    rc, out = sh("G=/mnt/t/boot/grub/grub.cfg; grep -c \"^menuentry 'SimulationOS\" $G; grep -c 'Arch Linux' $G; "
+                 "grep -c 'themes/simulationos/theme.txt' $G; grep -c 'vmlinuz-linux-cachyos.*nowatchdog' $G; "
+                 "sed -n \"s/^GRUB_TIMEOUT=//p\" /mnt/t/etc/default/grub | tr -d \"'\\\"\"")
+    ls = lines(out)
+    ok = len(ls) == 5 and ls[0] != "0" and ls[1] == "0" and ls[2] != "0" and ls[3] != "0" and ls[4] == "3"
+    res.set("GRUB branding", ok,
+            "menu entry 'SimulationOS', no 'Arch Linux', SimulationOS theme, kernel parameters, 3 s timeout" if ok else
+            "menuentry SimulationOS / 'Arch Linux' / theme / nowatchdog / timeout = " + " / ".join(ls))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/multi-user.target.wants/NetworkManager.service")
     res.set("NetworkManager enablement", "NetworkManager.service" in (out or ""), first_line(out))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/display-manager.service; readlink /mnt/t/etc/systemd/system/default.target; "
