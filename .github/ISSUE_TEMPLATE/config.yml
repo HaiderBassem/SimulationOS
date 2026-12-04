@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/HaiderBassem/SimulationOS/discussions
+    about: Ask, share your setup, or discuss an idea before it becomes an issue.
+  - name: Security problem
+    url: https://github.com/HaiderBassem/SimulationOS/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.

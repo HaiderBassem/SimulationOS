@@ -1,5 +1,10 @@
 # SimulationOS
 
+[![Release](https://img.shields.io/github/v/release/HaiderBassem/SimulationOS?label=release&color=7fdcff)](https://github.com/HaiderBassem/SimulationOS/releases/latest)
+[![ISO build](https://github.com/HaiderBassem/SimulationOS/actions/workflows/iso.yml/badge.svg?branch=main)](https://github.com/HaiderBassem/SimulationOS/actions/workflows/iso.yml)
+[![Validate](https://github.com/HaiderBassem/SimulationOS/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/HaiderBassem/SimulationOS/actions/workflows/validate.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-b4befe)](LICENSE)
+
 An Arch-based Linux distribution built around Hyprland: a calm, dark desktop
 that is fast, complete out of the box, and works on laptops with NVIDIA
 graphics. Shipped as a live ISO with a graphical installer.
@@ -11,9 +16,26 @@ system you run, it is the build recipe that `mkarchiso` turns into
 out/simulationos-<YYYY.MM.DD>-x86_64.iso
 ```
 
+**[Download the latest release](https://github.com/HaiderBassem/SimulationOS/releases/latest)**
+· [Changelog](CHANGELOG.md)
+· [Contributing](CONTRIBUTING.md)
+· [Discussions](https://github.com/HaiderBassem/SimulationOS/discussions)
+· [Report a bug](https://github.com/HaiderBassem/SimulationOS/issues/new/choose)
+
 See [Known limitations](#known-limitations) for what is not done yet, and
 [Verification status](#verification-status) for what has actually been tested
 versus only statically checked.
+
+## Install
+
+1. Download the ISO from the [latest release](https://github.com/HaiderBassem/SimulationOS/releases/latest)
+   and check it against `SHA256SUMS` (large ISOs come in parts; the release
+   notes show the one command that joins them).
+2. Write it to a USB stick (4 GB or more) with Fedora Media Writer, Ventoy or `dd`.
+3. Boot from the stick (UEFI recommended, Secure Boot off) and click
+   **Install SimulationOS** in the top bar.
+
+Requirements: x86_64, 2 GB RAM (8 GB recommended), 15 GB disk.
 
 ---
 
@@ -171,9 +193,17 @@ SimulationOS/
 │   ├── apply-to-system.sh        update an installed machine from this checkout
 │   └── make-branding.py          regenerate the logos and the fastfetch logo
 │
-├── .github/workflows/
-│   ├── validate.yml              L1 static validation (seconds, no container)
-│   └── iso.yml                   L2/L3 clean build + artefact inspection
+├── .github/
+│   ├── workflows/
+│   │   ├── validate.yml          L1 static validation (seconds, no container)
+│   │   ├── iso.yml               L2/L3 clean build + artefact inspection
+│   │   ├── boot.yml              L4 QEMU boot, UEFI and BIOS
+│   │   ├── acceptance.yml        L4b/L5 live health + full install test
+│   │   ├── release.yml           tag -> tested, published release
+│   │   ├── codeql.yml            security analysis (Python, workflows)
+│   │   └── labeler.yml           PR labels by changed area
+│   ├── ISSUE_TEMPLATE/           bug, feature, hardware report forms
+│   └── PULL_REQUEST_TEMPLATE.md
 │
 └── docs/
     ├── architecture.md           design rationale
@@ -420,6 +450,16 @@ The first real run should be:
 ```
 
 ---
+
+## Contributing and releases
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to propose, test and land a change.
+- Every pull request is validated, built, boot-tested (UEFI and BIOS) and
+  install-tested by CI before it can merge.
+- Releases are cut by pushing a `vYYYY.MM.DD` tag. `release.yml` runs the
+  same pipeline and publishes the ISO with `SHA256SUMS` and signed build
+  provenance (`gh attestation verify`). See [CHANGELOG.md](CHANGELOG.md).
+- Security problems: [SECURITY.md](SECURITY.md), reported privately.
 
 ## Upstream dependencies
 

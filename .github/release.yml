@@ -1,0 +1,20 @@
+# Categories for GitHub's generated release notes (by pull request label).
+changelog:
+  exclude:
+    labels: [skip-changelog]
+    authors: [dependabot]
+  categories:
+    - title: New
+      labels: [enhancement]
+    - title: Fixed
+      labels: [bug]
+    - title: Hardware support
+      labels: [hardware, area/graphics]
+    - title: Installer
+      labels: [area/installer]
+    - title: Documentation
+      labels: [documentation]
+    - title: Build, tests and CI
+      labels: [ci, area/build, dependencies]
+    - title: Other changes
+      labels: ["*"]

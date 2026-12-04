@@ -1,0 +1,13 @@
+# Keep the GitHub Actions the pipeline uses up to date (weekly, grouped).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [ci, dependencies]
+    commit-message:
+      prefix: ci

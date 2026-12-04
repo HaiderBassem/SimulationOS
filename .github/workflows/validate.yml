@@ -4,7 +4,7 @@ name: validate
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_call:
 

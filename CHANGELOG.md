@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to SimulationOS. Releases are named by date (CalVer,
+`YYYY.MM.DD`); the release workflow puts each version's section at the top of
+its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
+
+## [Unreleased]
+
+## [2026.12.05]
+
+The first SimulationOS release: the complete desktop, NVIDIA support, and
+one name from the boot menu to the desktop.
+
+### The desktop
+- **One cosy look everywhere** — bar, menus, notifications, lock screen,
+  terminal, shell, login and boot screens share one palette. Super+T switches
+  the whole theme at once, or derives one from your wallpaper.
+- **New wallpapers** — *cabin* (default) and *singularity*.
+- **One menu for everything** — Super+D apps, Super+A settings and actions,
+  `= 2^10` maths, `? query` web search, Super+/ every shortcut.
+- **Wi-Fi, Bluetooth and notification history** are menus on their bar icons.
+- **First-login welcome** — wallpaper, theme, keyboard languages, prayer
+  times, battery, games, programming tools, updates; every step skippable and
+  repeatable from Super+A.
+- **Dev mode** — stop or pause Docker containers to get memory and battery
+  back, and bring exactly those back later.
+- **Memory guardian** — warns before memory runs out and names the app to
+  close; compressed swap in RAM the size of your RAM.
+- **Laptops** — battery charge limit (80% by default), charger and low-battery
+  notices, power profiles, idle dim/lock/suspend, night light, and each window
+  remembers its keyboard layout.
+- **Safe updates** — `simos-update` shows Arch news first, guards kernel and
+  driver updates, and can undo the last update.
+- **Prayer times and Hijri date** in the bar, computed offline (optional).
+- **`simos-doctor`** checks the whole system and says how to fix what it finds.
+
+### Apps and shell
+- **fish** is the default shell, with starship, zoxide, fzf, atuin, bat, eza,
+  ripgrep and fd; a new terminal is ready in about 40 ms.
+- Firefox, CopyQ, Docker with Compose, lazygit, lazydocker, GitHub CLI,
+  base-devel. Go, Node.js, Bun, Python (uv) and Kubernetes tools are one step
+  away in the welcome.
+
+### Hardware
+- **NVIDIA** — the open driver is included. On hybrid laptops the desktop runs
+  on the integrated GPU and the NVIDIA GPU powers off until a game asks for it.
+  Older GeForce cards get nouveau automatically; machines without NVIDIA do
+  not keep the driver after installation.
+- Intel video acceleration (`intel-media-driver`).
+
+### System
+- **SimulationOS everywhere** — the boot menus (BIOS, UEFI and the installed
+  system's GRUB theme), installer and system identity carry one name.
+- **Faster** — zstd-compressed live image, no watchdog timers, shell
+  integrations cached.
+- Fixed: the build failed because `p7zip` left the Arch repositories
+  (replaced by `7zip`).
+
+### For contributors
+- Contribution guide, issue forms (bug, feature, hardware report), pull
+  request template, code of conduct, security policy.
+- Release pipeline: every tagged release is built, boot-tested and
+  install-tested before it is published, with checksums and signed build
+  provenance.
+- `scripts/apply-to-system.sh` updates an installed machine from a checkout.
+
+[Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...HEAD
+[2026.12.05]: https://github.com/HaiderBassem/SimulationOS/releases/tag/v2026.12.05
