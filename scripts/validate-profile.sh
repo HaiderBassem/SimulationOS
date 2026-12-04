@@ -519,8 +519,14 @@ else
                     || err "job module '$base' needs noconfig: true or a config at $CALDIR/modules/$base.conf"
                 script="$(sed -n 's/^script:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$jobdir/module.desc" 2>/dev/null)"
                 [ -f "$jobdir/$script" ] || err "job module '$base': script '$script' not found"
-                python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$jobdir/$script" 2>/dev/null \
-                    || err "job module '$base': $script is not valid Python"
+                # The syntax check needs python3, which the static CI job always
+                # has; the ISO builder validates before installing it.
+                if command -v python3 >/dev/null 2>&1; then
+                    python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$jobdir/$script" 2>/dev/null \
+                        || err "job module '$base': $script is not valid Python"
+                else
+                    warn "python3 not installed; skipping the syntax check of job module '$base'"
+                fi
                 grep -qE '^modules-search:.*/usr/share/simulationos/calamares/jobs' "$CALDIR/settings.conf" \
                     || err "job module '$base' exists, but settings.conf modules-search does not list /usr/share/simulationos/calamares/jobs"
             elif ! printf '%s\n' "$CONFIGLESS" | grep -qx "$base"; then
