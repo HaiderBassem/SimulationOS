@@ -144,7 +144,7 @@ Next: [Using SimulationOS](using.md): the shortcuts, menus and everyday tasks.
      make Windows ask for it.
 2. In the installer choose **Install alongside** and drag the divider to give
    SimulationOS at least 30 GB.
-3. After installation the boot menu lists **SimulationOS** and **Windows Boot
+3. After installation the boot menu lists **SimulationOS Linux** and **Windows Boot
    Manager**. SimulationOS starts after 3 seconds; use the arrow keys to pick
    Windows.
 
