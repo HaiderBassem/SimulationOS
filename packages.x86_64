@@ -232,6 +232,7 @@ inxi
 arch-install-scripts
 grub
 efibootmgr
+os-prober
 syslinux
 
 ## -------------------------------------------------------------- accessibility

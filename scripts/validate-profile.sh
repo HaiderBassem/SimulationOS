@@ -408,6 +408,13 @@ if [ -n "$THEME" ]; then
         err "grubcfg.conf sets GRUB_THEME=$THEME, which is not shipped"
     fi
 fi
+# Dual boot: GRUB lists Windows and other systems only with os-prober
+# installed AND enabled; either one alone does nothing.
+if grep -qE '^[[:space:]]*GRUB_DISABLE_OS_PROBER:[[:space:]]*false' "$GRUBCFG"; then
+    has_pkg os-prober || err "grubcfg.conf enables os-prober, but packages.x86_64 does not ship os-prober"
+else
+    err "grubcfg.conf does not set GRUB_DISABLE_OS_PROBER: false (Windows would be missing from the boot menu)"
+fi
 grep -qE 'bootloaderEntryName:[[:space:]]*"SimulationOS"' airootfs/usr/share/simulationos/calamares/branding/simulationos/branding.desc \
     || err "branding.desc bootloaderEntryName is not \"SimulationOS\" (GRUB would show another name)"
 # One name, no release stage, on every identity surface.

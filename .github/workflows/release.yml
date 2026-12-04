@@ -1,0 +1,173 @@
+# Release - from a version tag to a published GitHub Release.
+#
+#   git tag -s v2026.12.05 -m "SimulationOS 2026.12.05" && git push origin v2026.12.05
+#
+# 1. iso.yml, the same pipeline every pull request runs: static validation,
+#    ISO build, QEMU boot (UEFI + BIOS) and the full graphical install test.
+#    Nothing is published unless all of it passes.
+# 2. publish (environment "release"): verify the checksum, record signed
+#    build provenance (who built what, from which commit), split the ISO
+#    into parts below GitHub's 2 GiB asset limit, write SHA256SUMS, and
+#    create the release with notes from CHANGELOG.md plus the merged PRs.
+#
+# Tags with a suffix (v2026.12.05-rc1) become pre-releases. To retry a failed
+# release, re-run the failed jobs of its workflow run; an existing release is
+# updated in place rather than duplicated.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  iso:
+    name: Build and test
+    uses: ./.github/workflows/iso.yml
+    permissions:
+      contents: read
+      actions: read
+
+  publish:
+    name: Publish
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: release
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    permissions:
+      contents: write        # create the release, upload assets
+      id-token: write        # sign the provenance attestation
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: simulationos-${{ github.sha }}-x86_64
+          path: out
+
+      - name: Verify the ISO checksum
+        working-directory: out
+        run: sha256sum -c ./*.iso.sha256
+
+      - name: Record build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: out/*.iso
+
+      - name: Prepare release assets
+        id: assets
+        run: |
+          set -euo pipefail
+          cd out
+          isos=(simulationos-*.iso)
+          iso="${isos[0]}"
+          version="${iso#simulationos-}"; version="${version%-x86_64.iso}"
+          size="$(stat -c %s "$iso")"
+          mkdir -p ../release
+          sha256sum "$iso" > ../release/SHA256SUMS
+          # GitHub rejects assets of 2 GiB and more.
+          if [ "$size" -ge $((2 * 1024 * 1024 * 1024)) ]; then
+            split -b 1900M -d -a 1 "$iso" "../release/$iso.part"
+            parts=yes
+            (cd ../release && sha256sum "$iso".part* >> SHA256SUMS)
+          else
+            cp "$iso" ../release/
+            parts=no
+          fi
+          cp build-info.json ../release/
+          cd ../release
+          cat SHA256SUMS
+          {
+            echo "iso=$iso"
+            echo "version=$version"
+            echo "parts=$parts"
+            echo "sha256=$(head -1 SHA256SUMS | cut -d' ' -f1)"
+            echo "size=$(numfmt --to=iec --suffix=B "$size")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write release notes
+        env:
+          ISO: ${{ steps.assets.outputs.iso }}
+          VERSION: ${{ steps.assets.outputs.version }}
+          PARTS: ${{ steps.assets.outputs.parts }}
+          SHA256: ${{ steps.assets.outputs.sha256 }}
+          SIZE: ${{ steps.assets.outputs.size }}
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          # This version's section of CHANGELOG.md, if it has one.
+          awk -v v="$v" '
+            /^## \[/ { on = index($0, "[" v "]") > 0; next }
+            on' CHANGELOG.md > highlights.md || true
+          {
+            if [ -s highlights.md ]; then cat highlights.md; echo; fi
+            echo "## Download"
+            echo
+            if [ "$PARTS" = yes ]; then
+              echo "The ISO ($SIZE) is larger than GitHub's 2 GiB file limit, so it comes in parts."
+              echo "Download every \`$ISO.part*\` file and \`SHA256SUMS\` into one folder, then:"
+              echo
+              echo '```bash'
+              echo "cat $ISO.part* > $ISO"
+              echo "sha256sum -c SHA256SUMS --ignore-missing"
+              echo '```'
+            else
+              echo "Download \`$ISO\` ($SIZE) and \`SHA256SUMS\`, then:"
+              echo
+              echo '```bash'
+              echo "sha256sum -c SHA256SUMS --ignore-missing"
+              echo '```'
+            fi
+            echo
+            echo "SHA-256 of the ISO: \`$SHA256\`"
+            echo
+            echo "Built by GitHub Actions from \`${GITHUB_SHA::12}\`. Verify that this file is exactly what this repository's pipeline produced:"
+            echo
+            echo '```bash'
+            echo "gh attestation verify $ISO -R $GITHUB_REPOSITORY"
+            echo '```'
+            echo
+            echo "## Install"
+            echo
+            echo "1. Write the ISO to a USB stick (4 GB or more) with [Fedora Media Writer](https://flathub.org/apps/org.fedoraproject.MediaWriter), [Ventoy](https://www.ventoy.net) or:"
+            echo "   \`sudo dd if=$ISO of=/dev/sdX bs=4M status=progress oflag=sync\`"
+            echo "2. Boot from it (UEFI recommended; Secure Boot off)."
+            echo "3. Click **Install SimulationOS** in the top bar."
+            echo
+            echo "Already running SimulationOS? \`simos-update\` keeps it current; desktop changes from this release can be applied with \`scripts/apply-to-system.sh\` from a checkout of this tag."
+            echo
+            echo "Every release passed: static validation, ISO build, QEMU boot (UEFI and BIOS), and a full graphical installation booted from disk."
+          } > notes.md
+          cat notes.md
+
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          pre=()
+          case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* \
+              --verify-tag \
+              --title "SimulationOS ${TAG#v}" \
+              --notes-file notes.md \
+              --generate-notes \
+              "${pre[@]}"
+          fi

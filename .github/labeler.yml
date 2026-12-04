@@ -1,0 +1,22 @@
+# Labels added to pull requests from the files they change (labeler.yml workflow).
+area/desktop:
+  - changed-files:
+      - any-glob-to-any-file: ['airootfs/etc/skel/**', 'airootfs/usr/local/bin/simos-*', 'airootfs/etc/fish/**', 'airootfs/etc/xdg/**', 'airootfs/usr/share/backgrounds/**']
+area/installer:
+  - changed-files:
+      - any-glob-to-any-file: ['airootfs/usr/share/simulationos/calamares/**', 'airootfs/usr/local/bin/simulationos-install']
+area/graphics:
+  - changed-files:
+      - any-glob-to-any-file: ['airootfs/etc/modprobe.d/**', 'airootfs/etc/udev/**', 'airootfs/etc/profile.d/**', 'airootfs/usr/lib/simulationos/gpu-fallback', 'airootfs/usr/local/bin/simos-gpu']
+area/boot:
+  - changed-files:
+      - any-glob-to-any-file: ['efiboot/**', 'syslinux/**', 'grub/**', 'airootfs/usr/share/grub/**', 'airootfs/etc/mkinitcpio*/**']
+area/build:
+  - changed-files:
+      - any-glob-to-any-file: ['build.sh', 'profiledef.sh', 'packages.x86_64', 'pacman.conf', 'bootstrap_packages.x86_64', 'scripts/**']
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*.md', 'docs/**']

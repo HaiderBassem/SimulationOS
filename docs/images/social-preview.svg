@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="640" viewBox="0 0 1280 640">
+  <!-- Source of social-preview.png (the repository's link preview). Render: rsvg-convert -w 1280 -h 640 social-preview.svg -o social-preview.png (from a copy next to the wallpaper and logo). -->
+  <defs>
+    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0b0e13" stop-opacity="0.92"/>
+      <stop offset="0.55" stop-color="#0b0e13" stop-opacity="0.70"/>
+      <stop offset="1" stop-color="#0b0e13" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <image href="../../airootfs/usr/share/backgrounds/simulationos/simos-cabin.png" x="0" y="0" width="1280" height="640" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1280" height="640" fill="url(#shade)"/>
+  <image href="../../airootfs/usr/share/pixmaps/simulationos.svg" x="96" y="150" width="120" height="120"/>
+  <text x="96" y="360" font-family="Fira Sans" font-weight="600" font-size="84" fill="#eef4fb">SimulationOS</text>
+  <text x="98" y="420" font-family="Fira Sans" font-size="32" fill="#a8c7df">A calm, fast Linux desktop for programming,</text>
+  <text x="98" y="462" font-family="Fira Sans" font-size="32" fill="#a8c7df">networking and gaming.</text>
+  <text x="98" y="540" font-family="JetBrainsMono Nerd Font Mono" font-size="22" fill="#7fdcff">Arch Linux · Hyprland · NVIDIA-ready · fish</text>
+</svg>

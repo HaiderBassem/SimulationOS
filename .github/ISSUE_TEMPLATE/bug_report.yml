@@ -1,0 +1,75 @@
+name: Bug report
+description: Something in SimulationOS does not work as it should.
+title: "bug: "
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Running `simos-doctor` first often names the cause (and the fix).
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - Installed system
+        - Live session (USB / ISO)
+        - Installer
+        - Boot (before the desktop appears)
+        - Building the ISO
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop (Hyprland, bar, menus, theme)
+        - A simos-* command
+        - Graphics / NVIDIA
+        - Laptop (battery, sleep, touchpad, keyboard)
+        - Network / Bluetooth / sound
+        - Updates / packages
+        - Shell (fish) / terminal
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press Super+A
+        2. Choose "Theme"
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SimulationOS version
+      description: The ISO you installed from (e.g. 2026.12.05), or the commit if you built it.
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware
+      description: Laptop/desktop model, CPU, GPU(s). `inxi -GSC` prints a good summary.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `simos-doctor`
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`journalctl -b -p 3`, `hyprctl configerrors`, or the installer log (~/.cache/calamares/session.log)."
+      render: text

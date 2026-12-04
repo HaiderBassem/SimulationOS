@@ -1,0 +1,211 @@
+# Using SimulationOS
+
+Everything here is also on the desktop: **Super+/** shows every shortcut
+(searchable), and **Super+A** is the menu for settings and actions. *Super* is
+the Windows key.
+
+- [The ten shortcuts to learn first](#the-ten-shortcuts-to-learn-first)
+- [The top bar](#the-top-bar)
+- [Everyday tasks](#everyday-tasks)
+- [Installing apps](#installing-apps)
+- [Updates](#updates)
+- [Graphics, NVIDIA and games](#graphics-nvidia-and-games)
+- [Programming](#programming)
+- [Laptops](#laptops)
+- [Making it yours](#making-it-yours)
+- [All shortcuts](#all-shortcuts)
+- [When something is wrong](#when-something-is-wrong)
+
+## The ten shortcuts to learn first
+
+| Keys | Does |
+|---|---|
+| **Super+Return** | Terminal |
+| **Super+D** | Apps |
+| **Super+A** | Menu: settings and actions; type `= 2*21` to calculate, `? query` to search the web |
+| **Super+Q** | Close the window |
+| **Super+1 … 9** | Go to workspace 1 … 9 (Super+Shift+1 … 9 moves the window there) |
+| **Super+Arrows** | Move between windows |
+| **Super+V** | Float / tile the window |
+| **Super+C** | Clipboard history |
+| **Super+L** | Lock the screen |
+| **Super+/** | Every shortcut |
+
+Windows are **tiled**: each new window takes a share of the screen. Drag with
+Super+left mouse to move a window, Super+right mouse to resize it.
+
+## The top bar
+
+**Left:** the desktop mode and the workspaces. **Centre:** music, the clock,
+prayer times and the Hijri date (if you turned them on), and the bell.
+**Right:** system load, quick toggles, then sound, brightness, Bluetooth,
+network and battery. **Click** an icon for its main action, **right-click** for
+the second one. Some icons only appear when they have something to say.
+
+| Icon | Click | Right-click |
+|---|---|---|
+| Network | Wi-Fi networks | connection settings |
+| Bluetooth | devices | Bluetooth manager |
+| Volume | mute | sound settings |
+| Battery | | charge to 100% once (for a trip) |
+| Bell | Do Not Disturb on / off | notification history |
+| Night light | on / off | follow the time of day |
+| Updates (when there are some) | update now | undo the last update |
+| NVIDIA (while the GPU is awake) | run an app on NVIDIA | |
+| Containers (while dev mode holds some) | bring them back | dev mode menu |
+
+## Everyday tasks
+
+| To | Do |
+|---|---|
+| Connect to Wi-Fi | network icon, or **Super+Shift+N** |
+| Pair headphones | Bluetooth icon, or **Super+B** |
+| Take a screenshot | **Print** (screen), **Shift+Print** (area), **Super+Print** (window). Saved in ~/Pictures/Screenshots and copied. |
+| Draw on a screenshot | **Super+Shift+S** |
+| Copy text from an image or video | **Super+Shift+T**, then select the text on screen (OCR) |
+| Record the screen | **Super+Shift+R** to start and stop. Saved in ~/Videos/Recordings. |
+| Change the wallpaper | **Super+W** (next), **Super+Shift+W** (choose) |
+| Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
+| Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
+| Night light | **Super+N** |
+| Shut down, restart, log out | **Super+X** |
+| Close a frozen app | **Ctrl+Shift+Esc** lists apps by memory use |
+| Files | **Super+E** |
+| A terminal that drops down | **Super+`** |
+
+## Installing apps
+
+SimulationOS is Arch Linux underneath, so the full Arch repositories are
+available:
+
+```bash
+pacman -Ss telegram          # search
+sudo pacman -S telegram-desktop
+sudo pacman -Rns telegram-desktop   # remove, with what it pulled in
+```
+
+Apps appear in **Super+D** straight away. The
+[Arch package search](https://archlinux.org/packages/) lists everything.
+
+Included: Firefox, kitty (terminal), Thunar (files), CopyQ (clipboard), btop
+(system monitor), Neovim, yazi, fastfetch, Docker with Compose, lazygit,
+lazydocker, GitHub CLI.
+
+## Updates
+
+The bar shows an icon when updates are waiting; click it (or run
+`simos-update`). It:
+
+- shows Arch news first when an update needs a manual step;
+- refuses to update the kernel without its NVIDIA driver (which would leave you
+  without graphics after the restart);
+- tells you when a restart is needed.
+
+Something broke after an update? `simos-update undo` puts the previous package
+versions back.
+
+## Graphics, NVIDIA and games
+
+- **Laptops with Intel/AMD + NVIDIA:** the desktop runs on the integrated GPU
+  and the NVIDIA GPU stays powered off, which saves a lot of battery. Run an app on
+  NVIDIA with **Super+Shift+D**, or `simos-gpu run <app>`. `simos-gpu` shows
+  the GPU's state.
+- **The NVIDIA driver** (open kernel modules) is installed for GTX 16 / RTX 20
+  and newer. Older GeForce cards use the open-source `nouveau` driver
+  automatically.
+- **Games:** the *Games* step of Super+A → *Welcome & setup* installs Steam, GameMode
+  and MangoHud. In Steam, set a game's launch options to
+  `simos-gpu run %command%` to run it on NVIDIA. **Super+M → game** turns off
+  every effect for the most frames per second.
+
+## Programming
+
+Git, Docker with Compose, lazygit, lazydocker, GitHub CLI, base-devel, direnv
+and just are included. The *Programming* step of Super+A → *Welcome & setup* adds Go
+(with gopls, delve, golangci-lint), Node.js (npm, pnpm, Bun), Python (uv),
+kubectl, k9s, and [mise](https://mise.jdx.dev) for per-project versions
+(`mise use go@1.24 node@22`).
+
+**Dev mode** (`simos-dev`, or Super+A → *Dev mode*): Docker containers left
+running cost memory and battery. Dev mode stops or pauses them, grouped by
+project, and later starts exactly those again.
+
+The shell is [fish](https://fishshell.com): suggestions as you type (→ to
+accept), `z <folder>` jumps to folders you visit often, **Ctrl+R** searches
+your history, **Ctrl+T** finds files. Prefer bash? `chsh -s /bin/bash`.
+
+## Laptops
+
+- **Battery charge limit:** charging stops at 80% by default, which keeps the
+  battery healthy for years. Change it in Super+A → *Welcome & setup*
+  (the *Battery* step) or with `simos-battery limit on|off`; right-click the
+  battery icon to charge to 100% just once.
+- The power profile follows the charger: *balanced* when plugged in,
+  *power-saver* on battery (game mode uses *performance*). You get a notice at
+  20% and 10%.
+- After a few minutes idle, the screen dims, then locks, then the laptop sleeps
+  (on battery only).
+- **Super+Space** switches keyboard language. Each window remembers its own.
+
+## Making it yours
+
+| File | For |
+|---|---|
+| `~/.config/hypr/user.lua` | your Hyprland settings: keys, monitors, touchpad, window rules. Loaded last, so it always wins, and SimulationOS updates never touch it. |
+| `~/.config/simulationos/simos.conf` | desktop behaviour: charge limit, low-battery levels, night light temperature, prayer times, idle times. The defaults, with comments, are in `/etc/xdg/simulationos/simos.conf`. |
+| `~/.config/fish/config.fish` | your shell |
+
+Example `user.lua`:
+
+```lua
+-- Two monitors, the external one on the left.
+hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@144", position = "0x0" })
+hl.monitor({ output = "eDP-1", mode = "preferred", position = "1920x0" })
+-- Faster pointer, and traditional (non-natural) touchpad scrolling.
+hl.config({ input = { sensitivity = 0.3, touchpad = { natural_scroll = false } } })
+```
+
+**Super+R** reloads the configuration.
+
+## All shortcuts
+
+Press **Super+/** on the desktop for the complete, searchable list, generated
+from the configuration itself, so it is always correct.
+
+| Windows | |
+|---|---|
+| Super+Q | close |
+| Super+F | fullscreen |
+| Super+V | float / tile |
+| Super+J | flip the split direction |
+| Super+O | pin a floating window on every workspace |
+| Super+Tab | previous window |
+| Super+Shift+Arrows | move the window |
+
+| Desktop | |
+|---|---|
+| Super+M | desktop mode (cosy / focus / game / glass) |
+| Super+T | theme |
+| Super+W / Super+Shift+W | next / choose wallpaper |
+| Super+N | night light |
+| Super+I | notification history |
+| Super+R | reload configuration |
+| Super+Shift+E | log out immediately |
+
+| Capture | |
+|---|---|
+| Print / Shift+Print / Super+Print | screenshot: screen / area / window |
+| Super+Shift+S | screenshot an area and draw on it |
+| Super+Shift+T | copy text from the screen |
+| Super+Shift+P | pick a colour from the screen |
+| Super+Shift+R | start / stop recording |
+
+## When something is wrong
+
+Run **`simos-doctor`** in a terminal. It checks the desktop's configuration,
+services, sound and Bluetooth, graphics, power, storage, updates and keyboard
+languages, and for each problem says how to fix it.
+
+Still stuck? [Ask in Discussions](https://github.com/HaiderBassem/SimulationOS/discussions),
+or [open a bug report](https://github.com/HaiderBassem/SimulationOS/issues/new?template=bug_report.yml)
+with the output of `simos-doctor`.
