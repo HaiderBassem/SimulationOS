@@ -38,7 +38,9 @@ jobs:
       iso_name: ${{ steps.meta.outputs.iso_name }}
       iso_sha256: ${{ steps.meta.outputs.iso_sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Free disk space
         # A 2.1 GB ISO plus a ~4 GB unpacked rootfs plus ~1.4 GB of packages
@@ -64,16 +66,21 @@ jobs:
       - name: Collect metadata
         id: meta
         run: |
-          iso="$(ls -1 out/simulationos-*.iso | head -1)"
-          echo "iso_name=$(basename "$iso")"      >> "$GITHUB_OUTPUT"
-          echo "iso_sha256=$(cut -d' ' -f1 < "$iso.sha256")" >> "$GITHUB_OUTPUT"
-          echo "### SimulationOS ISO"            >> "$GITHUB_STEP_SUMMARY"
-          echo '```json'                         >> "$GITHUB_STEP_SUMMARY"
-          cat out/build-info.json                >> "$GITHUB_STEP_SUMMARY"
-          echo '```'                             >> "$GITHUB_STEP_SUMMARY"
+          isos=(out/simulationos-*.iso)
+          iso="${isos[0]}"
+          {
+            echo "iso_name=${iso##*/}"
+            echo "iso_sha256=$(cut -d' ' -f1 < "$iso.sha256")"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### SimulationOS ISO"
+            echo '```json'
+            cat out/build-info.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ISO
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: simulationos-${{ github.sha }}-x86_64
           path: |
@@ -86,7 +93,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-log-${{ github.sha }}
           path: out/build.log

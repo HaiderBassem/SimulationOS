@@ -45,7 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Enable KVM
         run: ./.github/enable-kvm.sh
       - name: Install QEMU and OVMF
@@ -53,7 +55,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 ovmf
       - name: Download the ISO
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
@@ -66,7 +68,7 @@ jobs:
         run: ./scripts/live-health.sh
       - name: Upload live log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: live-health-log-${{ github.sha }}
           path: out/live-health.log
@@ -77,13 +79,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Install extraction tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq squashfs-tools libarchive-tools
       - name: Download the ISO
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
@@ -98,7 +102,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Enable KVM
         run: ./.github/enable-kvm.sh
       - name: Install QEMU, OVMF and OCR
@@ -106,7 +112,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng
       - name: Download the ISO
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: ${{ inputs.artifact || 'simulationos-*' }}
           path: out
@@ -119,12 +125,11 @@ jobs:
         if: always()
         run: |
           if [ -f out/install-test/summary.md ]; then
-            echo "### Installation acceptance" >> "$GITHUB_STEP_SUMMARY"
-            cat out/install-test/summary.md   >> "$GITHUB_STEP_SUMMARY"
+            { echo "### Installation acceptance"; cat out/install-test/summary.md; } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload installation evidence (screenshots, logs, matrix)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: installation-test-${{ github.sha }}
           path: |

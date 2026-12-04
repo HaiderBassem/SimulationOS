@@ -1,4 +1,4 @@
-# L1 - fast static validation. Runs on every push and PR.
+# L1 - fast static validation. Runs on every pull request and push to main.
 # Deliberately needs no container and no pacman, so it finishes in seconds.
 name: validate
 
@@ -15,11 +15,21 @@ jobs:
   static:
     name: Static validation
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: Lint the workflows (actionlint)
+        # Catches expression, type and permission mistakes in .github/workflows
+        # that a YAML parser cannot; it also shellchecks every run: block.
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
 
       - name: Validate profile
         run: ./scripts/validate-profile.sh
