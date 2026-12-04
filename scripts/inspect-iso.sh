@@ -43,7 +43,9 @@ LIST="$(bsdtar -tf "$ISO" 2>/dev/null)"
 # Derive the expected kernel from the profile, so this test cannot drift.
 KPKG="$(grep -vE '^[[:space:]]*(#|$)' "$REPO/packages.x86_64" \
         | grep -E '^linux(-[a-z0-9]+)*$' \
-        | grep -vE '^linux-(firmware|api-headers|atm)' | grep -vE -- '-headers$' | tail -1)"
+        | grep -vE '^linux-(firmware|api-headers|atm)' \
+        | grep -vE -- '-(headers|nvidia|nvidia-open|zfs)$' | tail -1)"
+# (Module packages such as linux-cachyos-nvidia-open are not kernels.)
 IDIR="$(sed -n 's/^install_dir="\(.*\)"/\1/p' "$REPO/profiledef.sh" | head -1)"
 IARCH="$(sed -n 's/^arch="\(.*\)"/\1/p' "$REPO/profiledef.sh" | head -1)"
 
