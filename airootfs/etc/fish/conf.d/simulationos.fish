@@ -86,7 +86,6 @@ alias ip 'ip -color=auto'
 alias df 'df -h'
 alias du 'du -h'
 alias free 'free -m'
-alias mkdir 'mkdir -pv'
 alias c clear
 alias n nvim
 alias fs fastfetch

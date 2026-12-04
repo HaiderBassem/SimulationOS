@@ -105,7 +105,7 @@ class Results:
 
     def save(self):
         with open(os.path.join(self.outdir, "results.json"), "w") as fh:
-            json.dump({"generated_utc": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            json.dump({"generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "checks": self.data}, fh, indent=2)
         with open(os.path.join(self.outdir, "summary.md"), "w") as fh:
             fh.write("| Check | Status | Evidence |\n|---|---|---|\n")
@@ -933,9 +933,22 @@ def desktop_shell(g, T, name):
     # Real sudo, real password prompt, typed by "the user".
     # The console log still holds the prompts of the previous boot: only a
     # prompt that appears from here on is the getty being started now.
+    # The user@host text first appears in fastfetch's output, while the shell
+    # is still starting; keys typed then are lost (CI run 47431321236). Let
+    # the shell settle, and retype on a clean line until sudo asks.
     since = ser.mark()
-    sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
-    asked = bool(sc.wait_text("password for", T.ui, f"{name}-sudo-prompt", interval=3))
+    asked = False
+    for attempt in range(3):
+        time.sleep(8 if attempt == 0 else 4)
+        sc.key("ctrl+c")
+        time.sleep(1)
+        sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
+        asked = bool(sc.wait_text("password for", T.ui // 2, f"{name}-sudo-prompt", interval=3))
+        if asked:
+            break
+        log(f"    no sudo prompt yet (attempt {attempt + 1}/3); retyping")
+    if not asked:
+        return terminal, False, False
     sc.type(TEST_PASS + "\n")
     if not ser.wait_for(r"l+o+g+i+n+:", T.ui * 2, since=since):
         return terminal, asked, False

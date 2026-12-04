@@ -134,12 +134,17 @@ done
 gate "helper scripts are executable" \
     "[ -x '$R/usr/local/bin/simulationos-install' ] && [ -x '$R/usr/local/bin/simos-welcome' ] && [ -x '$R/usr/local/bin/simos-wallpaper' ] && [ -x '$R$CALDIR/scripts/simulationos-verify-target' ]"
 
-# Hyprland's own verifier, run on the configuration a new user receives.
+# Hyprland's own verifier, run on the configuration a new user receives, as
+# an unprivileged user like a real session. (As root, Hyprland 0.57 switches
+# its log to /hyprland.log during --verify-config and crashes with SIGSEGV
+# before printing a verdict; CI run 47437057390.)
 mkdir -p "$R/tmp/hyprcheck/.config" "$R/tmp/hyprcheck/run"
 cp -a "$R/etc/skel/.config/hypr" "$R/tmp/hyprcheck/.config/"
 chmod 700 "$R/tmp/hyprcheck/run"
-HYPR_RAW="$(inroot env HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
-            timeout 60 Hyprland --i-am-really-stupid --verify-config 2>&1; echo "(exit status $?)")"
+chown -R 65534:65534 "$R/tmp/hyprcheck"
+HYPR_RAW="$(chroot --userspec=65534:65534 "$R" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin \
+            HOME=/tmp/hyprcheck XDG_RUNTIME_DIR=/tmp/hyprcheck/run \
+            timeout 60 Hyprland --verify-config 2>&1; echo "(exit status $?)")"
 HYPR_OUT="$(printf '%s\n' "$HYPR_RAW" | sed -n '/Config parsing result/,$p')"
 if [ -n "$HYPR_OUT" ]; then
     printf '%s\n' "$HYPR_OUT" | sed 's/^/    /'
