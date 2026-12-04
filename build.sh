@@ -52,9 +52,13 @@ Environment:
                         e.g. "docker" or "sudo podman"; rootless podman cannot)
   SIMOS_WORK_DIR        work directory       (default ./work)
   SIMOS_OUT_DIR         output directory     (default ./out)
+  SOURCE_DATE_EPOCH     reproducible build: fixes timestamps and the version
+                        (default: now). Natively: sudo SOURCE_DATE_EPOCH=... ./build.sh
 
 Output:
   out/simulationos-<version>-x86_64.iso  (+ .sha256, build-info.json, build.log)
+  out/simulationos-<version>-x86_64.iso.spdx.json      SBOM (SPDX 2.3)
+  out/simulationos-<version>-x86_64.iso.packages.txt   every package and version
 EOF
 }
 
@@ -192,6 +196,7 @@ exec "${RUNTIME[@]}" run --rm -i \
     -e "SIMOS_EMULATED=$EMULATED" \
     -e "SIMOS_WORK_DIR=/var/tmp/simulationos-work" \
     -e "SIMOS_OUT_DIR=/simulationos/out" \
+    -e "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-}" \
     "$IMAGE" \
     bash -euo pipefail -c '
         printf "\033[36m==>\033[0m builder arch: $(uname -m)\n"
@@ -220,7 +225,7 @@ exec "${RUNTIME[@]}" run --rm -i \
 
         printf "\033[36m==>\033[0m Refreshing keyring and installing archiso\n"
         pacman $PACFLAGS -Sy --noconfirm --needed archlinux-keyring >/dev/null
-        pacman $PACFLAGS -S  --noconfirm --needed archiso git >/dev/null
+        pacman $PACFLAGS -S  --noconfirm --needed archiso git python >/dev/null
 
         # Without this, git refuses to read the bind-mounted repo ("dubious
         # ownership") and build-info.json records git_commit: unknown, which

@@ -13,6 +13,16 @@ on:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        description: Release version (YYYY.MM.DD); the ISO is named and timestamped with it
+        type: string
+        required: false
+        default: ''
+    outputs:
+      iso_name:
+        description: File name of the built ISO
+        value: ${{ jobs.build.outputs.iso_name }}
 
 permissions:
   contents: read
@@ -57,11 +67,32 @@ jobs:
         # ubuntu-latest does not ship (it lives in libarchive-tools).
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
 
+      - name: Pin the build date (reproducible builds)
+        # SOURCE_DATE_EPOCH fixes every timestamp in the image and the version
+        # in its name: the release's date for a release, otherwise the
+        # commit's time, so rebuilding a commit gives the same version.
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]] || { echo "::error::version must be YYYY.MM.DD, got '$VERSION'"; exit 1; }
+            epoch="$(date -u -d "${VERSION//./-} 12:00:00" +%s)"
+          else
+            epoch="$(git log -1 --format=%ct)"
+          fi
+          echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
+          echo "Building version $(date -u -d "@$epoch" +%Y.%m.%d) (SOURCE_DATE_EPOCH=$epoch)"
+
       - name: Build (via ./build.sh)
         run: ./build.sh
 
       - name: Inspect the artefact
         run: ./scripts/inspect-iso.sh
+
+      - name: Validate the SBOM (official SPDX tools)
+        run: |
+          python3 -m venv /tmp/spdx && /tmp/spdx/bin/pip install -q spdx-tools==0.8.5
+          for f in out/*.spdx.json; do /tmp/spdx/bin/pyspdxtools -i "$f" && echo "$f: valid SPDX 2.3"; done
 
       - name: Collect metadata
         id: meta
@@ -74,9 +105,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           {
             echo "### SimulationOS ISO"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| File | \`${iso##*/}\` |"
+            echo "| Size | $(numfmt --to=iec --suffix=B "$(stat -c %s "$iso")") |"
+            echo "| SHA-256 | \`$(cut -d' ' -f1 < "$iso.sha256")\` |"
+            echo "| Packages | $(wc -l < "$iso.packages.txt") ([SBOM](#artifacts): \`${iso##*/}.spdx.json\`) |"
+            echo
+            echo '<details><summary>build-info.json</summary>'
+            echo
             echo '```json'
             cat out/build-info.json
             echo '```'
+            echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ISO
@@ -86,6 +128,8 @@ jobs:
           path: |
             out/*.iso
             out/*.iso.sha256
+            out/*.iso.spdx.json
+            out/*.iso.packages.txt
             out/build-info.json
           retention-days: 14
           if-no-files-found: error
@@ -113,3 +157,4 @@ jobs:
     uses: ./.github/workflows/acceptance.yml
     with:
       artifact: simulationos-${{ github.sha }}-x86_64
+

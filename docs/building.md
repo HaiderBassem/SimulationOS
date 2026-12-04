@@ -155,6 +155,9 @@ SimulationOS/
 │   ├── test-iso.sh               boot it in QEMU yourself (UEFI or BIOS)
 │   ├── apply-to-system.sh        update an installed machine from this checkout
 │   ├── check-doc-links.py        every Markdown link and anchor resolves
+│   ├── make-sbom.py              SBOM (SPDX 2.3) of the built image; spdx-ids.txt pins the licence list
+│   ├── release-assets.sh         ISO -> release files (split, verify, SHA256SUMS)
+│   ├── release-notes.sh          the release notes
 │   └── make-branding.py          regenerate the logos and the fastfetch logo
 │
 ├── .github/
@@ -163,7 +166,8 @@ SimulationOS/
 │   │   ├── iso.yml               L2/L3 clean build + artefact inspection
 │   │   ├── boot.yml              L4 QEMU boot, UEFI and BIOS
 │   │   ├── acceptance.yml        L4b/L5 live health + full install test
-│   │   ├── release.yml           tag -> tested, published release
+│   │   ├── release.yml           tag -> tested, signed, published release
+│   │   ├── weekly.yml            the full pipeline on main every Monday
 │   │   ├── codeql.yml            security analysis (Python, workflows)
 │   │   └── labeler.yml           PR labels by changed area
 │   ├── ISSUE_TEMPLATE/           bug, feature, hardware report forms
@@ -218,8 +222,18 @@ Produces, in `out/`:
 ```
 simulationos-<version>-x86_64.iso
 simulationos-<version>-x86_64.iso.sha256
-build-info.json      commit, archiso version, checksum, duration
+simulationos-<version>-x86_64.iso.spdx.json     SBOM: every package, version, licence (SPDX 2.3)
+simulationos-<version>-x86_64.iso.packages.txt  the same list, plain text
+build-info.json      commit, archiso version, checksum, duration, package count
 build.log
+```
+
+**Reproducible builds.** `SOURCE_DATE_EPOCH` fixes every timestamp mkarchiso
+writes, the ISO's UUID and label, and the version in its name. CI sets it to
+the commit time; a release sets it to the tag's date. To rebuild a release:
+
+```bash
+SOURCE_DATE_EPOCH=$(date -u -d "2026-12-05 12:00" +%s) ./build.sh
 ```
 
 ### Clean
@@ -337,7 +351,15 @@ only if it passes again on the tagged commit:
 | L5 | `acceptance.yml` | The graphical installer is driven like a person would (keyboard, mouse, OCR), installs to a blank disk, and the installed disk then boots **on its own**, twice, to a logged-in desktop. Screenshots of every step are kept as evidence. |
 
 Also on every pull request: CodeQL security analysis of the Python tools and
-the workflows. Weekly: Dependabot updates for the actions.
+the workflows, actionlint, a documentation link check, and a rehearsal of
+the release tooling (SBOM licence parser, ISO split and join, checksums,
+release notes) with a fake ISO. The SBOM of every built ISO is validated with
+the official SPDX tools.
+
+**Weekly** (`weekly.yml`): the whole pipeline runs on `main` every Monday,
+because Arch Linux is rolling and an unchanged profile can break when
+upstream changes. A failure opens an issue labelled `ci`. Dependabot updates
+the actions weekly too.
 
 **Hardware.** The desktop is used daily on an MSI GF63 laptop (Intel UHD +
 GTX 1650, hybrid graphics). Other machines are tracked through
@@ -355,10 +377,30 @@ theme on real firmware, Wi-Fi/Bluetooth/suspend on real hardware.
    ```bash
    git tag -a v2026.12.05 -m "SimulationOS 2026.12.05" && git push origin v2026.12.05
    ```
-3. `release.yml` builds, boot-tests and install-tests the tagged commit, then
-   publishes the release: the ISO (split into parts if it exceeds GitHub's
-   2 GiB limit), `SHA256SUMS`, `build-info.json`, signed build provenance,
-   and notes from the changelog plus the merged pull requests.
+3. `release.yml` builds that exact version (the ISO is named after the tag),
+   runs the full pipeline on it, and only then publishes, in the protected
+   `release` environment:
+   - the ISO, split into parts when it exceeds GitHub's 2 GiB file limit
+     (the parts are joined back and checked against the ISO's SHA-256 before
+     anything is uploaded);
+   - `SHA256SUMS` covering every asset;
+   - the SBOM (`.spdx.json`) and package list (`.packages.txt`);
+   - signed SLSA build provenance and an SBOM attestation (Sigstore), which
+     anyone can check with `gh attestation verify`;
+   - release notes from the changelog, with exact download and join
+     commands for Linux, macOS and Windows, plus the merged pull requests;
+   then downloads what it published and compares it with what it built.
+
+   The asset and notes logic lives in `scripts/release-assets.sh` and
+   `scripts/release-notes.sh`, so it is shellchecked and rehearsed on every
+   pull request.
+
+**Single-file downloads.** The ISO is larger than GitHub's per-file limit.
+Like most distributions, SimulationOS can also publish it as one file on a
+mirror: create a SourceForge project and set the repository variables
+`SOURCEFORGE_PROJECT` and `SOURCEFORGE_USER` and the `release` environment
+secret `SOURCEFORGE_SSH_KEY` (see the header of `release.yml`). The release
+notes then lead with the single-file link.
 
 Tags with a suffix (`v2026.12.05-rc1`) become pre-releases. Release tags are
 protected and cannot be moved or deleted.

@@ -1,0 +1,49 @@
+# Weekly build of main.
+#
+# Arch Linux is rolling: an unchanged profile can stop building or booting
+# when upstream renames a package or changes a default. This runs the full
+# pipeline (iso.yml) every Monday and opens, or updates, an issue labelled
+# "ci" when it fails, so it is fixed before anyone downloads a broken ISO.
+name: weekly
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    name: Full pipeline
+    uses: ./.github/workflows/iso.yml
+    permissions:
+      contents: read
+      actions: read
+
+  report:
+    name: Report a failed weekly build
+    needs: iso
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          title="Weekly build of main failed"
+          body="The weekly build of \`main\` failed: $RUN_URL
+
+          Arch Linux is rolling, so this usually means an upstream change (a renamed or removed package, a new library version, a changed default). The failed job's log names the step; fix it in a pull request that references this issue."
+          n="$(gh issue list --state open --label ci --search "\"$title\" in:title" --json number -q '.[0].number')"
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --title "$title" --label ci --label bug --body "$body"
+          fi
