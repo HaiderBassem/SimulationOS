@@ -71,7 +71,7 @@ MATRIX = [
     "Live ISO UEFI boot", "Live graphical.target", "Live SDDM", "Live autologin", "Live Hyprland",
     "Live Hyprland config", "Installer launcher", "Calamares UI", "Partition", "Mount", "unpackfs",
     "Machine ID", "fstab", "Locale", "Keyboard", "Timezone", "User creation", "removeuser",
-    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "NetworkManager enablement",
+    "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "GRUB branding", "NetworkManager enablement",
     "SDDM enablement", "Calamares completion", "Shutdown", "ISO detached", "Installed GRUB boot",
     "Installed linux-cachyos", "Installed initramfs", "Installed systemd", "Installed SDDM",
     "Installed user login", "Installed Hyprland", "Network", "Audio", "liveuser absent",
@@ -105,7 +105,7 @@ class Results:
 
     def save(self):
         with open(os.path.join(self.outdir, "results.json"), "w") as fh:
-            json.dump({"generated_utc": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            json.dump({"generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "checks": self.data}, fh, indent=2)
         with open(os.path.join(self.outdir, "summary.md"), "w") as fh:
             fh.write("| Check | Status | Evidence |\n|---|---|---|\n")
@@ -876,6 +876,17 @@ def inspect_target(g, res, T):
     res.set("GRUB install", len(ls) >= 5 and all(x != "0" for x in ls[:3]) and "grubx64.efi" in ls[3].lower()
             and "boot/bootx64.efi" in ls[3].lower() and "simulationos" in ls[4].lower(),
             f"grub.cfg boots linux-cachyos by root UUID; ESP: {ls[3] if len(ls) > 3 else '?'}; {ls[4] if len(ls) > 4 else 'no EFI entry'}")
+    # The boot menu is SimulationOS's: its name, its theme, its kernel
+    # parameters, not Arch's defaults. (cachyos-calamares' grubcfg silently
+    # skipped all of this once: the menu said "Arch Linux", CI run 47431321236.)
+    rc, out = sh("G=/mnt/t/boot/grub/grub.cfg; grep -c \"^menuentry 'SimulationOS\" $G; grep -c 'Arch Linux' $G; "
+                 "grep -c 'themes/simulationos/theme.txt' $G; grep -c 'vmlinuz-linux-cachyos.*nowatchdog' $G; "
+                 "sed -n \"s/^GRUB_TIMEOUT=//p\" /mnt/t/etc/default/grub | tr -d \"'\\\"\"")
+    ls = lines(out)
+    ok = len(ls) == 5 and ls[0] != "0" and ls[1] == "0" and ls[2] != "0" and ls[3] != "0" and ls[4] == "3"
+    res.set("GRUB branding", ok,
+            "menu entry 'SimulationOS', no 'Arch Linux', SimulationOS theme, kernel parameters, 3 s timeout" if ok else
+            "menuentry SimulationOS / 'Arch Linux' / theme / nowatchdog / timeout = " + " / ".join(ls))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/multi-user.target.wants/NetworkManager.service")
     res.set("NetworkManager enablement", "NetworkManager.service" in (out or ""), first_line(out))
     rc, out = sh("readlink /mnt/t/etc/systemd/system/display-manager.service; readlink /mnt/t/etc/systemd/system/default.target; "
@@ -933,9 +944,22 @@ def desktop_shell(g, T, name):
     # Real sudo, real password prompt, typed by "the user".
     # The console log still holds the prompts of the previous boot: only a
     # prompt that appears from here on is the getty being started now.
+    # The user@host text first appears in fastfetch's output, while the shell
+    # is still starting; keys typed then are lost (CI run 47431321236). Let
+    # the shell settle, and retype on a clean line until sudo asks.
     since = ser.mark()
-    sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
-    asked = bool(sc.wait_text("password for", T.ui, f"{name}-sudo-prompt", interval=3))
+    asked = False
+    for attempt in range(3):
+        time.sleep(8 if attempt == 0 else 4)
+        sc.key("ctrl+c")
+        time.sleep(1)
+        sc.type("sudo systemctl start serial-getty@ttyS0.service\n")
+        asked = bool(sc.wait_text("password for", T.ui // 2, f"{name}-sudo-prompt", interval=3))
+        if asked:
+            break
+        log(f"    no sudo prompt yet (attempt {attempt + 1}/3); retyping")
+    if not asked:
+        return terminal, False, False
     sc.type(TEST_PASS + "\n")
     if not ser.wait_for(r"l+o+g+i+n+:", T.ui * 2, since=since):
         return terminal, asked, False

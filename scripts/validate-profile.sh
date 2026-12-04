@@ -509,7 +509,21 @@ else
             [ -n "$cfg" ] && [ ! -f "$CALDIR/modules/$cfg" ] \
                 && err "instance '$inst' references missing config $CALDIR/modules/$cfg"
         else
-            if ! printf '%s\n' "$CONFIGLESS" | grep -qx "$base"; then
+            jobdir="$CALDIR/jobs/$base"
+            if [ -d "$jobdir" ]; then
+                # SimulationOS's own job module: well-formed, and found by Calamares.
+                grep -qE "^name:[[:space:]]*\"?$base\"?[[:space:]]*$" "$jobdir/module.desc" 2>/dev/null \
+                    || err "job module $jobdir: module.desc missing or its name is not '$base'"
+                grep -qE '^noconfig:[[:space:]]*true' "$jobdir/module.desc" 2>/dev/null \
+                    || [ -f "$CALDIR/modules/$base.conf" ] \
+                    || err "job module '$base' needs noconfig: true or a config at $CALDIR/modules/$base.conf"
+                script="$(sed -n 's/^script:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$jobdir/module.desc" 2>/dev/null)"
+                [ -f "$jobdir/$script" ] || err "job module '$base': script '$script' not found"
+                python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$jobdir/$script" 2>/dev/null \
+                    || err "job module '$base': $script is not valid Python"
+                grep -qE '^modules-search:.*/usr/share/simulationos/calamares/jobs' "$CALDIR/settings.conf" \
+                    || err "job module '$base' exists, but settings.conf modules-search does not list /usr/share/simulationos/calamares/jobs"
+            elif ! printf '%s\n' "$CONFIGLESS" | grep -qx "$base"; then
                 [ -f "$CALDIR/modules/$base.conf" ] \
                     || err "Calamares module '$base' has no config at $CALDIR/modules/$base.conf"
             fi
