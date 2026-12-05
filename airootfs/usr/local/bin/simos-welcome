@@ -187,6 +187,5 @@ first_login() {
 case "${1:-}" in
     setup) setup ;;
     "") first_login ;;
-    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-welcome [setup]" >&2; exit 2 ;;
 esac

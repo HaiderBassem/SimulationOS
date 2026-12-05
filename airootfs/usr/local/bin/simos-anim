@@ -104,6 +104,5 @@ case "${1:-pick}" in
     reload) ensure; reload ;;
     reset)  reset ;;
     status) ensure; v="$(current)"; echo "speed $v ($(name_of "$v"))  ·  $file" ;;
-    -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0" ;;
     *) sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

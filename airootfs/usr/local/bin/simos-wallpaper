@@ -81,7 +81,6 @@ case "${1:-next}" in
         choice="$(printf '%s\n' "${ALL[@]%%$'\t'*}" |
             wofi --dmenu --prompt "Wallpaper (now: $current)" --lines 10 --width 380)" || exit 0
         want="$(resolve "$choice")" ;;
-    -h|--help) sed -n '2,20s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) want="$(resolve "$1" || true)" ;;
 esac
 

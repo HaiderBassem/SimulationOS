@@ -226,6 +226,5 @@ case "${1:-run}" in
     undo)    in_terminal "$0" _undo ;;
     _undo)   undo ;;
     news)    show_news "$(cat "$SEEN" 2>/dev/null || last_upgrade_date)" || echo "No news since your last update." ;;
-    -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-update [check|waybar|undo|news]" >&2; exit 2 ;;
 esac

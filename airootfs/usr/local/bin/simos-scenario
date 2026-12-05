@@ -25,6 +25,5 @@ case "${1:-}" in
         notify-send -a SimulationOS -i view-grid-symbolic "$(head -1 <<<"$out")" "$(sed '1d;$d' <<<"$out" | sed 's/^  //' | head -10)" ;;
     leave)
         notify-send -a SimulationOS -i view-grid-symbolic "Scenario" "$(simos scenario leave 2>&1)" ;;
-    -h|--help) sed -n '2,8s/^# \{0,1\}//p' "$0" ;;
     *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

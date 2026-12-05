@@ -133,6 +133,5 @@ case "${1:-status}" in
     pause)  hold pause "${2:-}" ;;
     resume) resume "${2:-}" ;;
     waybar) waybar ;;
-    -h|--help) sed -n '2,18s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-dev [status|pick|stop|pause|resume] [project]" >&2; exit 2 ;;
 esac

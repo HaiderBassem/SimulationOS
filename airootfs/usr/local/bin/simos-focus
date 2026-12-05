@@ -137,6 +137,5 @@ case "${1:-toggle}" in
             simos_osd focus alarm-symbolic "Focus  ·  +$add min" ;;
     state)  running ;;
     status) if running; then read -r end total _ < "$state"; echo "running $end $total"; else echo off; fi ;;
-    -h|--help) sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
     *) sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

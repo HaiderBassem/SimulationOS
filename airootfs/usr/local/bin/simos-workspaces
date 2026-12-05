@@ -37,6 +37,5 @@ case "${1:-restore}" in
         [ -n "$name" ] || exit 0
         out="$(simos workspaces restore "$name" 2>&1)"
         notify-send -a SimulationOS -i view-grid-symbolic "Layout $name" "$(sed 1d <<<"$out" | sed 's/^  //' | head -12)" ;;
-    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
     *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
