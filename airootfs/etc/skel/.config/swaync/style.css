@@ -75,6 +75,13 @@ progressbar progress  { background: #7fdcff; border-radius: 99px; }
 .control-center .notification { background: #1a2740; border-color: transparent; }
 .control-center-list-placeholder { color: #5d708c; font-size: 15px; }
 .blank-window { background: transparent; }
+/* No box behind a notification or a group, whatever its urgency. */
+.control-center-list, .control-center-list > row, .notification-group,
+.notification-group.critical, .notification-group:focus, .notification-group:hover,
+.notification-row.critical, .notification-row:focus, .notification-row:hover {
+  background: transparent;
+  box-shadow: none;
+}
 
 /* Group headers of notifications from the same app. */
 .notification-group-headers { color: #9fb0c9; font-weight: bold; }
@@ -97,6 +104,7 @@ progressbar progress  { background: #7fdcff; border-radius: 99px; }
 
 /* Do Not Disturb row. */
 .widget-dnd { margin: 2px 8px 8px; color: #9fb0c9; }
+.widget-dnd > label { color: #9fb0c9; }
 .widget-dnd > switch {
   background: #253450;
   border-radius: 99px;

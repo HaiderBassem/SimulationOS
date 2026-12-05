@@ -58,6 +58,21 @@ LIGHT_ROLES = {
     "subtext": (0.36, 0.22), "text": (0.14, 0.38), "accent": (0.36, 0.95), "accent2": (0.44, 0.70),
 }
 CLASSIC_HUES = (195, 232, 217)  # accent, second accent, surfaces
+# kitty's 16 terminal colours stay the same across themes, but not across
+# appearances: pastels vanish on white. Only colours still at these values
+# are switched, so your own terminal colours are left alone.
+ANSI = {
+    "dark": {
+        0: "253450", 8: "5d708c", 1: "f38ba8", 9: "f5a3ba", 2: "a6e3c1", 10: "bdeed3",
+        3: "f9d79f", 11: "fce5bd", 4: "89b4fa", 12: "a8c7fb", 5: "cba6f7", 13: "dbc1fa",
+        6: "7fdcff", 14: "a8e8ff", 7: "bac8de", 15: "eaf2ff",
+    },
+    "light": {
+        0: "2b3445", 8: "5f6b7d", 1: "c0294f", 9: "d6456b", 2: "1e7f4f", 10: "2a9963",
+        3: "8f5f00", 11: "a87410", 4: "1f5fbf", 12: "3a78d6", 5: "8a3fc7", 13: "a35ad9",
+        6: "04789f", 14: "1690b8", 7: "4a5568", 15: "1b2433",
+    },
+}
 PRESETS = {  # name: (accent hue, second accent hue, surface hue)
     "aurora": (150, 190, 200), "ember": (25, 45, 15), "rose": (340, 290, 320),
     "grape": (270, 310, 255), "sand": (40, 25, 35), "mono": (215, 215, 215),
@@ -187,8 +202,18 @@ def swap(text, old, new, kitty=False):
     return "".join(out)
 
 
+def swap_ansi(text, old, new):
+    def one(m):
+        n = int(m.group(2))
+        if m.group(3).lower() == old.get(n):
+            return f"{m.group(1)}#{new[n]}"
+        return m.group(0)
+    return re.sub(r"(?im)^(\s*color(\d+)\s+)#([0-9a-f]{6})\b", one, text)
+
+
 def apply(name, palette, quiet=False):
     cur = load_current()
+    mode = appearance()
     old = cur["palette"]
     backup = os.path.join(STATE, "theme-original")
     changed = []
@@ -199,6 +224,8 @@ def apply(name, palette, quiet=False):
         with open(path) as f:
             text = f.read()
         new_text = swap(text, old, palette, kitty=rel.startswith("kitty/"))
+        if rel.startswith("kitty/") and cur.get("appearance", "dark") != mode:
+            new_text = swap_ansi(new_text, ANSI[cur.get("appearance", "dark")], ANSI[mode])
         if new_text != text:
             keep = os.path.join(backup, rel)
             if not os.path.exists(keep):  # the very first version, once
@@ -212,7 +239,7 @@ def apply(name, palette, quiet=False):
             changed.append(rel)
     os.makedirs(STATE, exist_ok=True)
     with open(CURRENT, "w") as f:
-        json.dump({"name": name, "palette": palette}, f, indent=1)
+        json.dump({"name": name, "palette": palette, "appearance": mode}, f, indent=1)
     reload_live(palette, changed)
     if not quiet:
         osd(f"Theme  ·  {name}")
