@@ -6,6 +6,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [2026.12.06]
+
+A notification center, light mode, and a tidier bar.
+
 ### The desktop
 - **Notification center** — the bell in the bar (or Super+I) opens one panel
   with every notification you have not dismissed (dismiss one, or *Clear
@@ -23,6 +27,9 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 - **Night light could not be switched** after turning it off once:
   hyprsunset keeps reporting the warm temperature, so the toggle always
   tried to turn it off again.
+- **Brightness slider** now follows the brightness keys live.
+- **Light mode terminal colours** — deeper colours on white, so coloured
+  output stays readable.
 
 ## [2026.12.05]
 
@@ -91,5 +98,6 @@ one name from the boot menu to the desktop.
 - The full pipeline runs every week on `main` and opens an issue on failure.
 - `scripts/apply-to-system.sh` updates an installed machine from a checkout.
 
-[Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...HEAD
+[Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.06...HEAD
+[2026.12.06]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...v2026.12.06
 [2026.12.05]: https://github.com/HaiderBassem/SimulationOS/releases/tag/v2026.12.05
