@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SimulationOS workspace layouts: which app is on which workspace and monitor.
+#
+#   simos-workspaces save      name the current arrangement and save it
+#   simos-workspaces restore   pick a saved one: start what is missing, where
+#                              it was (your open windows are never closed or moved)
+#
+# The files are readable JSON in ~/.config/simulationos/workspaces/; the work
+# is done by `simos workspaces` (simos --help).
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+ask() {  # ask PROMPT [CHOICES...]: one line from wofi
+    local prompt="$1"; shift
+    printf '%s\n' "$@" | wofi --dmenu --prompt "$prompt" --width 420 --lines $(( $# + 1 )) --cache-file /dev/null
+}
+
+case "${1:-restore}" in
+    save)
+        name="$(ask "Name this layout (letters, digits, space, - _ .)")" || exit 0
+        [ -n "$name" ] || exit 0
+        if out="$(simos workspaces save "$name" 2>&1)"; then
+            simos_osd workspaces view-grid-symbolic "Layout saved  ·  $name"
+        else
+            notify-send -a SimulationOS -i dialog-warning "Layout not saved" "$out"
+        fi ;;
+    restore)
+        mapfile -t names < <(simos workspaces list --json | jq -r '.layouts[]')
+        if [ ${#names[@]} -eq 0 ]; then
+            notify-send -a SimulationOS -i view-grid-symbolic "No saved layouts" "Save one first: Super+D → Save the workspace layout"
+            exit 0
+        fi
+        name="$(ask "Restore which layout?" "${names[@]}")" || exit 0
+        [ -n "$name" ] || exit 0
+        out="$(simos workspaces restore "$name" 2>&1)"
+        notify-send -a SimulationOS -i view-grid-symbolic "Layout $name" "$(sed 1d <<<"$out" | sed 's/^  //' | head -12)" ;;
+    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
+    *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

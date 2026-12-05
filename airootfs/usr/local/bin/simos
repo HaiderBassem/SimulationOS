@@ -11,6 +11,11 @@
                                         updates, failed services (30 days)
     simos focus [--json]                focus profiles (simos-focus profile NAME)
     simos focus show NAME               one profile, validated, as key=value lines
+    simos workspaces [list]             saved workspace layouts
+    simos workspaces save NAME          which app is on which workspace and monitor
+    simos workspaces restore NAME [--dry-run] [--json]
+                                        start what is missing, where it was;
+                                        never closes or moves your windows
     simos boot [--json]                 how long the last boots took: firmware,
                                         boot loader, kernel, initrd, userspace
     simos config check [--json]         is your simos.conf valid?
@@ -30,7 +35,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 
 from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
-from simos import boot, config, diagnose, focus, history, network, system  # noqa: E402
+from simos import boot, config, diagnose, focus, history, network, system, workspaces  # noqa: E402
 
 
 def gib(n):
@@ -223,6 +228,8 @@ def main(argv):
             for p in profiles.values():
                 print(f"{p.id:<12} {p.name:<12} {p.about}")
         return OK
+    if area == "workspaces":
+        return workspaces_cmd(args[1:], flags, as_json)
     if area == "boot":
         found = boot.boots()
         menu = boot.grub_timeout()
@@ -250,6 +257,53 @@ def main(argv):
         return config_cmd(args[1:], as_json)
     print(f"simos: unknown area '{area}'. Try: simos --help", file=sys.stderr)
     return USAGE
+
+
+def workspaces_cmd(args, flags, as_json):
+    ws = workspaces
+    verb = args[0] if args else "list"
+    if verb == "list":
+        names = ws.layouts()
+        if as_json:
+            print(json.dumps({"layouts": names, "folder": ws.folder()}))
+        else:
+            print("\n".join(names) if names else f"No saved layouts (simos workspaces save NAME). Folder: {ws.folder()}")
+        return OK
+    if verb not in ("save", "restore") or len(args) < 2:
+        print("usage: simos workspaces [list | save NAME | restore NAME [--dry-run]]", file=sys.stderr)
+        return USAGE
+    name = " ".join(args[1:])
+    clients, monitors = ws.hypr("clients"), ws.hypr("monitors")
+    if clients is None or monitors is None:
+        print("simos workspaces: Hyprland is not running (hyprctl did not answer)", file=sys.stderr)
+        return 3
+    apps = ws.installed_apps()
+    try:
+        if verb == "save":
+            layout = ws.snapshot(clients, monitors, ws.hypr("workspaces") or [], apps)
+            path = ws.save(name, layout)
+            if as_json:
+                print(json.dumps({"path": path, **layout}, indent=1))
+            else:
+                print(f"Saved {len(layout['windows'])} window(s) on {len(layout['workspaces'])} workspace(s) to {path}")
+                if layout["not_saved"]:
+                    print("Not saved (no installed app found for them): " + ", ".join(layout["not_saved"]))
+            return OK
+        layout = ws.load(name)
+    except (OSError, ValueError) as e:
+        print(f"simos workspaces: {e}", file=sys.stderr)
+        return USAGE
+    steps = ws.plan(layout, clients, monitors, apps)
+    if "--dry-run" not in flags:
+        ws.run_plan(steps)
+    if as_json:
+        print(json.dumps({"dry_run": "--dry-run" in flags, "steps": [vars(s) for s in steps]}, indent=1))
+    else:
+        print(("Would do:" if "--dry-run" in flags else "Restored:"))
+        for line in ws.report(steps):
+            print("  " + line)
+    return PROBLEM_FOUND if any(s.result in ("no-window", "failed") or s.kind in ("not-installed", "invalid")
+                                for s in steps) else OK
 
 
 if __name__ == "__main__":

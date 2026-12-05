@@ -14,6 +14,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     network.py                 network radar: where the connection breaks
     boot.py                    boot timings, phase by phase
     focus.py                   focus profiles: parsed and validated
+    workspaces.py              workspace layouts: save and restore
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -169,6 +170,35 @@ on, reconnect, open the sign-in page, check again). The Command Center shows
 it under *Connection*, checked when it opens, when NetworkManager reports a
 change (`nmcli monitor`, so no polling) and on Ctrl+R; `simos-center
 --network` opens it expanded (search: "Why doesn't the internet work").
+
+## Workspace layouts: `simos workspaces`
+
+```
+simos workspaces [list]
+simos workspaces save NAME
+simos workspaces restore NAME [--dry-run] [--json]     exit 1 if something could not be restored
+```
+
+A layout is readable JSON in `~/.config/simulationos/workspaces/NAME.json`:
+workspaces (id, name, monitor) and windows (the app's `.desktop` id, its
+workspace and monitor, the title for reference). Windows of apps with no
+installed `.desktop` file are listed under `not_saved`. The file never holds
+a command.
+
+Restoring (`plan()` then `run_plan()`):
+
+| Case | What happens |
+|---|---|
+| a window of that app is already open | it counts for one saved window and is left where it is (never moved, never closed) |
+| the app is installed | its own `Exec` line (field codes removed) runs through `hl.exec_cmd(cmd, { workspace = "N silent" })`, then up to 15 s are given for the window to appear; where it went is reported |
+| the app is not installed | reported, nothing started |
+| it opens no window in 15 s | reported |
+| the workspace's monitor is not connected | the workspace goes to the focused monitor; reported |
+| a workspace name | `hl.dsp.workspace.rename` now, and a `default_name` rule so it comes back if the workspace is created again; shown in the overview (the bar shows dots, by design) |
+| a value that is not a workspace number, app id, monitor or plain name | skipped; nothing in the file reaches Hyprland unchecked |
+
+Apps that keep one window per process (Firefox) may open the new window
+where their running process is; that is reported, not hidden.
 
 ## Focus profiles: `simos focus`
 
