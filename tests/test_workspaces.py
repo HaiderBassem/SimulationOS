@@ -25,6 +25,9 @@ desktop("kitty.desktop", "kitty")
 desktop("firefox.desktop", "/usr/lib/firefox/firefox %u")
 desktop("org.gnome.Nautilus.desktop", "nautilus --new-window %U")
 desktop("code-oss.desktop", "code-oss --unity-launch %F", wm_class="Code")
+d = os.path.join(TMP, "share", "applications")
+with open(os.path.join(d, "btop.desktop"), "w") as f:
+    f.write("[Desktop Entry]\nType=Application\nName=btop++\nExec=btop\nTerminal=true\n")
 APPS = w.installed_apps([os.path.join(TMP, "share")])
 
 # recorded shape of hyprctl clients/monitors/workspaces -j (two monitors)
@@ -49,6 +52,7 @@ class Apps(unittest.TestCase):
 
     def test_command_drops_field_codes_and_uses_the_main_entry(self):
         self.assertEqual(w.command(APPS["firefox.desktop"]), "/usr/lib/firefox/firefox")
+        self.assertEqual(w.command(APPS["btop.desktop"]), "kitty -e btop")         # a terminal app
         self.assertEqual(w.command(APPS["org.gnome.Nautilus.desktop"]), "nautilus --new-window")
 
 

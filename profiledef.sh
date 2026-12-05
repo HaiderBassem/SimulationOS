@@ -70,6 +70,7 @@ file_permissions=(
   ["/usr/local/bin/simos-quick"]="0:0:755"
   ["/usr/local/bin/simos-focus"]="0:0:755"
   ["/usr/local/bin/simos-workspaces"]="0:0:755"
+  ["/usr/local/bin/simos-scenario"]="0:0:755"
   ["/usr/local/bin/simos-island"]="0:0:755"
   ["/usr/local/bin/simos-overview"]="0:0:755"
   ["/usr/local/bin/simos-search"]="0:0:755"
