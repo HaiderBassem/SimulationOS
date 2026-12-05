@@ -22,7 +22,20 @@ jobs:
           persist-credentials: false
 
       - name: Install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+        # Pinned, from the upstream release and checked by SHA-256: the distro
+        # package lags behind (Ubuntu 24.04 has 0.9.0), so CI missed warnings
+        # a current ShellCheck reports locally (SC2337, a pipefail race).
+        env:
+          SHELLCHECK_VERSION: v0.12.0
+          SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+        run: |
+          tarball="shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/$tarball"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          shellcheck --version
 
       - name: Lint the workflows (actionlint)
         # Catches expression, type and permission mistakes in .github/workflows
@@ -42,24 +55,28 @@ jobs:
         run: |
           fail=0
           while IFS= read -r f; do
-            head -1 "$f" | grep -qE '^#!.*(bash|sh)' || continue
+            grep -qE '^#!.*(bash|sh)' < <(head -1 "$f") || continue
             bash -n "$f" || { echo "syntax error: $f"; fail=1; }
           done < <(git ls-files | grep -vE '\.(md|png|svg|conf|desc|qml|css|jsonc)$')
           exit $fail
 
       - name: ShellCheck
         run: |
-          # Shell scripts only: some simos-* commands are Python.
+          # Every shell file in the repository, found rather than listed, so a
+          # new script cannot be missed: *.sh, files with a sh/bash shebang
+          # (some simos-* commands are Python), and sourced files that declare
+          # "# shellcheck shell=bash" (common.sh).
           files=()
-          for f in airootfs/usr/local/bin/simos-* airootfs/usr/lib/simulationos/*; do
-            [ -f "$f" ] && head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
-          done
-          shellcheck -S warning build.sh scripts/*.sh "${files[@]}" \
-            airootfs/usr/local/bin/simulationos-install \
-            airootfs/usr/share/simulationos/calamares/scripts/simulationos-deloop \
-            airootfs/usr/share/simulationos/calamares/scripts/simulationos-verify-target \
-            airootfs/etc/profile.d/simulationos-gpu.sh \
-            .github/enable-kvm.sh
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.sh) files+=("$f") ;;
+              *) { grep -qE '^#!.*\b(ba)?sh\b' < <(head -1 "$f") || grep -qx '# shellcheck shell=bash' "$f"; } \
+                   && files+=("$f") ;;
+            esac
+          done < <(git ls-files | grep -vE '\.(md|png|svg|jpg|conf|desc|qml|css|jsonc?|lua|py|ya?ml|txt)$')
+          echo "${#files[@]} shell files"
+          shellcheck -S warning "${files[@]}"
 
       - name: Documentation links resolve
         run: ./scripts/check-doc-links.py
@@ -108,7 +125,7 @@ jobs:
           REAL_RSYNC="$(command -v rsync)"
           url="$(PATH="$t/bin:$PATH" SF_PROJECT=simos SF_USER=u SF_KEY=k ./scripts/mirror-sourceforge.sh "$t/single/$iso" 2026.01.01)"
           [ "$url" = "https://sourceforge.net/projects/simos/files/2026.01.01/$iso/download" ]
-          (cd "$t/frs/home/frs/project/simos/2026.01.01" && sha256sum -c SHA256SUMS --ignore-missing | grep -qx "$iso: OK")
+          (cd "$t/frs/home/frs/project/simos/2026.01.01" && grep -qx "$iso: OK" < <(sha256sum -c SHA256SUMS --ignore-missing))
           if PATH="$t/bin:$PATH" SF_PROJECT="Not A Name" SF_USER=u SF_KEY=k ./scripts/mirror-sourceforge.sh "$t/single/$iso" 2026.01.01 2>/dev/null; then
             echo "::error::mirror-sourceforge.sh accepted an invalid project name"; exit 1
           fi
@@ -125,7 +142,7 @@ jobs:
         run: |
           python3 -m py_compile scripts/install-test.py scripts/make-branding.py scripts/check-doc-links.py scripts/make-sbom.py scripts/replace-notes-section.py
           for f in airootfs/usr/local/bin/simos-*; do
-            head -1 "$f" | grep -q python || continue
+            grep -q python < <(head -1 "$f") || continue
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f"
           done
 

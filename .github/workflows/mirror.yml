@@ -117,7 +117,7 @@ jobs:
           ./scripts/release-notes.sh > fresh.md
           ./scripts/replace-notes-section.py current.md fresh.md Download > notes.md
           gh release edit "$TAG" --notes-file notes.md
-          gh release view "$TAG" --json body -q .body | grep -qF "$MIRROR" \
+          grep -qF "$MIRROR" < <(gh release view "$TAG" --json body -q .body) \
             || { echo "::error::the release notes do not show the mirror link"; exit 1; }
           {
             echo "### Mirrored to SourceForge"

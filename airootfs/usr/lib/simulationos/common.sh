@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # SimulationOS - shared helpers for the simos-* commands.
 # Source it:   . /usr/lib/simulationos/common.sh
 #

@@ -55,7 +55,7 @@ remove_workdir() {
     findmnt -rno TARGET 2>/dev/null | grep -F "$WORK/" | sort -r | while read -r mp; do
         umount "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null
     done
-    if findmnt -rno TARGET 2>/dev/null | grep -qF "$WORK/"; then
+    if grep -qF "$WORK/" < <(findmnt -rno TARGET 2>/dev/null); then
         red "refusing to delete $WORK: filesystems are still mounted beneath it:"
         findmnt -rno TARGET | grep -F "$WORK/" >&2
         return 1
@@ -159,7 +159,7 @@ fi
 gate "Hyprland --verify-config reports 'config ok'" "printf '%s' \"\$HYPR_OUT\" | grep -q 'config ok'"
 rm -rf "$R/tmp/hyprcheck"
 FF_OUT="$(inroot env TERM=xterm-256color fastfetch --pipe false 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
-if ! printf '%s' "$FF_OUT" | grep -q '01010011 01101001 01101101 01001111 01010011'; then
+if ! grep -q '01010011 01101001 01101101 01001111 01010011' <<<"$FF_OUT"; then
     printf '%s\n' "$FF_OUT" | head -12 | sed 's/^/    /'
 fi
 gate "fastfetch renders the SimOS logo" \
