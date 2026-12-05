@@ -44,7 +44,7 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (97 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (102 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI); categories, descriptions and SSH hosts Integration Tested (0.3 ms median per keystroke for local sources) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
@@ -60,7 +60,7 @@ behaviour).
 | App permissions (Flatpak) | 5 | Designed | #37 |
 | Scenarios | 5 | Designed | #38 |
 | Boot loader time | 6 | Under Investigation | #39 |
-| Event-driven island | 6 | Designed | #40 |
+| Event-driven island | 6 | Integration Tested (0 wake-ups at rest, measured; was 4/s) | #40 |
 | Multi-monitor | 6 | Under Investigation | #41 |
 
 ## Order of work

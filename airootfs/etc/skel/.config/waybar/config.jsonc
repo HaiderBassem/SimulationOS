@@ -4,7 +4,7 @@
 // airootfs/usr/local/bin). Custom modules refresh instantly on a signal from
 // their script (RTMIN+N), so nothing here polls quickly.
 //   8 battery/charger   9 night light   11 desktop mode
-// (simos-island, the pill in the middle, checks once a second by itself.)
+// (simos-island, the pill in the middle, waits for events by itself.)
 //
 // One place per function. The bar shows state and the most used action of
 // each icon; everything else (Wi-Fi/Bluetooth radios, night light, stay
