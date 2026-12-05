@@ -13,12 +13,18 @@
     simos-theme appearance [light|dark|toggle|state]
                              light or dark, for every theme (quick settings)
     simos-theme list
+    simos-theme undo         put the previous theme back (the last 5 are kept)
 
 Waybar, notifications, the launcher, the lock screen, window borders and the
 terminal's accents change together, live. Your files keep their layout: the
 theme swaps its own colours in place and remembers them, so "classic" always
 brings the original look back exactly. kitty's 16 terminal colours are left
 alone, so programs in the terminal look the same.
+
+Every change is staged first: all recoloured files are written next to the
+originals and checked (no broken colour, braces balance, Lua parses with
+luac); only then are they swapped in. If any check fails, nothing changes.
+The files a change replaces are kept in theme-history/ for `undo`.
 """
 import colorsys
 import json
@@ -27,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 HOME = os.path.expanduser("~")
 CONF = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
@@ -34,6 +41,9 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local
 CURRENT = os.path.join(STATE, "theme.json")
 WALL = os.path.join(STATE, "wallpaper")
 SIMOS_CONF = os.path.join(CONF, "simulationos", "simos.conf")
+HISTORY = os.path.join(STATE, "theme-history")
+KEEP = 5                # theme changes that can be undone
+ROLE_NAMES = ("base", "surface", "border", "muted", "subtext", "text", "accent", "accent2", "peach", "mint", "rose")
 
 FILES = [
     "waybar/style.css", "wofi/style.css", "swaync/style.css", "hypr/hyprlock.conf",
@@ -215,39 +225,178 @@ def swap_ansi(text, old, new):
     return re.sub(r"(?im)^(\s*color(\d+)\s+)#([0-9a-f]{6})\b", one, text)
 
 
+class Rejected(Exception):
+    """A theme change that failed its checks; nothing was changed."""
+
+
+def check_palette(palette):
+    bad = [r for r in ROLE_NAMES if r in palette and not re.fullmatch(r"[0-9a-f]{6}", str(palette[r]))]
+    missing = [r for r in ("base", "surface", "text", "accent", "accent2") if r not in palette]
+    if bad or missing:
+        raise Rejected("broken colour: " + ", ".join(f"{r}={palette.get(r)!r}" for r in bad + missing))
+
+
+def _braces_balance(text, css):
+    if css:
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    depth = 0
+    for ch in text:
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def check_file(rel, path):
+    """Raises Rejected if the staged file at path is not well-formed."""
+    with open(path) as f:
+        text = f.read()
+    if "@@" in text:
+        raise Rejected(f"{rel}: a colour was not replaced")
+    if rel.endswith((".css", ".conf")) and not rel.startswith("kitty/") and \
+            not _braces_balance(text, rel.endswith(".css")):
+        raise Rejected(f"{rel}: braces do not balance")
+    if rel.endswith(".lua"):
+        luac = shutil.which("luac")
+        if luac:
+            r = subprocess.run([luac, "-p", "--", path], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise Rejected(f"{rel}: Lua does not parse: {r.stderr.strip()[:200]}")
+
+
+def snapshot(rels):
+    """Keep the current version of these files and theme.json, for undo."""
+    ns = time.time_ns()          # one reading: seconds and fraction must agree, or the order breaks
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ns // 10**9)) + f"-{ns % 10**9:09d}"
+    while os.path.exists(os.path.join(HISTORY, stamp)):   # two changes in the same nanosecond
+        ns += 1
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ns // 10**9)) + f"-{ns % 10**9:09d}"
+    d = os.path.join(HISTORY, stamp)
+    for rel in rels:
+        src = os.path.join(CONF, rel)
+        dst = os.path.join(d, "files", rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    os.makedirs(d, exist_ok=True)
+    cur = load_current()                      # classic when nothing was saved yet
+    cur.setdefault("appearance", appearance())
+    with open(os.path.join(d, "theme.json"), "w") as f:
+        json.dump(cur, f, indent=1)
+    for old in snapshots()[KEEP:]:
+        shutil.rmtree(old, ignore_errors=True)
+    return d
+
+
+def snapshots():
+    """Newest first."""
+    try:
+        return [os.path.join(HISTORY, n) for n in sorted(os.listdir(HISTORY), reverse=True)
+                if os.path.isdir(os.path.join(HISTORY, n))]
+    except OSError:
+        return []
+
+
+def _swap_in(staged):
+    """staged: [(rel, tmp)] → each tmp replaces its file."""
+    for rel, tmp in staged:
+        path = os.path.join(CONF, rel)
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+
+
 def apply(name, palette, quiet=False):
+    check_palette(palette)
     cur = load_current()
     mode = appearance()
     old = cur["palette"]
     backup = os.path.join(STATE, "theme-original")
-    changed = []
-    for rel in FILES:
-        path = os.path.join(CONF, rel)
-        if not os.path.isfile(path):
-            continue
-        with open(path) as f:
-            text = f.read()
-        new_text = swap(text, old, palette, kitty=rel.startswith("kitty/"))
-        if rel.startswith("kitty/") and cur.get("appearance", "dark") != mode:
-            new_text = swap_ansi(new_text, ANSI[cur.get("appearance", "dark")], ANSI[mode])
-        if new_text != text:
-            keep = os.path.join(backup, rel)
-            if not os.path.exists(keep):  # the very first version, once
-                os.makedirs(os.path.dirname(keep), exist_ok=True)
-                shutil.copy2(path, keep)
-            tmp = path + ".simos-theme"
-            with open(tmp, "w") as f:
-                f.write(new_text)
-            shutil.copymode(path, tmp)
-            os.replace(tmp, path)
-            changed.append(rel)
+    staged = []
+    try:
+        # 1. stage: every new file next to its original
+        for rel in FILES:
+            path = os.path.join(CONF, rel)
+            if not os.path.isfile(path):
+                continue
+            with open(path) as f:
+                text = f.read()
+            new_text = swap(text, old, palette, kitty=rel.startswith("kitty/"))
+            if rel.startswith("kitty/") and cur.get("appearance", "dark") != mode:
+                new_text = swap_ansi(new_text, ANSI[cur.get("appearance", "dark")], ANSI[mode])
+            if new_text != text:
+                tmp = path + ".simos-theme"
+                with open(tmp, "w") as f:
+                    f.write(new_text)
+                staged.append((rel, tmp))
+        # 2. check all of them
+        for rel, tmp in staged:
+            check_file(rel, tmp)
+    except BaseException:
+        for _rel, tmp in staged:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        raise
+    # 3. keep what is replaced, then swap in
+    changed = [rel for rel, _ in staged]
     os.makedirs(STATE, exist_ok=True)
-    with open(CURRENT, "w") as f:
+    for rel in changed:
+        keep = os.path.join(backup, rel)
+        if not os.path.exists(keep):  # the very first version, once
+            os.makedirs(os.path.dirname(keep), exist_ok=True)
+            shutil.copy2(os.path.join(CONF, rel), keep)
+    snap = snapshot(changed)
+    try:
+        _swap_in(staged)
+    except OSError:
+        restore(snap)              # half-swapped: put everything back
+        raise
+    tmp = CURRENT + ".tmp"
+    with open(tmp, "w") as f:
         json.dump({"name": name, "palette": palette, "appearance": mode}, f, indent=1)
+    os.replace(tmp, CURRENT)
     reload_live(palette, changed)
     if not quiet:
         osd(f"Theme  ·  {name}")
     return changed
+
+
+def restore(snap):
+    """Put back the files and theme.json kept in a snapshot; returns the files."""
+    files = os.path.join(snap, "files")
+    rels = []
+    for root, _dirs, names in os.walk(files):
+        for n in names:
+            rels.append(os.path.relpath(os.path.join(root, n), files))
+    staged = []
+    for rel in sorted(rels):
+        path = os.path.join(CONF, rel)
+        tmp = path + ".simos-theme"
+        shutil.copy2(os.path.join(files, rel), tmp)
+        staged.append((rel, tmp))
+    for rel, tmp in staged:
+        os.replace(tmp, os.path.join(CONF, rel))
+    if os.path.isfile(os.path.join(snap, "theme.json")):
+        shutil.copy2(os.path.join(snap, "theme.json"), CURRENT + ".tmp")
+        os.replace(CURRENT + ".tmp", CURRENT)
+    return rels
+
+
+def undo(quiet=False):
+    snaps = snapshots()
+    if not snaps:
+        return None
+    rels = restore(snaps[0])
+    shutil.rmtree(snaps[0], ignore_errors=True)
+    cur = load_current()
+    reload_live(cur["palette"], rels)
+    mode = cur.get("appearance")
+    if mode in ("light", "dark") and mode != appearance():
+        set_setting("APPEARANCE", mode)
+        tell_toolkits(mode)
+    if not quiet:
+        osd(f"Theme  ·  back to {cur['name']}")
+    return cur["name"]
 
 
 def run(*cmd):
@@ -341,12 +490,16 @@ def set_appearance(mode):
             apply(name, palette_for(name), quiet=True)
         except KeyError:
             apply("classic", palette_for("classic"), quiet=True)
+    tell_toolkits(mode)
+    osd("Dark appearance" if mode == "dark" else "Light appearance")
+
+
+def tell_toolkits(mode):
     dark = mode == "dark"
     for key, val in (("color-scheme", "prefer-dark" if dark else "prefer-light"),
                      ("gtk-theme", "Adwaita-dark" if dark else "Adwaita"),
                      ("icon-theme", "Papirus-Dark" if dark else "Papirus-Light")):
         run("gsettings", "set", "org.gnome.desktop.interface", key, val)
-    osd("Dark appearance" if dark else "Light appearance")
 
 
 def theme_wallpaper(quiet=False):
@@ -366,6 +519,11 @@ def main():
         print(f"{cur['name']}{'  (follows the wallpaper)' if auto else ''}")
         for k, v in cur["palette"].items():
             print(f"  {k:<8} #{v}")
+    elif cmd == "undo":
+        name = undo()
+        if name is None:
+            sys.exit("simos-theme: nothing to undo")
+        print(f"back to {name}")
     elif cmd == "list":
         print("\n".join(["wallpaper", "classic", *PRESETS]))
     elif cmd == "set" and len(sys.argv) > 2:
@@ -387,7 +545,8 @@ def main():
         set_setting("THEME_FOLLOW_WALLPAPER", "0")
         apply("custom", palette_for("custom"))
     elif cmd == "palettes":
-        out = {"current": load_current()["name"], "appearance": appearance(), "themes": {}}
+        out = {"current": load_current()["name"], "appearance": appearance(), "themes": {},
+               "undo": len(snapshots())}
         for n in ["classic", *PRESETS] + (["custom"] if get_setting("THEME_CUSTOM", "") else []):
             try:
                 out["themes"][n] = palette_for(n)
@@ -449,4 +608,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Rejected as e:
+        sys.exit(f"simos-theme: not changed: {e}")

@@ -79,11 +79,22 @@ def theme_gallery(win):
                       margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
     frame = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
     frame.append(Gtk.ListBoxRow(child=box, activatable=False))
+    undo_row = Adw.ActionRow(title="Undo the last theme change",
+                             subtitle="Puts the previous colours back; the last 5 changes are kept")
+    undo_btn = Gtk.Button(label="Undo", valign=Gtk.Align.CENTER)
+    undo_btn.connect("clicked", lambda _b: win.work(lambda: backend.run("simos-theme", "undo"),
+                                                    done=win.restyle, message="Previous theme back"))
+    undo_row.add_suffix(undo_btn)
+    frame.append(undo_row)
 
     def fill():
         while (c := box.get_first_child()) is not None:
             box.remove(c)
         data = _palettes()
+        n = data.get("undo", 0)
+        undo_btn.set_sensitive(n > 0)
+        undo_row.set_subtitle(f"Puts the previous colours back ({n} change{'s' if n != 1 else ''} can be undone)"
+                              if n else "Nothing to undo yet")
         for name, pal in data["themes"].items():
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             dots = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)

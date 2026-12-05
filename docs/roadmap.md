@@ -44,11 +44,11 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (102 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (108 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI); categories, descriptions and SSH hosts Integration Tested (0.3 ms median per keystroke for local sources) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
-| Appearance studio (Settings → Appearance exists) | 3 | Implemented; preview and undo designed | #31 |
+| Appearance studio | 3 | Integration Tested: staged and checked theme changes, undo (last 5), colour preview in the gallery; cursor, icon theme and font choices not yet | #31 |
 | Workspaces: named, saved, restored | 3 | Designed | #32 |
 | Diagnostics with evidence | 4 | Integration Tested: pressure, disk, temperature, battery, settings, network chain, GPU driver, failed units, crashes, critical boot messages; `simos-doctor` is a front end (its configuration checks stay in bash) | #33 |
 | System snapshots | 4 | Designed, **needs decision** ([ADR 0023](adr/0023-system-snapshots.md)) | #8 |
