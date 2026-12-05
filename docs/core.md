@@ -10,6 +10,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     diagnose.py                health checks → findings with evidence
     admin.py                   the root verbs and their argument rules
     config.py                  the simos.conf schema: type, default, range of every key
+    history.py                 what changed: pacman's log, SimulationOS backups, failed units
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -111,6 +112,32 @@ Checks and their thresholds are named constants at the top of
 `diagnose.py`: memory and CPU pressure, disk stalls, disk space, CPU
 temperature against the chip's own limit, battery wear, failed system and
 user units.
+
+## What changed: `simos history`
+
+```
+simos history [--days=N] [--json]     the last N days (30), newest first
+```
+
+Read from what the system already records; nothing new is monitored:
+
+| Source | Event | Undo offered |
+|---|---|---|
+| `/var/log/pacman.log` | one per transaction: updated / installed / removed, every package with old → new version, the pacman command; *did not finish* when the log has no `transaction completed` | updates: `simos-update undo` (previous versions from the cache); installs: the `pacman -Rns` line; removals: the `pacman -S` line |
+| `/var/backups/simulationos/STAMP` | SimulationOS system files updated (`apply-to-system.sh`), with how many files were backed up | the latest: `apply-to-system.sh --rollback`; older: where the files are kept |
+| `~/.local/state/simulationos/backup-STAMP` | your desktop configuration updated (`apply-to-system.sh --user`) | where the files are kept |
+| `systemctl --failed` (system and user) | a service that is failed now, with when it failed (`StateChangeTimestamp`) | restart it in the Command Center once fixed |
+
+JSON: `{"days", "events": [{time, source, title, details[], undo, undo_command[], complete}], "not_tracked"}`.
+
+**Not tracked**, and said so wherever history is shown: files edited by hand,
+programs installed without pacman (Flatpak, AppImage, pip, npm), changes
+made in Settings. System snapshots join the history once ADR 0023 is
+decided.
+
+The Command Center shows the last six changes of the past 14 days under
+*Recent changes*; `simos-center --history` (search: "What changed") opens it
+there.
 
 ## Settings: `simos config`
 
