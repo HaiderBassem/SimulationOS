@@ -7,7 +7,7 @@ With `mako`, a notification was a popup and nothing else: once it timed out
 it was gone from the screen, a critical one stayed until clicked, and the
 history was a text menu. Quick settings were spread over the bar as separate
 icons (stay awake, night light, power profile, brightness, media, Do Not
-Disturb), next to a window title that repeated the window's own.
+Disturb).
 
 GNOME, macOS, Windows, Android and iOS all solve this the same way: one
 indicator in the bar opens a panel with the notifications you have not
