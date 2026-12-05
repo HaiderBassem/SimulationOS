@@ -185,12 +185,25 @@ fi
 
 # mkarchiso needs loop devices, mount and squashfs; those require elevated
 # container privileges. This is the same model CachyOS uses in its CI.
+# In a git worktree, .git is a file naming the main repository's .git by its
+# absolute path, which does not exist in the container: git then fails and
+# build-info.json cannot say which commit was built. Mount that directory at
+# the same path, read-only.
+GIT_ARGS=()
+if [ -f "$REPO/.git" ]; then
+    GIT_COMMON="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
+        || die "$REPO/.git is a worktree link, but git cannot resolve it"
+    GIT_ARGS=(-v "$GIT_COMMON:$GIT_COMMON:ro")
+    info "Building from a git worktree; mounting $GIT_COMMON read-only"
+fi
+
 info "Starting ${RUNTIME[*]} builder ($IMAGE, platform linux/amd64)"
 exec "${RUNTIME[@]}" run --rm -i \
     --platform linux/amd64 \
     --privileged \
     -v "$REPO:/simulationos" \
     "${CACHE_ARGS[@]}" \
+    "${GIT_ARGS[@]}" \
     -w /simulationos \
     -e "SIMOS_VERBOSE=$VERBOSE" \
     -e "SIMOS_EMULATED=$EMULATED" \
