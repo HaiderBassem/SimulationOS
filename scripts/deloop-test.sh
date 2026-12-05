@@ -135,6 +135,14 @@ for mod in $(sed -n '/^sequence:/,/^branding:/p' "$R$CALDIR/settings.conf" \
         gate "Calamares module '$mod' exists in the package" "[ -d '$R/usr/lib/calamares/modules/$mod' ]"
     fi
 done
+# Size budget: the live initramfs only finds the boot medium. GPU drivers and
+# firmware (the kms hook) made it 212 MiB, carried twice on the ISO.
+INITRD_MB=$(( $(bsdtar -xOf "$ISO" "${IDIR}/boot/${IARCH}/initramfs-linux-cachyos.img" 2>/dev/null | wc -c) / 1048576 ))
+gate "live initramfs is lean (${INITRD_MB} MiB, at most 64)" "[ $INITRD_MB -gt 0 ] && [ $INITRD_MB -le 64 ]"
+# NoExtract in pacman.conf keeps one JetBrains Mono family: the one the desktop uses.
+gate "the desktop font is in the image" "[ -f '$R/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf' ] && [ -f '$R/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Bold.ttf' ]"
+gate "unused JetBrains Mono families are left out" "! ls '$R'/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-* '$R'/usr/share/fonts/TTF/JetBrainsMonoNL* >/dev/null 2>&1"
+gate "installed systems keep the full font package (no NoExtract)" "! grep -q '^NoExtract' '$R/etc/pacman.conf'"
 gate "helper scripts are executable" \
     "[ -x '$R/usr/local/bin/simulationos-install' ] && [ -x '$R/usr/local/bin/simos-welcome' ] && [ -x '$R/usr/local/bin/simos-wallpaper' ] && [ -x '$R$CALDIR/scripts/simulationos-verify-target' ]"
 

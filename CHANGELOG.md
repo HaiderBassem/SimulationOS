@@ -97,6 +97,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   through the folder), Zathura and Xarchiver, in the theme's colours, plus
   *Extract here* in Thunar. About 4 MB in all.
 
+### The ISO
+- About 400 MiB smaller (3.0 to 2.6 GB), with nothing taken out of the system: the live
+  boot image no longer carries graphics drivers and firmware (212 MiB, stored
+  twice), and five unused copies of the JetBrains Mono font are left out.
+
 ## [2026.12.06]
 
 A Settings app, a notification center, light mode, and a tidier bar.
