@@ -4,13 +4,14 @@ background work and refreshing) and returns a widget."""
 import json
 import os
 import shutil
+import sys
 import threading
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import backend  # noqa: E402
 import items  # noqa: E402
@@ -319,3 +320,67 @@ def _confirm(win, keep, revert, seconds=15):
 
     dialog.connect("response", answered)
     dialog.present(win)
+
+
+# ── icons, cursor, font (GNOME's interface settings: GTK, libadwaita and,
+#    through the portal, Qt apps read them; the cursor is also told to Hyprland)
+INTERFACE = "org.gnome.desktop.interface"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from simos.appearance import cursor_themes, icon_themes  # noqa: E402
+
+
+def _gsettings_get(key, default=""):
+    v = backend.output("gsettings", "get", INTERFACE, key, default=f"'{default}'")
+    return v.strip().strip("'") or default
+
+
+def _combo(title, subtitle, names, current, on_pick):
+    row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new(names))
+    if current in names:
+        row.set_selected(names.index(current))
+
+    def picked(r, _pspec):
+        i = r.get_selected()
+        if 0 <= i < len(names) and names[i] != current_value[0]:
+            current_value[0] = names[i]
+            on_pick(names[i])
+    current_value = [current]
+    row.connect("notify::selected", picked)
+    return row
+
+
+def icon_theme_row(win):
+    names = icon_themes()
+    return _combo("Icons", "Papirus follows light and dark by itself; other themes stay as you pick them",
+                  names, _gsettings_get("icon-theme", "Papirus-Dark"),
+                  lambda n: win.work(lambda: backend.run("gsettings", "set", INTERFACE, "icon-theme", n),
+                                     message=f"Icons: {n}"))
+
+
+def cursor_row(win):
+    names = cursor_themes()
+    size = _gsettings_get("cursor-size", "24") or "24"
+
+    def apply(n):
+        backend.run("gsettings", "set", INTERFACE, "cursor-theme", n)
+        backend.run("hyprctl", "setcursor", n, size, check=False)
+    return _combo("Pointer", "The mouse pointer's look, everywhere at once",
+                  names, _gsettings_get("cursor-theme", "Adwaita"),
+                  lambda n: win.work(lambda: apply(n), message=f"Pointer: {n}"))
+
+
+def font_row(win):
+    row = Adw.ActionRow(title="Interface text", subtitle="The font of apps' menus, buttons and labels")
+    desc = Pango.FontDescription.from_string(_gsettings_get("font-name", "Fira Sans 11"))
+    btn = Gtk.FontDialogButton(dialog=Gtk.FontDialog(title="Interface text"), font_desc=desc,
+                               valign=Gtk.Align.CENTER, level=Gtk.FontLevel.FONT)
+
+    def changed(b, _pspec):
+        d = b.get_font_desc()
+        if d:
+            text = d.to_string()
+            win.work(lambda: backend.run("gsettings", "set", INTERFACE, "font-name", text),
+                     message=f"Interface text: {text}")
+    btn.connect("notify::font-desc", changed)
+    row.add_suffix(btn)
+    return row

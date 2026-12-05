@@ -33,6 +33,14 @@ if [ ! -e "$dark" ] && command -v gsettings >/dev/null; then
     mkdir -p "${dark%/*}" && : > "$dark"
 fi
 
+# The pointer chosen in Settings (GNOME's cursor-theme) for Hyprland too, so
+# the desktop and the apps show the same one.
+if command -v gsettings >/dev/null; then
+    cur="$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'")"
+    size="$(gsettings get org.gnome.desktop.interface cursor-size 2>/dev/null)"
+    case "$cur" in ''|default|*[!A-Za-z0-9._-]*) ;; *) hyprctl setcursor "$cur" "${size:-24}" >/dev/null 2>&1 ;; esac
+fi
+
 start()    { setsid -f "$@" >/dev/null 2>&1; }
 optional() { command -v "$1" >/dev/null 2>&1 && start "$@"; }
 

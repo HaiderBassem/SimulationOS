@@ -425,7 +425,8 @@ if [ -d "$SET" ]; then
 import ast, glob, os, re, sys
 d = sys.argv[1]
 conf = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", open("airootfs/etc/xdg/simulationos/simos.conf").read(), re.M))
-known = {"hyprctl", "hyprsunset", "swaync-client", "kitty", "pavucontrol", "xdg-open", "pkill", "bash", "sh"}
+known = {"hyprctl", "hyprsunset", "swaync-client", "kitty", "pavucontrol", "xdg-open", "pkill", "bash", "sh",
+         "gsettings"}  # gsettings: glib2, a dependency of gtk4 and python-gobject
 for f in sorted(glob.glob(os.path.join(d, "*.py"))):
     try:
         tree = ast.parse(open(f).read(), f)

@@ -497,9 +497,16 @@ def set_appearance(mode):
 def tell_toolkits(mode):
     dark = mode == "dark"
     for key, val in (("color-scheme", "prefer-dark" if dark else "prefer-light"),
-                     ("gtk-theme", "Adwaita-dark" if dark else "Adwaita"),
-                     ("icon-theme", "Papirus-Dark" if dark else "Papirus-Light")):
+                     ("gtk-theme", "Adwaita-dark" if dark else "Adwaita")):
         run("gsettings", "set", "org.gnome.desktop.interface", key, val)
+    # Papirus follows light and dark; an icon theme picked in Settings stays.
+    try:
+        icons = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
+                               capture_output=True, text=True, timeout=3).stdout.strip().strip("'")
+    except (OSError, subprocess.TimeoutExpired):
+        icons = ""
+    if icons in ("", "Papirus", "Papirus-Dark", "Papirus-Light"):
+        run("gsettings", "set", "org.gnome.desktop.interface", "icon-theme", "Papirus-Dark" if dark else "Papirus-Light")
 
 
 def theme_wallpaper(quiet=False):

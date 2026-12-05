@@ -142,6 +142,14 @@ PAGES = [
             Custom("Wallpaper", "Add your own: drop images in ~/Pictures/Wallpapers",
                    keywords="background picture image", build=widgets.wallpaper_grid),
         ]),
+        Group("Icons, pointer and text", [
+            Custom("Icons", "The icon theme of apps and menus", keywords="icon theme papirus adwaita",
+                   build=widgets.icon_theme_row),
+            Custom("Pointer", "The mouse pointer's look", keywords="cursor mouse pointer theme",
+                   build=widgets.cursor_row),
+            Custom("Interface text", "The font of apps' menus, buttons and labels",
+                   keywords="font typeface text size", build=widgets.font_row),
+        ]),
         Group("Animations", [
             Choice("Speed", "How fast windows and workspaces move", keywords="animation fast slow",
                    get=_anim_speed, set=lambda v: run("simos-anim", "speed", v),
