@@ -13,6 +13,7 @@
 -- │                                                                          │
 -- │ Loaded after this file, in order:                                        │
 -- │   theme.lua       colours, written by simos-theme (Super+T)              │
+-- │   animations.lua  speed and curves, yours to edit (simos-anim)           │
 -- │   simos-setup.lua choices from the welcome (keyboard languages)          │
 -- │   user.lua        yours: anything set there wins                         │
 -- │ Check this file with:  Hyprland --verify-config                          │
@@ -173,11 +174,8 @@ hl.config({
     },
 })
 
-hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
-hl.animation({ leaf = "windows",    enabled = true, speed = 4, bezier = "easeOutQuint", style = "popin 90%" })
-hl.animation({ leaf = "fade",       enabled = true, speed = 4, bezier = "easeOutQuint" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 5, bezier = "easeOutQuint", style = "slide" })
-hl.animation({ leaf = "border",     enabled = true, speed = 6, bezier = "easeOutQuint" })
+-- Animations live in animations.lua (loaded below): one SPEED knob and a
+-- table of durations and curves. simos-anim (Super+A → Animations) edits it.
 
 -- ─────────────────────────────────────────────────────────── touchpad gestures
 -- Kept in step with the "Touchpad" list in simos-keys (Super+/).
@@ -354,11 +352,12 @@ hl.window_rule({
 -- dofile (not require): require caches the module, so a reload would skip it.
 -- pcall: a broken user.lua must never take the session down - but it must not
 -- fail silently either, so the error is shown on screen.
--- theme.lua is written by simos-theme, simos-setup.lua by simos-welcome
--- (keyboard languages); user.lua comes last, so your settings always win.
+-- theme.lua is written by simos-theme, animations.lua is yours (simos-anim),
+-- simos-setup.lua is written by simos-welcome (keyboard languages); user.lua
+-- comes last, so your settings always win.
 do
     local dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/"
-    for _, name in ipairs({ "theme.lua", "simos-setup.lua", "user.lua" }) do
+    for _, name in ipairs({ "theme.lua", "animations.lua", "simos-setup.lua", "user.lua" }) do
         local file = dir .. name
         local probe = io.open(file, "r")
         if probe then

@@ -14,7 +14,8 @@
 #
 # Every replaced file is backed up first (system: /var/backups/simulationos,
 # yours: ~/.local/state/simulationos/backup-*). Your own settings are never
-# overwritten: hypr/user.lua, simos.conf, ~/.config/fish/config.fish.
+# overwritten: hypr/user.lua, hypr/animations.lua, simos.conf,
+# ~/.config/fish/config.fish.
 #
 # Testing: SIMOS_DEST=/some/dir ./scripts/apply-to-system.sh  copies the files
 # into that directory instead of /, as an ordinary user, and skips packages,
@@ -35,7 +36,7 @@ SKIP_PKGS=" cachyos-calamares gparted mkinitcpio-archiso livecd-sounds syslinux 
 # Paths copied verbatim from airootfs/ (directories recursively). Everything
 # live-only (autologin, sudoers, polkit, archiso, installer) is left out.
 SYSTEM_PATHS=(
-    usr/local/bin/simos-battery usr/local/bin/simos-bluetooth usr/local/bin/simos-capture
+    usr/local/bin/simos-anim usr/local/bin/simos-battery usr/local/bin/simos-bluetooth usr/local/bin/simos-capture
     usr/local/bin/simos-clipboard usr/local/bin/simos-dev usr/local/bin/simos-doctor
     usr/local/bin/simos-gpu usr/local/bin/simos-idle usr/local/bin/simos-keys
     usr/local/bin/simos-layout usr/local/bin/simos-lock usr/local/bin/simos-memory
@@ -240,7 +241,9 @@ user_part() {
         [ -e "$C/$f" ] && install -Dm644 "$C/$f" "$bak/$f"
         install -Dm644 "$A/etc/skel/.config/$f" "$C/$f"
     done
+    # Yours once installed: only created when missing, never overwritten.
     [ -e "$C/hypr/user.lua" ] || install -Dm644 "$A/etc/skel/.config/hypr/user.lua" "$C/hypr/user.lua"
+    [ -e "$C/hypr/animations.lua" ] || install -Dm644 "$A/etc/skel/.config/hypr/animations.lua" "$C/hypr/animations.lua"
     # The new files are in the classic colours: re-apply the theme you had.
     [ -e "$S/theme.json" ] && mv "$S/theme.json" "$bak/"
     [ -e "$S/theme-original" ] && mv "$S/theme-original" "$bak/"

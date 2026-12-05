@@ -326,7 +326,7 @@ WP="$(sed -n 's/.*simos_get WALLPAPER \([a-z0-9-]*\).*/\1/p' airootfs/usr/local/
 ok
 
 # Files the session loads by name must be shipped in skel.
-for f in theme.lua user.lua hypridle.conf hyprlock.conf; do
+for f in theme.lua animations.lua user.lua hypridle.conf hyprlock.conf; do
     [ -f "$HYPRDIR/$f" ] || err "$HYPRDIR/$f is missing"
 done
 for f in kitty/kitty.conf kitty/cosy.conf wofi/style.css waybar/style.css swaync/config.json swaync/style.css starship.toml; do

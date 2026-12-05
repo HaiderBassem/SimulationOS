@@ -21,6 +21,11 @@ A notification center, light mode, and a tidier bar.
   shows its app icon and title, like the macOS menu bar. CPU, memory and
   temperature open the system monitor. Prayer times left the bar: they are
   in Super+A, and their reminders keep coming.
+- **Animations you can tune** — a bit faster by default, and one small file,
+  `~/.config/hypr/animations.lua`: a single `SPEED` knob plus each
+  animation's duration, curve and style. Super+A → *Animations* has presets
+  (snappy, fast, normal, relaxed, off), opens the file in your editor and
+  applies it when you close it; mistakes are reported by name.
 - **Light mode** — every theme now comes in light and dark: one tile in the
   notification center (or Super+T → Appearance) recolours the bar, panel,
   menus, terminal and lock screen, and switches GTK/Qt apps too.

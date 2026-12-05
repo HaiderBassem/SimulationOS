@@ -50,6 +50,7 @@ file_permissions=(
   ["/etc/sudoers.d/10-simulationos-live"]="0:0:440"
   ["/etc/polkit-1/rules.d"]="0:0:750"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
+  ["/usr/local/bin/simos-anim"]="0:0:755"
   ["/usr/local/bin/simos-battery"]="0:0:755"
   ["/usr/local/bin/simos-bluetooth"]="0:0:755"
   ["/usr/local/bin/simos-capture"]="0:0:755"

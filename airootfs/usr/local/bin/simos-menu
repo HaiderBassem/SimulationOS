@@ -17,6 +17,7 @@ actions() {
 󰏘  Theme: colours and wallpaper match	simos-theme pick
 󰸉  Wallpaper	simos-wallpaper pick
 󰕮  Desktop mode: cosy, focus, game, glass	simos-mode pick
+󰄬  Animations: speed, or edit them	simos-anim
 󰖔  Night light on / off	simos-nightlight toggle
 󰖩  Wi-Fi	simos-wifi
 󰂯  Bluetooth	simos-bluetooth

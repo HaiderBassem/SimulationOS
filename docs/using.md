@@ -173,6 +173,7 @@ your history, **Ctrl+T** finds files. Prefer bash? `chsh -s /bin/bash`.
 
 | File | For |
 |---|---|
+| `~/.config/hypr/animations.lua` | animation speed (one `SPEED` number), and each animation's duration, curve and style. `simos-anim` (Super+A → *Animations*) sets the speed from a menu, opens the file and applies it when you close it, or resets it. Never overwritten by updates. |
 | `~/.config/hypr/user.lua` | your Hyprland settings: keys, monitors, touchpad, window rules. Loaded last, so it always wins, and SimulationOS updates never touch it. |
 | `~/.config/simulationos/simos.conf` | desktop behaviour: charge limit, low-battery levels, night light temperature, prayer times, idle times. The defaults, with comments, are in `/etc/xdg/simulationos/simos.conf`. |
 | `~/.config/fish/config.fish` | your shell |
