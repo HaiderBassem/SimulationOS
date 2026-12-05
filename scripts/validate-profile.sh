@@ -360,6 +360,19 @@ if [ -f "$WB" ]; then
 fi
 ok
 
+# Stylesheets: a missing brace makes Waybar or swaync refuse the whole file
+# (and the bar disappears), so every { must close in the same rule.
+for css in airootfs/etc/skel/.config/*/style.css; do
+    [ -f "$css" ] || continue
+    awk -v f="$css" '
+        { gsub(/\/\*([^*]|\*[^\/])*\*\//, "") }                   # one-line comments
+        { n = gsub(/{/, "{"); m = gsub(/}/, "}"); depth += n - m
+          if (depth < 0 || depth > 1) { printf "%s:%d: unbalanced braces\n", f, NR; bad = 1; exit } }
+        END { if (!bad && depth != 0) { printf "%s: a { is never closed\n", f; bad = 1 } exit bad }' "$css" \
+        || err "$css has unbalanced braces (Waybar/swaync would reject it)"
+done
+ok
+
 # The notification center: valid JSON, and its buttons only call what ships.
 SN=airootfs/etc/skel/.config/swaync/config.json
 if [ -f "$SN" ]; then

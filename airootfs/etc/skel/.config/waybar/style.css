@@ -151,7 +151,8 @@ tooltip label { color: @text; }
 
 /* Everything clickable answers the pointer. */
 #custom-mode:hover, #clock:hover, #language:hover, #system:hover,
-#custom-notifications:hover, #custom-updates:hover,   background: rgba(180, 190, 254, 0.18);
+#custom-notifications:hover, #custom-updates:hover {
+  background: rgba(180, 190, 254, 0.18);
 }
 #pulseaudio:hover, #bluetooth:hover, #network:hover, #battery:hover,
 #cpu:hover, #memory:hover, #temperature:hover, #custom-nightlight:hover {
