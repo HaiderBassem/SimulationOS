@@ -37,7 +37,7 @@ case "${1:-}" in
     record)
         need wf-recorder wf-recorder
         if [ -f "$recpid" ] && kill -0 "$(cat "$recpid")" 2>/dev/null; then
-            kill -INT "$(cat "$recpid")"; rm -f "$recpid"; simos_waybar_refresh 10
+            kill -INT "$(cat "$recpid")"; rm -f "$recpid"
             f="$(ls -t "$outdir_vids"/*.mp4 2>/dev/null | head -1)"
             simos_notify -i media-record "Recording saved" "$f"
             exit 0
@@ -49,12 +49,7 @@ case "${1:-}" in
         # Hardware (VA-API) encoding when available: near-zero CPU use.
         enc=(); [ -e /dev/dri/renderD128 ] && [ -e /usr/lib/dri/iHD_drv_video.so ] && enc=(-c h264_vaapi -d /dev/dri/renderD128)
         setsid -f bash -c 'echo $$ > "$0"; exec wf-recorder -g "$1" -f "$2" "${@:3}"' "$recpid" "$geo" "$f" "${audio[@]}" "${enc[@]}" >/dev/null 2>&1
-        sleep 0.3; simos_waybar_refresh 10
         simos_osd record media-record "Recording  ·  Super+Shift+R to stop" ;;
-    record-status)
-        if [ -f "$recpid" ] && kill -0 "$(cat "$recpid")" 2>/dev/null; then
-            printf '{"text":"󰑊 REC","class":"recording","tooltip":"Recording - Super+Shift+R or click to stop"}\n'
-        else echo '{"text":""}'; fi ;;
     annotate)
         need satty satty
         mkdir -p "$outdir_pics"

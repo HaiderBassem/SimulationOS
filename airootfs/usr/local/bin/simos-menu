@@ -23,6 +23,7 @@ actions() {
 󰖩  Wi-Fi	simos-wifi
 󰂯  Bluetooth	simos-bluetooth
 󰂚  Notifications and quick settings	simos-notifications
+󰔟  Focus timer: start / stop (Super+Shift+F)	simos-focus
 󰚰  Update the system	simos-update
 󰕌  Undo an update	simos-update undo
 󱠧  Prayer times today	simos-prayer show

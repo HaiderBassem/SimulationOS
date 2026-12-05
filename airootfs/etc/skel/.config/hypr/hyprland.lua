@@ -218,7 +218,7 @@ bind(S .. "F",      hl.dsp.window.fullscreen({ mode = "fullscreen" }), "Fullscre
 bind(S .. "P",      hl.dsp.window.pseudo(),                        "Pseudo-tile window")
 bind(S .. "J",      hl.dsp.layout("togglesplit"),                  "Flip split direction")
 bind(S .. "O",      hl.dsp.window.pin(),                           "Pin floating window on all workspaces")
-bind(S .. "Tab",    hl.dsp.focus({ urgent_or_last = true }),       "Previous window")
+bind("ALT + Tab",   hl.dsp.focus({ urgent_or_last = true }),       "Previous window")
 
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
     bind(S .. dir,         hl.dsp.focus({ direction = dir }),       "Focus " .. dir)
@@ -260,6 +260,7 @@ bind("Print",             run("simos-screenshot full"),   "Screenshot: whole scr
 bind("SHIFT + Print",     run("simos-screenshot area"),   "Screenshot: area")
 bind(S .. "Print",        run("simos-screenshot window"), "Screenshot: window")
 bind(SS .. "S",           run("simos-capture annotate"),  "Screenshot an area and draw on it")
+bind(SS .. "F",           run("simos-focus"),             "Focus timer: start / stop")
 bind(SS .. "T",           run("simos-capture text"),      "Copy text from the screen (OCR)")
 bind(SS .. "P",           run("simos-capture color"),     "Pick a colour from the screen")
 bind(SS .. "R",           run("simos-capture record"),    "Start / stop screen recording")

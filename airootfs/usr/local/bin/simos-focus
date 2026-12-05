@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# SimulationOS focus timer: work without interruptions for a while.
+#
+#   simos-focus [MINUTES]    start (default FOCUS_MINUTES, 25), or stop if running
+#   simos-focus start [MIN]  start, replacing a running one
+#   simos-focus stop         stop early
+#   simos-focus add [MIN]    add time (default 5)
+#   simos-focus state        exit 0 if running (Settings, the panel tile)
+#   simos-focus status       "running <end epoch> <total minutes>" or "off"
+#
+# While it runs: Do Not Disturb (put back as it was afterwards) and a
+# countdown in the bar's island. At the end: a chime and a notification.
+# The end is a systemd timer, so it fires even if the bar is restarted.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+state="$SIMOS_RUNTIME/focus"     # "<end epoch> <total minutes> <dnd before: 0|1>"
+unit=simos-focus-end
+mkdir -p "$SIMOS_RUNTIME"
+
+running() {
+    [ -f "$state" ] || return 1
+    local end; read -r end _ < "$state"
+    [ "${end:-0}" -gt "$(date +%s)" ]
+}
+
+dnd_now() { [ "$(swaync-client -D 2>/dev/null)" = true ] && echo 1 || echo 0; }
+
+schedule() {  # schedule the end in $1 seconds
+    systemctl --user stop "$unit.timer" 2>/dev/null
+    systemctl --user reset-failed "$unit.service" "$unit.timer" 2>/dev/null
+    systemd-run --user --quiet --unit="$unit" --on-active="${1}s" --timer-property=AccuracySec=1s \
+        "$(command -v simos-focus || echo "$0")" _done >/dev/null 2>&1
+}
+
+start() {
+    local min="${1:-$(simos_get FOCUS_MINUTES 25)}" dnd_before
+    case "$min" in ''|*[!0-9]*|0) echo "simos-focus: minutes are a whole number above 0" >&2; exit 2 ;; esac
+    dnd_before="$(dnd_now)"
+    # Starting again while running keeps the DND state from before the first start.
+    running && read -r _ _ dnd_before < "$state"
+    echo "$(( $(date +%s) + min * 60 )) $min $dnd_before" > "$state"
+    simos_dnd on
+    schedule $(( min * 60 ))
+    simos_osd focus alarm-symbolic "Focus  ·  $min min  ·  Do Not Disturb on"
+}
+
+finish() {  # $1 = done | stopped
+    [ -f "$state" ] || return 0
+    local dnd_before; read -r _ _ dnd_before < "$state"
+    rm -f "$state"
+    systemctl --user stop "$unit.timer" 2>/dev/null
+    [ "${dnd_before:-0}" = 1 ] || simos_dnd off
+    if [ "$1" = done ]; then
+        f=/usr/share/sounds/freedesktop/stereo/complete.oga
+        [ -f "$f" ] && command -v pw-play >/dev/null && setsid -f pw-play "$f" >/dev/null 2>&1
+        # Shown even if Do Not Disturb was already on before the session.
+        notify-send -a SimulationOS -i alarm-symbolic -h int:SWAYNC_BYPASS_DND:1 \
+            "Focus session done" "Time for a break. Super+Shift+F starts another." 2>/dev/null || true
+    else
+        simos_osd focus alarm-symbolic "Focus stopped"
+    fi
+}
+
+case "${1:-toggle}" in
+    toggle|[0-9]*)
+        if [ "${1:-toggle}" = toggle ] && running; then finish stopped; else start "${1#toggle}"; fi ;;
+    start)  start "${2:-}" ;;
+    stop)   finish stopped ;;
+    _done)  finish done ;;
+    add)
+        running || { start "${2:-5}"; exit 0; }
+        read -r end total dnd < "$state"
+        add="${2:-5}"
+        end=$(( end + add * 60 )); total=$(( total + add ))
+        echo "$end $total $dnd" > "$state"
+        schedule $(( end - $(date +%s) ))
+            simos_osd focus alarm-symbolic "Focus  ·  +$add min" ;;
+    state)  running ;;
+    status) if running; then read -r end total _ < "$state"; echo "running $end $total"; else echo off; fi ;;
+    -h|--help) sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
+    *) sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

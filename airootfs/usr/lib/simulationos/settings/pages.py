@@ -191,6 +191,12 @@ PAGES = [
             Button("Notification center", "Every notification, quick settings (Super+I)",
                    label="Open", action=lambda: spawn("simos-notifications")),
         ]),
+        Group("Focus timer", [
+            Spin("Session length", "Minutes of Do Not Disturb, with a countdown in the bar",
+                 keywords="pomodoro timer concentrate", **conf_num("FOCUS_MINUTES", 25), low=5, high=180, step=5),
+            Button("Focus now", "Also Super+Shift+F, or the Focus tile", label="Start",
+                   keywords="pomodoro timer", action=lambda: run("simos-focus", "start")),
+        ]),
     ]),
 
     Page("nightlight", "Night light", "night-light-symbolic", [
