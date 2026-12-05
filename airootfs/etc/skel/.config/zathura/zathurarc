@@ -1,0 +1,19 @@
+# SimulationOS - Zathura, the PDF viewer (j/k scroll, +/- zoom, / search,
+# d two pages, Ctrl+R dark pages, q quit). See: man zathurarc
+set selection-clipboard clipboard
+set adjust-open         width
+set guioptions          s
+set font                "Fira Sans 11"
+set default-bg          "#0d1626"
+set default-fg          "#d7e3f4"
+set statusbar-bg        "#1a2740"
+set statusbar-fg        "#d7e3f4"
+set inputbar-bg         "#1a2740"
+set inputbar-fg         "#d7e3f4"
+set notification-bg     "#1a2740"
+set notification-fg     "#d7e3f4"
+set highlight-color     "rgba(127,220,255,0.35)"
+set highlight-active-color "rgba(250,179,135,0.45)"
+set recolor-darkcolor   "#d7e3f4"
+set recolor-lightcolor  "#0d1626"
+set recolor-keephue     true

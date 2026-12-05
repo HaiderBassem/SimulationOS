@@ -171,6 +171,9 @@ run hypr-config      "$HC"'; hc configerrors | grep -v "^[[:space:]]*$" | head -
 run hypr-deprecated  "$HC"'; hc deprecated-config | head -5; hc deprecated-config -j | grep -q "^\[\]$" && echo HYPR_NO_DEPRECATED || echo HYPR_DEPRECATED'
 run hypr-render      "$HC"'; if grep -qE "no renderer for gl formats|Failed to initialize renderer state" /run/user/1000/hypr/*/hyprland.log; then echo HYPR_NO_RENDERER; else echo HYPR_RENDERS; fi; ls /dev/dri'
 run hypr-layers      "$HC"'; hc layers | grep -oE "namespace: (waybar|wallpaper)" | sort -u'
+# The overview and search open as layers on the live desktop, and close again
+# when started a second time (how Super+Tab / Super+D toggle them).
+run layer-tools      "$HC"'; W=$(ls /run/user/1000 | grep -m1 -E "^wayland-[0-9]+$"); as() { runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$(ls -t /run/user/1000/hypr | head -1) "$@"; }; for t in overview search; do as timeout 30 simos-$t >/tmp/simos-$t.log 2>&1 & for i in $(seq 60); do hc layers | grep -q "namespace: simos-$t" && break; sleep 0.25; done; if hc layers | grep -q "namespace: simos-$t"; then echo "OPENS_$t"; else echo "NO_LAYER_$t"; tail -5 /tmp/simos-$t.log; fi; as simos-$t; sleep 1.5; hc layers | grep -q "namespace: simos-$t" && echo "STAYS_OPEN_$t" || echo "CLOSES_$t"; done' 120
 # The installer must be able to START, not merely exist: every Calamares
 # binary and module has to resolve its shared libraries.
 run calamares-libs   'export LD_LIBRARY_PATH=/usr/lib/simulationos/calamares-compat; miss=$(for f in /usr/bin/calamares /usr/lib/libcalamares*.so /usr/lib/calamares/modules/*/*.so; do ldd "$f" 2>/dev/null; done | awk "/not found/{print \$1}" | sort -u | tr "\n" " "); if [ -z "$miss" ]; then echo CALAMARES_LIBS_OK; else echo "CALAMARES_LIBS_MISSING $miss"; fi; unset LD_LIBRARY_PATH'
@@ -205,6 +208,10 @@ assert "liveuser exists"             liveuser       'uid=1000'
 assert "Hyprland running"            hyprland       'Hyprland'
 assert "Hyprland config has no errors" hypr-config  '^HYPR_CONFIG_CLEAN'
 assert "Hyprland config uses no deprecated options" hypr-deprecated '^HYPR_NO_DEPRECATED'
+assert "the overview opens (Super+Tab)"  layer-tools '^OPENS_overview'
+assert "the overview closes again"       layer-tools '^CLOSES_overview'
+assert "search opens (Super+D)"          layer-tools '^OPENS_search'
+assert "search closes again"             layer-tools '^CLOSES_search'
 assert "Hyprland has a renderer"     hypr-render    '^HYPR_RENDERS'
 assert "bar is drawn"                hypr-layers    'namespace: waybar'
 assert "wallpaper is drawn"          hypr-layers    'namespace: wallpaper'
@@ -224,7 +231,7 @@ assert "installer config present"    calamares-cfg  'CALAMARES_CFG_PRESENT'
 assert "installer launcher present"  desktop-entry  'DESKTOP_PRESENT'
 
 printf '\n== diagnostics\n'
-for s in failed-units sessions sddm-journal hypr-journal hypr-config hypr-render hypr-layers calamares-libs networkmanager pipewire; do report "$s"; done
+for s in failed-units sessions sddm-journal hypr-journal hypr-config hypr-render hypr-layers layer-tools calamares-libs networkmanager pipewire; do report "$s"; done
 
 printf '\n'
 if [ "$ERRORS" -gt 0 ]; then

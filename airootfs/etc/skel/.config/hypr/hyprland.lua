@@ -22,7 +22,7 @@
 
 local mainMod     = "SUPER"
 local terminal    = "kitty"
-local launcher    = "wofi --show drun"
+local launcher    = "simos-search"   -- apps, settings, files, sums, emoji, the web
 local fileManager = "thunar"
 
 -- ─────────────────────────────────────────────────────────────────── monitors
@@ -198,7 +198,7 @@ local S, SS = mainMod .. " + ", mainMod .. " + SHIFT + "
 
 -- Apps
 bind(S .. "Return", run(terminal),              "Terminal")
-bind(S .. "D",      run(launcher),              "App launcher")
+bind(S .. "D",      run(launcher),              "Search: apps, settings, files, = sums, :emoji")
 bind(SS .. "D",     run("simos-gpu launch"),    "App launcher: run on the NVIDIA GPU")
 bind(S .. "E",      run(fileManager),           "Files")
 bind(S .. "slash",  run("simos-keys"),          "Show all shortcuts (this list)")

@@ -13,20 +13,16 @@ nothing runs while the overview is closed.
 """
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
 
-# GTK's GPU renderer wakes the graphics card first (1.2 s on a hybrid laptop);
-# drawing this overlay in software takes milliseconds.
-os.environ.setdefault("GSK_RENDERER", "cairo")
-LAYER_LIB = "/usr/lib/libgtk4-layer-shell.so"
-# gtk4-layer-shell must load before libwayland-client: restart with it preloaded.
-if os.path.exists(LAYER_LIB) and LAYER_LIB not in os.environ.get("LD_PRELOAD", ""):
-    os.environ["LD_PRELOAD"] = (LAYER_LIB + " " + os.environ.get("LD_PRELOAD", "")).strip()
-    os.execv(sys.executable, [sys.executable] + sys.argv)
+# /usr/local/bin/../../lib = /usr/lib (and the same inside the repo)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
+from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
+
+prepare()
 
 import gi  # noqa: E402
 
@@ -42,9 +38,6 @@ gi.require_version("Gsk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
-PIDFILE = os.path.join(RUNTIME, "overview.pid")
-STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
-                     "simulationos", "theme.json")
 TILE_W, TILE_H = 360, 220          # a window in the middle
 MINI_W = 196                       # a workspace in the strip
 
@@ -61,21 +54,7 @@ def dispatch(lua):
     subprocess.Popen(["hyprctl", "dispatch", lua], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def palette():
-    try:
-        p = json.load(open(STATE))["palette"]
-    except (OSError, ValueError, KeyError):
-        p = {}
-    base = {"base": "0d1626", "surface": "1a2740", "border": "253450", "subtext": "9fb0c9",
-            "text": "d7e3f4", "accent": "7fdcff", "rose": "f38ba8"}
-    base.update({k: v for k, v in p.items() if isinstance(v, str)})
-    return base
-
-
 def css(p):
-    def rgba(hexcolour, a):
-        r, g, b = (int(hexcolour[i:i + 2], 16) for i in (0, 2, 4))
-        return f"rgba({r},{g},{b},{a})"
     return f"""
     window.overview {{ background: {rgba(p['base'], 0.88)}; }}
     .strip {{ margin-top: 28px; }}
@@ -452,9 +431,9 @@ class Overview(Gtk.Application):
                 pass
         try:
             os.rmdir(self.tmp)
-            os.unlink(PIDFILE)
         except OSError:
             pass
+        forget("overview")
         Gtk.Application.do_shutdown(self)
 
 
@@ -462,25 +441,10 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
-    os.makedirs(RUNTIME, exist_ok=True)
-    # Open again = close (Super+Tab toggles).
-    try:
-        pid = int(open(PIDFILE).read())
-        if b"simos-overview" in open(f"/proc/{pid}/cmdline", "rb").read():
-            os.kill(pid, signal.SIGTERM)
-            return 0
-    except (OSError, ValueError):
-        pass
-    with open(PIDFILE, "w") as f:
-        f.write(str(os.getpid()))
+    if toggle("overview"):       # open again = close (Super+Tab toggles)
+        return 0
     app = Overview()
-    try:
-        gi.require_version("GLibUnix", "2.0")
-        from gi.repository import GLibUnix
-        add_signal = GLibUnix.signal_add
-    except (ValueError, ImportError):
-        add_signal = GLib.unix_signal_add
-    add_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (app.quit(), False)[1])
+    on_sigterm(app)
     return app.run([sys.argv[0]])
 
 

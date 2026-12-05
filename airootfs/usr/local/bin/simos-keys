@@ -24,7 +24,7 @@ awk -F'\t' '!seen[$1]++ { printf "%-26s %s\n", $1, $2 }'
 # with the "touchpad gestures" block in hyprland.lua.
 cat <<'GESTURES'
 3 fingers ← →              Switch workspace
-3 fingers ↑                App launcher
+3 fingers ↑                Overview: every workspace and window
 3 fingers ↓                Drop-down terminal
 3 fingers pinch out / in   Magnify / unmagnify around the pointer
 4 fingers ↑                Maximise window

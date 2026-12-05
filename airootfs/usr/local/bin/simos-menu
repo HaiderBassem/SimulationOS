@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SimulationOS menu (Super+A): settings and actions, calculator, web search.
-# Apps are in the app launcher (Super+D) and are not listed here again, but
+# Apps are in search (Super+D), which lists these actions too; here,
 # typing an app's name and pressing Enter still starts it.
 #
 #   type an action          theme, Wi-Fi, updates, prayer times, ...
@@ -71,27 +71,11 @@ apps() {
 }
 
 calc() {  # safe arithmetic; prints the result or fails
-    python3 -c '
-import ast, math, operator as o, sys
-ops = {ast.Add: o.add, ast.Sub: o.sub, ast.Mult: o.mul, ast.Div: o.truediv, ast.Pow: o.pow,
-       ast.Mod: o.mod, ast.FloorDiv: o.floordiv, ast.USub: o.neg, ast.UAdd: o.pos}
-fn = {k: getattr(math, k) for k in ("sqrt", "sin", "cos", "tan", "log", "log10", "exp", "floor", "ceil")}
-fn.update(pi=math.pi, e=math.e, abs=abs, round=round)
-def ev(n):
-    if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
-    if isinstance(n, ast.BinOp) and type(n.op) in ops:
-        if isinstance(n.op, ast.Pow) and abs(ev(n.right)) > 1000: raise ValueError
-        return ops[type(n.op)](ev(n.left), ev(n.right))
-    if isinstance(n, ast.UnaryOp) and type(n.op) in ops: return ops[type(n.op)](ev(n.operand))
-    if isinstance(n, ast.Name) and n.id in fn and not callable(fn[n.id]): return fn[n.id]
-    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and callable(fn.get(n.func.id)):
-        return fn[n.func.id](*[ev(a) for a in n.args])
-    raise ValueError
-x = sys.argv[1].replace("^", "**").replace("×", "*").replace("÷", "/").replace(",", "")
-r = ev(ast.parse(x, mode="eval").body)
-print(int(r) if isinstance(r, float) and r.is_integer() and abs(r) < 1e15 else (round(r, 10) if isinstance(r, float) else r))
-' "$1" 2>/dev/null
+    python3 /usr/lib/simulationos/calc.py "$1" 2>/dev/null
 }
+
+# simos-search (Super+D) lists these actions too.
+[ "${1:-}" = --actions ] && { actions; exit 0; }
 
 list="$(actions)"
 choice="$(cut -f1 <<<"$list" | wofi --dmenu --prompt "Settings & actions, = math, ? web" \

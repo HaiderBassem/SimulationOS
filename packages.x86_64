@@ -116,6 +116,12 @@ wofi
 thunar
 thunar-volman
 gvfs
+# Small everyday viewers, ~4 MB together (defaults: /etc/xdg/mimeapps.list)
+imv
+zathura
+zathura-pdf-poppler
+xarchiver
+thunar-archive-plugin
 swaync
 # Settings (simos-settings)
 python-gobject

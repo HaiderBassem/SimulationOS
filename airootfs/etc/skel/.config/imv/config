@@ -1,0 +1,10 @@
+# SimulationOS - imv, the picture viewer (← → next/previous, + - zoom,
+# f fullscreen, r reset, q quit). See: man imv
+[options]
+background = 0d1626
+overlay_font = Fira Sans:11
+overlay_text_color = d7e3f4
+overlay_background_color = 1a2740
+overlay_background_alpha = e6
+title_text = $imv_current_file  ·  $imv_current_index of $imv_file_count
+
