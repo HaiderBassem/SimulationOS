@@ -17,6 +17,9 @@
 #   simos-battery limit on|off|N  keep the battery at 80% / 100% / N%
 #
 # Reads sysfs directly: no polling of D-Bus, no extra daemon.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

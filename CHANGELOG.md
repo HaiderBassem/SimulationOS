@@ -97,6 +97,13 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   through the folder), Zathura and Xarchiver, in the theme's colours, plus
   *Extract here* in Thunar. About 4 MB in all.
 
+### Fixed
+- `--help` and `-h` work on every `simos-*` command and only print what the
+  command does. Before, most commands ignored the flag and ran:
+  `simos-wifi --help` opened the Wi-Fi picker, `simos-session --help` began
+  starting the session again, and `simos-lock --help` showed hyprlock's
+  options instead of its own.
+
 ### The ISO
 - About 400 MiB smaller (3.0 to 2.6 GB), with nothing taken out of the system: the live
   boot image no longer carries graphics drivers and firmware (212 MiB, stored

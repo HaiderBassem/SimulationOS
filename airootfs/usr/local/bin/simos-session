@@ -13,6 +13,9 @@
 #
 # Optional components start only when installed, so a missing package costs
 # one feature, never the session. "simos-doctor" lists what is missing.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 
 dbus-update-activation-environment --systemd \

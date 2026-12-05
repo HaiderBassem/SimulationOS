@@ -276,6 +276,11 @@ from the configuration itself, so it is always correct.
 | Super+Shift+P | pick a colour from the screen |
 | Super+Shift+R | start / stop recording |
 
+Run any `simos-*` command with `--help` (or `-h`) to see what it does and
+which arguments it accepts. Asking for help never does anything else: for
+example, `simos-screenshot --help` lists the capture modes without taking a
+screenshot.
+
 ## When something is wrong
 
 Run **`simos-doctor`** in a terminal. It checks the desktop's configuration,

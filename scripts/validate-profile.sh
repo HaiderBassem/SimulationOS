@@ -846,6 +846,24 @@ for s in simos-overview simos-search; do
 done
 ok
 
+# -h/--help on every simos-* command prints its header and does nothing else
+# (#12). Shell commands: a header comment, then this exact handler before any
+# other line, so no sourcing, state or UI runs first. Python commands: the
+# test suite runs them (tests/test_help.py). Adapted from #19.
+HELP_LINE="    -h|--help) exec sed -n '1d; /^#/!q; s/^# \\{0,1\\}//p' \"\$0\" ;;"
+for s in airootfs/usr/local/bin/simos-*; do
+    grep -qE '^#!.*(bash|/sh)' < <(head -1 "$s") || continue
+    first="$(awk 'NR > 1 && !/^#/ { print NR; exit }' "$s")"
+    header="$(sed -n "2,$((first - 1))p" "$s" | grep -c '[[:alnum:]]')"
+    if [ "$header" -lt 1 ] \
+        || [ "$(sed -n "${first}p" "$s")" != 'case "${1:-}" in' ] \
+        || [ "$(sed -n "$((first + 1))p" "$s")" != "$HELP_LINE" ] \
+        || [ "$(sed -n "$((first + 2))p" "$s")" != 'esac' ]; then
+        err "$s: -h/--help must print the header comment before anything runs (see simos-battery)"
+    fi
+done
+ok
+
 if command -v shellcheck >/dev/null 2>&1; then
     for s in $SCRIPTS; do
         head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue

@@ -17,6 +17,9 @@
 # open: nothing is ever closed). Profiles: focus-profiles.conf in
 # /etc/xdg/simulationos (yours in ~/.config/simulationos).
 # The end is a systemd timer, so it fires even if the bar is restarted.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 

@@ -10,6 +10,9 @@
 # In the panel: click a notification to open it, the × (or a swipe) to
 # dismiss it, "Clear all" to dismiss everything. A popup closes with its ×
 # and stays in the panel until you dismiss it there.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
