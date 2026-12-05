@@ -27,6 +27,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   anything. Make your own with *Edit the profiles*.
 - **`simos boot`** shows how long each recent boot took, phase by phase,
   and what the boot loader time includes.
+- **Icons, pointer and interface font** in Settings → Appearance. A
+  pointer you pick is used by Hyprland and the apps alike, also after the
+  next login; an icon theme you pick is no longer replaced when you switch
+  between light and dark.
 - **Themes can be undone**: Settings → Appearance → *Undo* puts the
   previous colours back (the last 5 changes are kept). A theme is now
   checked before it is used: if any recoloured file would be broken,
