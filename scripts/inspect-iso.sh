@@ -50,7 +50,7 @@ IDIR="$(sed -n 's/^install_dir="\(.*\)"/\1/p' "$REPO/profiledef.sh" | head -1)"
 IARCH="$(sed -n 's/^arch="\(.*\)"/\1/p' "$REPO/profiledef.sh" | head -1)"
 
 expect() {
-    if printf '%s\n' "$LIST" | grep -qx -- "$1"; then ok "$1"; else err "missing from ISO: $1"; fi
+    if grep -qx -- "$1" <<<"$LIST"; then ok "$1"; else err "missing from ISO: $1"; fi
 }
 expect "${IDIR}/boot/${IARCH}/vmlinuz-${KPKG}"
 expect "${IDIR}/boot/${IARCH}/initramfs-${KPKG}.img"
@@ -70,9 +70,9 @@ if grep -q "'bios.syslinux'" "$REPO/profiledef.sh"; then
     expect "boot/syslinux/archiso_sys-linux.cfg"
 fi
 if grep -q "'uefi.systemd-boot'" "$REPO/profiledef.sh"; then
-    printf '%s\n' "$LIST" | grep -qi '^EFI/BOOT/BOOTX64.EFI$' && ok "EFI/BOOT/BOOTX64.EFI present (UEFI)" \
+    grep -qi '^EFI/BOOT/BOOTX64.EFI$' <<<"$LIST" && ok "EFI/BOOT/BOOTX64.EFI present (UEFI)" \
         || err "uefi.systemd-boot declared but EFI/BOOT/BOOTX64.EFI is missing"
-    printf '%s\n' "$LIST" | grep -q '^loader/entries/01-simulationos-linux.conf$' \
+    grep -q '^loader/entries/01-simulationos-linux.conf$' <<<"$LIST" \
         && ok "systemd-boot default entry present" \
         || err "loader/entries/01-simulationos-linux.conf missing"
 fi
@@ -81,7 +81,7 @@ fi
 # the built ISO rather than trusting the source tree.
 TMPD="$(mktemp -d)"
 for entry in "boot/syslinux/archiso_sys-linux.cfg" "loader/entries/01-simulationos-linux.conf"; do
-    if printf '%s\n' "$LIST" | grep -qx -- "$entry"; then
+    if grep -qx -- "$entry" <<<"$LIST"; then
         if bsdtar -xOf "$ISO" "$entry" >"$TMPD/e" 2>/dev/null && [ -s "$TMPD/e" ]; then
             grep -qi 'SimulationOS' "$TMPD/e" \
                 && ok "boot menu is branded SimulationOS ($entry)" \

@@ -82,7 +82,7 @@ if [ -n "${SIMOS_QEMU_GFX:-}" ]; then
     GFX=($SIMOS_QEMU_GFX)
 elif [ "$(uname -s)" = "Darwin" ]; then
     GFX=(-device virtio-vga -display cocoa)
-elif qemu-system-x86_64 -device help 2>/dev/null | grep -q '"virtio-vga-gl"'; then
+elif grep -q '"virtio-vga-gl"' < <(qemu-system-x86_64 -device help 2>/dev/null); then
     # shellcheck disable=SC2054
     GFX=(-device virtio-vga-gl -display gtk,gl=on)
 else
