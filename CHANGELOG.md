@@ -16,6 +16,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Why doesn't the internet work?** The Command Center checks the
+  connection step by step (Wi-Fi or cable, address, router, DNS, internet,
+  sign-in page), stops at the first broken step and offers the fix: turn
+  Wi-Fi on, reconnect, open the hotel/airport sign-in page. It updates when
+  the network changes, without polling, and never scans your network.
+  Also `simos network`.
 - **What changed?** The Command Center lists recent changes (package
   updates, installs and removals with versions, SimulationOS updates,
   failed services), each with how to undo it, e.g. *Undo…* for an update.

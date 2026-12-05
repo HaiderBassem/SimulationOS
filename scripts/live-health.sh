@@ -92,7 +92,7 @@ wait_for() { # pattern, seconds
     local deadline=$(( $(date +%s) + $2 ))
     while [ "$(date +%s)" -lt "$deadline" ]; do
         kill -0 "$QPID" 2>/dev/null || return 2
-        clean_log | grep -aqE "$1" && return 0
+        grep -aqE "$1" < <(clean_log) && return 0
         sleep 3
     done
     return 1
@@ -172,7 +172,7 @@ run hypr-deprecated  "$HC"'; hc deprecated-config | head -5; hc deprecated-confi
 run hypr-render      "$HC"'; if grep -qE "no renderer for gl formats|Failed to initialize renderer state" /run/user/1000/hypr/*/hyprland.log; then echo HYPR_NO_RENDERER; else echo HYPR_RENDERS; fi; ls /dev/dri'
 run hypr-layers      "$HC"'; hc layers | grep -oE "namespace: (waybar|wallpaper)" | sort -u'
 # Simulation Core: valid JSON from the real machine; health exits 0 or 1.
-run simos-core       'runuser -u liveuser -- simos system --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"memory\"][\"total\"] > 0 and d[\"cpu\"][\"cores\"] > 0" && echo CORE_SYSTEM_OK || echo CORE_SYSTEM_FAIL; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos health --json > /tmp/health.json; rc=$?; python3 -c "import json; json.load(open(\"/tmp/health.json\"))" && [ $rc -le 1 ] && echo CORE_HEALTH_OK || echo "CORE_HEALTH_FAIL rc=$rc"; head -c 600 /tmp/health.json; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos config check && echo CONFIG_VALID; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos history --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d[\"events\"], list) and d[\"not_tracked\"]" && echo HISTORY_OK'
+run simos-core       'runuser -u liveuser -- simos system --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"memory\"][\"total\"] > 0 and d[\"cpu\"][\"cores\"] > 0" && echo CORE_SYSTEM_OK || echo CORE_SYSTEM_FAIL; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos health --json > /tmp/health.json; rc=$?; python3 -c "import json; json.load(open(\"/tmp/health.json\"))" && [ $rc -le 1 ] && echo CORE_HEALTH_OK || echo "CORE_HEALTH_FAIL rc=$rc"; head -c 600 /tmp/health.json; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos config check && echo CONFIG_VALID; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos history --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d[\"events\"], list) and d[\"not_tracked\"]" && echo HISTORY_OK; runuser -u liveuser -- simos network --json > /tmp/net.json; rc=$?; python3 -c "import json; d=json.load(open(\"/tmp/net.json\")); assert len(d[\"steps\"]) == 6" && [ $rc -le 1 ] && echo NETWORK_OK; head -c 400 /tmp/net.json'
 # The root helper (this shell is root): polkit loaded one action per verb, and
 # the helper refuses what it was not built for before running anything.
 run simos-admin      'pkaction --action-id org.simulationos.admin.restart-unit >/dev/null && pkaction --action-id org.simulationos.admin.clean-package-cache >/dev/null && echo ADMIN_POLICY_OK; simos-admin no-such-verb; [ $? -eq 2 ] && echo ADMIN_REFUSES_VERB; simos-admin restart-unit "a;reboot.service"; [ $? -eq 2 ] && echo ADMIN_REFUSES_INJECTION; journalctl -t simos-admin -b --no-pager | tail -3'
@@ -202,7 +202,7 @@ printf '\n== live system acceptance\n'
 ERRORS=0
 sect() { clean_log | sed -n "/^##BEGIN $1\$/,/^##END $1\$/p" 2>/dev/null; }
 assert() { # label, section, pattern
-    if sect "$2" | grep -aqE "$3"; then green "  ok      $1"; else red "  FAILED  $1"; ERRORS=$((ERRORS+1)); fi
+    if grep -aqE "$3" < <(sect "$2"); then green "  ok      $1"; else red "  FAILED  $1"; ERRORS=$((ERRORS+1)); fi
 }
 report() { printf '  ----- %s\n' "$1"; sect "$1" | sed '1d;$d' | sed 's/^/        /' | head -25; }
 
@@ -218,6 +218,7 @@ assert "Simulation Core reports the system" simos-core '^CORE_SYSTEM_OK'
 assert "Simulation Core health check runs"  simos-core '^CORE_HEALTH_OK'
 assert "the shipped settings are valid"     simos-core '^CONFIG_VALID'
 assert "simos history reads the live system" simos-core '^HISTORY_OK'
+assert "the network radar runs"             simos-core '^NETWORK_OK'
 assert "polkit knows the simos-admin actions" simos-admin '^ADMIN_POLICY_OK'
 assert "simos-admin refuses unknown verbs"   simos-admin '^ADMIN_REFUSES_VERB'
 assert "simos-admin refuses injected units"  simos-admin '^ADMIN_REFUSES_INJECTION'

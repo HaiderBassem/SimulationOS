@@ -4,6 +4,7 @@
     simos-center              open it (Ctrl+Shift+Esc, the bar's CPU and
                               memory, "Command center" in Super+D or Super+A)
     simos-center --history    open it at "Recent changes" (search: "What changed")
+    simos-center --network    open it with the connection check expanded
     simos-center --end PID    ask the app PID leads to quit (used by the
                               health check's "Close ..." action)
 
@@ -18,9 +19,10 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
-from simos import diagnose, history, system  # noqa: E402
+from simos import diagnose, history, network, system  # noqa: E402
 
 REFRESH_MS = 2000          # while visible
 UNITS_EVERY = 15           # refreshes between failed-unit checks (systemctl)
@@ -28,6 +30,16 @@ APPS_SHOWN = 8
 CHANGES_SHOWN = 6         # recent changes listed (simos history has them all)
 CHANGES_DAYS = 14
 OPEN_AT_HISTORY = "--history" in sys.argv[1:]
+
+
+def die_with_parent():
+    """In a child before exec: the kernel sends it SIGTERM when this window's
+    process ends, however it ends (prctl PR_SET_PDEATHSIG)."""
+    import ctypes
+    try:
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)    # 1 = PR_SET_PDEATHSIG
+    except OSError:
+        pass
 
 
 def when(t):
@@ -291,6 +303,26 @@ class Window(Adw.ApplicationWindow):
             vitals.add(row)
         page.append(vitals)
 
+        # 3b. Connection (simos network): checked at start, when NetworkManager
+        # reports a change (nmcli monitor), and on Ctrl+R; never polled.
+        self.net_report = None
+        self.net_group = Adw.PreferencesGroup(title="Connection")
+        nearby = Gtk.Button(label="Devices nearby", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                            tooltip_text="Devices this computer talked to recently; nothing is scanned")
+        nearby.connect("clicked", lambda _b: self.show_neighbours())
+        self.net_group.set_header_suffix(nearby)
+        self.net_row = Adw.ExpanderRow(title="Checking the connection…")
+        self.net_icon = Gtk.Image(icon_name="network-wireless-symbolic")
+        self.net_row.add_prefix(self.net_icon)
+        self.net_row.set_expanded("--network" in sys.argv[1:])
+        self.net_group.add(self.net_row)
+        self.net_rows = []
+        page.append(self.net_group)
+        self.net_timer = 0
+        self.net_running = False
+        self.check_network()
+        self.watch_network()
+
         # 4. Apps
         self.apps_group = Adw.PreferencesGroup(title="Apps", description="Most active first · processor share of all cores, and memory")
         page.append(self.apps_group)
@@ -314,7 +346,8 @@ class Window(Adw.ApplicationWindow):
         keys = Gtk.ShortcutController()
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>r"),
                                            Gtk.CallbackAction.new(lambda *_: (self.refresh(force_units=True),
-                                                                              self.load_changes()) and True)))
+                                                                              self.load_changes(),
+                                                                              self.check_network(True)) and True)))
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>w|Escape"),
                                            Gtk.CallbackAction.new(lambda *_: self.close() or True)))
         self.add_controller(keys)
@@ -322,6 +355,97 @@ class Window(Adw.ApplicationWindow):
         self.refresh(force_units=True)
         self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
         self.connect("close-request", self.on_close)
+
+    # ── connection ─────────────────────────────────────────────────────────
+    def check_network(self, recheck=False):
+        if self.net_running:
+            return False
+        self.net_running = True
+
+        def work():
+            try:
+                rep = network.radar(recheck=recheck)
+            except Exception as e:  # noqa: BLE001
+                rep = network.Report([], "link", f"Could not check the connection: {e}")
+            GLib.idle_add(self.show_network, rep)
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def watch_network(self):
+        """nmcli monitor prints a line on every NetworkManager change; each
+        burst of lines triggers one check a moment later."""
+        try:
+            self.monitor = subprocess.Popen(["nmcli", "monitor"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                            stdin=subprocess.DEVNULL, text=True, preexec_fn=die_with_parent)
+        except OSError:
+            self.monitor = None
+            return
+
+        started = time.monotonic()
+
+        def read():
+            for _line in self.monitor.stdout:
+                if time.monotonic() - started > 1.0:     # it first prints the current state
+                    GLib.idle_add(self.network_changed)
+        threading.Thread(target=read, daemon=True).start()
+
+    def network_changed(self):
+        if self.net_timer:
+            GLib.source_remove(self.net_timer)
+        self.net_timer = GLib.timeout_add(1500, self.network_settled)
+        return False
+
+    def network_settled(self):
+        self.net_timer = 0
+        self.check_network()
+        return False
+
+    def show_network(self, rep):
+        self.net_running = False
+        self.net_report = rep
+        for row in self.net_rows:
+            self.net_row.remove(row)
+        self.net_rows = []
+        ok = rep.broken is None
+        self.net_row.set_title(GLib.markup_escape_text(rep.summary))
+        extra = []
+        if rep.gateway_ms is not None:
+            extra.append(f"router {rep.gateway_ms:.0f} ms")
+        if rep.wifi:
+            extra.append(f"Wi-Fi {rep.wifi.signal} % · {rep.wifi.band}")
+        if rep.vpns:
+            extra.append("VPN " + ", ".join(rep.vpns))
+        self.net_row.set_subtitle(GLib.markup_escape_text(" · ".join(extra)))
+        wifi_icon = "network-wireless-symbolic" if rep.wifi else "network-wired-symbolic"
+        self.net_icon.set_from_icon_name(wifi_icon if ok else "network-error-symbolic")
+        names = {"link": "Network", "address": "Address", "gateway": "Router", "dns": "Names (DNS)",
+                 "internet": "Internet", "portal": "Sign-in page"}
+        for st in rep.steps:
+            row = Adw.ActionRow(title=names.get(st.name, st.name),
+                                subtitle=GLib.markup_escape_text(st.sentence + ("\n" + "\n".join(st.evidence)
+                                                                                if st.evidence and st.ok is not None else "")),
+                                subtitle_selectable=True)
+            row.add_prefix(Gtk.Image(icon_name={True: "object-select-symbolic", False: "dialog-error-symbolic",
+                                                None: "content-loading-symbolic"}[st.ok]))
+            self.net_row.add_row(row)
+            self.net_rows.append(row)
+        return False
+
+    def show_neighbours(self):
+        def work():
+            rows = network.neighbours(subprocess.run)
+            GLib.idle_add(present, rows)
+
+        def present(rows):
+            body = "\n".join(f"{r['address']}   {r['mac']}   {r['device']}" for r in rows) or "None yet."
+            dialog = Adw.AlertDialog(heading="Devices nearby",
+                                     body="Devices this computer exchanged packets with recently, from the "
+                                          "kernel's neighbour table. Nothing was scanned, so devices that "
+                                          "stayed silent are not listed.\n\n" + body)
+            dialog.add_response("close", "Close")
+            dialog.present(self)
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     # ── recent changes ─────────────────────────────────────────────────────
     def load_changes(self):
@@ -348,8 +472,8 @@ class Window(Adw.ApplicationWindow):
                  "services": "dialog-warning-symbolic"}
         for e in found:
             row = Adw.ExpanderRow(title=GLib.markup_escape_text(e.title),
-                                  subtitle=GLib.markup_escape_text(when(e.time)),
-                                  icon_name=icons.get(e.source, "document-open-recent-symbolic"))
+                                  subtitle=GLib.markup_escape_text(when(e.time)))
+            row.add_prefix(Gtk.Image(icon_name=icons.get(e.source, "document-open-recent-symbolic")))
             shown = e.details[:8] + ([f"… {len(e.details) - 8} more in simos history"] if len(e.details) > 8 else [])
             details = Gtk.Label(label="\n".join(shown), xalign=0, wrap=True, selectable=True,
                                 css_classes=["evidence", "dim-label"], margin_top=8, margin_bottom=8,
@@ -440,7 +564,7 @@ class Window(Adw.ApplicationWindow):
         self.last_profile = s.power.profile
         if units is not None:
             self.unit_findings = units
-        found = sorted(diagnose.findings(s, units=False) + self.unit_findings,
+        found = sorted(diagnose.findings(s, units=False, net=self.net_report) + self.unit_findings,
                        key=lambda f: diagnose.ORDER.get(f.severity, 9))
         level, sentence = diagnose.verdict(found)
         sub = {"ok": "Nothing is waiting for the processor, memory or disk."}.get(level, "")
@@ -479,9 +603,9 @@ class Window(Adw.ApplicationWindow):
         self.attention_rows = []
         for f in shown:
             row = Adw.ExpanderRow(title=GLib.markup_escape_text(f.title),
-                                  subtitle=GLib.markup_escape_text(f.detail),
-                                  icon_name={"problem": "dialog-error-symbolic", "warning": "dialog-warning-symbolic"}
-                                  .get(f.severity, "dialog-information-symbolic"))
+                                  subtitle=GLib.markup_escape_text(f.detail))
+            row.add_prefix(Gtk.Image(icon_name={"problem": "dialog-error-symbolic", "warning": "dialog-warning-symbolic"}
+                                     .get(f.severity, "dialog-information-symbolic")))
             if f.cause:
                 row.add_row(Adw.ActionRow(title="Probable cause" if f.confidence != diagnose.VERIFIED else "Cause",
                                           subtitle=GLib.markup_escape_text(f"{f.cause} ({f.confidence})")))
@@ -618,6 +742,8 @@ class Window(Adw.ApplicationWindow):
 
     def on_close(self, *_):
         GLib.source_remove(self.timer)
+        if getattr(self, "monitor", None):
+            self.monitor.terminate()
         return False
 
 
