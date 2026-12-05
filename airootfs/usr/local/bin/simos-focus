@@ -5,16 +5,22 @@
 #   simos-focus start [MIN]  start, replacing a running one
 #   simos-focus stop         stop early
 #   simos-focus add [MIN]    add time (default 5)
+#   simos-focus profile NAME start a profile: deep-work, coding, reading,
+#                            meeting, presenting, or your own (simos focus lists them)
 #   simos-focus state        exit 0 if running (Settings, the panel tile)
 #   simos-focus status       "running <end epoch> <total minutes>" or "off"
 #
 # While it runs: Do Not Disturb (put back as it was afterwards) and a
 # countdown in the bar's island. At the end: a chime and a notification.
+# A profile can also change the desktop mode and the workspace, and open
+# apps; when it ends the mode and workspace go back as they were (apps stay
+# open: nothing is ever closed). Profiles: focus-profiles.conf in
+# /etc/xdg/simulationos (yours in ~/.config/simulationos).
 # The end is a systemd timer, so it fires even if the bar is restarted.
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
-state="$SIMOS_RUNTIME/focus"     # "<end epoch> <total minutes> <dnd before: 0|1>"
+state="$SIMOS_RUNTIME/focus"     # "<end epoch> <total minutes> <dnd before: 0|1|keep> <profile|-> <mode before|-> <workspace before|->"
 unit=simos-focus-end
 mkdir -p "$SIMOS_RUNTIME"
 
@@ -33,24 +39,72 @@ schedule() {  # schedule the end in $1 seconds
         "$(command -v simos-focus || echo "$0")" _done >/dev/null 2>&1
 }
 
+# A profile, read from `simos focus show` as key=value lines (validated
+# there, and again here); nothing from it is run as shell.
+profile() {
+    local name="${1:-}" k v min="" dnd=on mode=keep ws=0 open="" mode_before=- ws_before=- dnd_before
+    case "$name" in ''|*[!a-z0-9-]*) echo "simos-focus: profile names use a-z, 0-9 and - (simos focus lists them)" >&2; exit 2 ;; esac
+    local lines; lines="$(simos focus show "$name")" || exit 2
+    while IFS='=' read -r k v; do
+        case "$k" in
+            minutes)   case "$v" in ''|*[!0-9]*) ;; *) min="$v" ;; esac ;;
+            dnd)       case "$v" in on|off|keep) dnd="$v" ;; esac ;;
+            mode)      case "$v" in cosy|focus|game|glass|keep) mode="$v" ;; esac ;;
+            workspace) case "$v" in [1-9]|10) ws="$v" ;; esac ;;
+            open)      open="$v" ;;
+        esac
+    done <<<"$lines"
+    [ -n "$min" ] || { echo "simos-focus: profile $name has no length" >&2; exit 2; }
+    running && finish stopped quiet
+    if [ "$mode" != keep ]; then
+        mode_before="$(cat "$SIMOS_STATE/mode" 2>/dev/null || echo cosy)"
+        [ "$mode_before" = "$mode" ] && mode_before=- || simos-mode "$mode" >/dev/null 2>&1
+    fi
+    if [ "$ws" != 0 ] && command -v hyprctl >/dev/null; then
+        ws_before="$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id // empty' 2>/dev/null)"
+        case "$ws_before" in ''|*[!0-9]*|"$ws") ws_before=- ;; *) hyprctl dispatch "hl.dsp.focus({ workspace = $ws })" >/dev/null 2>&1 ;; esac
+    fi
+    case "$dnd" in
+        keep) dnd_before=keep ;;
+        *)    dnd_before="$(dnd_now)"; simos_dnd "$dnd" ;;
+    esac
+    echo "$(( $(date +%s) + min * 60 )) $min $dnd_before $name $mode_before $ws_before" > "$state"
+    schedule $(( min * 60 ))
+    local app
+    for app in $open; do
+        case "$app" in [A-Za-z0-9]*.desktop) setsid -f gtk-launch "$app" >/dev/null 2>&1 ;; esac
+    done
+    simos_osd focus alarm-symbolic "$(simos focus --json 2>/dev/null | jq -r --arg n "$name" '.profiles[] | select(.id == $n) | .name' 2>/dev/null || echo "$name")  ·  $min min"
+}
+
 start() {
-    local min="${1:-$(simos_get FOCUS_MINUTES 25)}" dnd_before
+    local min="${1:-$(simos_get FOCUS_MINUTES 25)}" dnd_before rest=""
     case "$min" in ''|*[!0-9]*|0) echo "simos-focus: minutes are a whole number above 0" >&2; exit 2 ;; esac
     dnd_before="$(dnd_now)"
-    # Starting again while running keeps the DND state from before the first start.
-    running && read -r _ _ dnd_before < "$state"
-    echo "$(( $(date +%s) + min * 60 )) $min $dnd_before" > "$state"
+    # Starting again while running keeps what the first start changed (Do Not
+    # Disturb before it, and a profile's mode and workspace), so stopping
+    # still puts all of it back.
+    if running; then
+        read -r _ _ dnd_before rest < "$state"
+        [ "$dnd_before" = keep ] && dnd_before="$(dnd_now)"
+    fi
+    echo "$(( $(date +%s) + min * 60 )) $min $dnd_before${rest:+ $rest}" > "$state"
     simos_dnd on
     schedule $(( min * 60 ))
     simos_osd focus alarm-symbolic "Focus  ·  $min min  ·  Do Not Disturb on"
 }
 
-finish() {  # $1 = done | stopped
+finish() {  # $1 = done | stopped, $2 = quiet (a profile replacing this one)
     [ -f "$state" ] || return 0
-    local dnd_before; read -r _ _ dnd_before < "$state"
+    local dnd_before mode_before ws_before
+    read -r _ _ dnd_before _ mode_before ws_before < "$state"     # field 4: the profile's name
     rm -f "$state"
     systemctl --user stop "$unit.timer" 2>/dev/null
-    [ "${dnd_before:-0}" = 1 ] || simos_dnd off
+    # Put back what was changed, and only that.
+    case "${dnd_before:-0}" in 1|keep) ;; *) simos_dnd off ;; esac
+    case "${mode_before:--}" in cosy|focus|game|glass) simos-mode "$mode_before" >/dev/null 2>&1 ;; esac
+    case "${ws_before:--}" in [1-9]|[1-9][0-9]) hyprctl dispatch "hl.dsp.focus({ workspace = $ws_before })" >/dev/null 2>&1 ;; esac
+    [ "${2:-}" = quiet ] && return 0
     if [ "$1" = "done" ]; then
         f=/usr/share/sounds/freedesktop/stereo/complete.oga
         [ -f "$f" ] && command -v pw-play >/dev/null && setsid -f pw-play "$f" >/dev/null 2>&1
@@ -66,14 +120,16 @@ case "${1:-toggle}" in
     toggle|[0-9]*)
         if [ "${1:-toggle}" = toggle ] && running; then finish stopped; else start "${1#toggle}"; fi ;;
     start)  start "${2:-}" ;;
+    profile) profile "${2:-}" ;;
     stop)   finish stopped ;;
     _done)  finish "done" ;;
     add)
         running || { start "${2:-5}"; exit 0; }
-        read -r end total dnd < "$state"
+        read -r end total rest < "$state"
         add="${2:-5}"
+        case "$add" in ''|*[!0-9]*) echo "simos-focus: minutes are a whole number" >&2; exit 2 ;; esac
         end=$(( end + add * 60 )); total=$(( total + add ))
-        echo "$end $total $dnd" > "$state"
+        echo "$end $total $rest" > "$state"
         schedule $(( end - $(date +%s) ))
             simos_osd focus alarm-symbolic "Focus  ·  +$add min" ;;
     state)  running ;;

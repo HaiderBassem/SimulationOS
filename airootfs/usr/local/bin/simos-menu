@@ -25,6 +25,11 @@ actions() {
 󰤮  Why doesn't the internet work?	simos-center --network	Connections	Checks the connection step by step and shows the fix
 󰂚  Notifications	simos-notifications	Session	Notification center and quick settings (Super+I)
 󰔟  Focus timer	simos-focus	Session	Start or stop a session with Do Not Disturb (Super+Shift+F)
+󰔟  Focus: Deep work	simos-focus profile deep-work	Session	50 minutes, Do Not Disturb, focus mode
+󰔟  Focus: Coding	simos-focus profile coding	Session	90 minutes, Do Not Disturb
+󰔟  Focus: Reading	simos-focus profile reading	Session	30 minutes, Do Not Disturb, focus mode
+󰔟  Focus: Meeting	simos-focus profile meeting	Session	60 minutes, notifications kept for later
+󰔟  Focus: Presenting	simos-focus profile presenting	Session	60 minutes, Do Not Disturb, no dimming
 󰌾  Lock	simos-lock	Session	Lock the screen (Super+L)
 󰐥  Power menu	simos-powermenu	Session	Log out, restart, shut down
 󰄪  Command center	simos-center	System	Is the computer coping, which apps use it (Ctrl+Shift+Esc)

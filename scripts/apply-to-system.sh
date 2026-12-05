@@ -64,6 +64,7 @@ SYSTEM_PATHS=(
     etc/default/useradd
     etc/fish/conf.d/simulationos.fish
     etc/xdg/simulationos/simos.conf
+    etc/xdg/simulationos/focus-profiles.conf
     etc/xdg/fastfetch/config.jsonc
     etc/xdg/mimeapps.list
     etc/fonts/conf.d/65-simulationos-arabic.conf
@@ -189,7 +190,7 @@ install_files() {
         mkdir -p "$r/$(dirname "$p")"
         if [ -d "$A/$p" ]; then
             mkdir -p "$r/$p"
-            cp -r --no-preserve=ownership "$A/$p/." "$r/$p/"
+            cp -R --no-preserve=ownership "$A/$p/." "$r/$p/"
         else
             # --remove-destination: /etc/os-release may be a symlink into /usr/lib.
             cp --no-preserve=ownership --remove-destination "$A/$p" "$r/$p"
@@ -273,7 +274,7 @@ user_part() {
         hyprctl reload config-only >/dev/null
         local errs; errs="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
         [ -n "$errs" ] && printf '!! Hyprland reports:\n%s\n' "$errs" >&2
-        hyprctl deprecated-config -j 2>/dev/null | grep -q '^\[\]$' \
+        grep -q '^\[\]$' <<<"$(hyprctl deprecated-config -j 2>/dev/null)" \
             || printf '!! Hyprland: deprecated options (hyprctl deprecated-config):\n%s\n' "$(hyprctl deprecated-config 2>/dev/null)" >&2
         # The notification center replaces mako (same D-Bus name: one at a time).
         if pgrep -u "$(id -u)" -x swaync >/dev/null; then

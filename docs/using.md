@@ -104,6 +104,7 @@ Disturb is on.
 | Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
 | Light or dark | *Light mode* in the notification center, or Super+T → *Appearance*; every theme has both |
 | Work without interruptions for a while | **Super+Shift+F**: Do Not Disturb for 25 minutes (Settings → Notifications to change it), a countdown in the island, a chime at the end |
+| Start a focus profile (deep work, coding, reading, meeting, presenting) | Super+D → "focus", or Settings → Notifications → *Focus profiles*; `simos-focus profile deep-work`. Each sets Do Not Disturb, the desktop mode, the length, and optionally a workspace and apps to open; stopping puts the mode and workspace back and closes nothing. Your own: *Edit the profiles* (`~/.config/simulationos/focus-profiles.conf`) |
 | Find anything | **Super+D** and type: an app, a setting ("night light"), an action ("undo", "record"), a file, an open window, `= 1200*0.15`... |
 | Open an SSH connection | **Super+D** → the host's name (or "ssh" for all): the hosts in `~/.ssh/config` open in kitty |
 | See every window | **Super+Tab**: click one to go to it, drag it onto another workspace to move it, type to search |
