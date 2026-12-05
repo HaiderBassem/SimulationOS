@@ -266,7 +266,11 @@ def check_file(rel, path):
 
 def snapshot(rels):
     """Keep the current version of these files and theme.json, for undo."""
-    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 10**9:09d}"
+    ns = time.time_ns()          # one reading: seconds and fraction must agree, or the order breaks
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ns // 10**9)) + f"-{ns % 10**9:09d}"
+    while os.path.exists(os.path.join(HISTORY, stamp)):   # two changes in the same nanosecond
+        ns += 1
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ns // 10**9)) + f"-{ns % 10**9:09d}"
     d = os.path.join(HISTORY, stamp)
     for rel in rels:
         src = os.path.join(CONF, rel)
