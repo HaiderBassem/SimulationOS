@@ -4,6 +4,8 @@
     simos system [--json] [--no-apps]   CPU, memory and pressure, disks,
                                         power, temperature, GPUs, traffic, apps
     simos health [--json]               problems found, with evidence and fixes
+    simos history [--days=N] [--json]   what changed: packages, SimulationOS
+                                        updates, failed services (30 days)
     simos config check [--json]         is your simos.conf valid?
     simos config get KEY                one setting as commands see it
     simos config list [--json]          every setting: value, default, range
@@ -21,7 +23,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 
 from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
-from simos import config, diagnose, system  # noqa: E402
+from simos import config, diagnose, history, system  # noqa: E402
 
 
 def gib(n):
@@ -65,6 +67,26 @@ def print_system(s):
         print("\nApps (most active first)")
         for a in s.apps[:10]:
             print(f"  {a.percent:5.1f} %  {gib(a.memory):>9}  {a.name} (pid {a.pid}, {len(a.pids)} process{'es' if len(a.pids) != 1 else ''})")
+
+
+def print_history(found, days):
+    import time
+    day = None
+    if not found:
+        print(f"No recorded changes in the last {days:g} days.")
+    for e in found:
+        d = time.strftime("%A %d %B %Y", time.localtime(e.time))
+        if d != day:
+            print(f"\n{d}")
+            day = d
+        print(f"  {time.strftime('%H:%M', time.localtime(e.time))}  {e.title}")
+        for line in e.details[:6]:
+            print(f"           {line}")
+        if len(e.details) > 6:
+            print(f"           … {len(e.details) - 6} more (simos history --json)")
+        if e.undo:
+            print(f"         ↶ {e.undo}")
+    print(f"\n{history.NOT_TRACKED}")
 
 
 def config_cmd(args, as_json):
@@ -135,6 +157,22 @@ def main(argv):
                     print(f"  → {a.label}" + (" (administrator)" if a.needs_admin else "") +
                           (f": {a.changes}" if a.changes else ""))
         return PROBLEM_FOUND if level != "ok" else OK
+    if area == "history":
+        days = 30.0
+        for fl in flags:
+            if fl.startswith("--days="):
+                try:
+                    days = float(fl.split("=", 1)[1])
+                except ValueError:
+                    print("simos: --days takes a number", file=sys.stderr)
+                    return USAGE
+        found = history.events(days=days)
+        if as_json:
+            print(json.dumps({"days": days, "events": [e.to_dict() for e in found],
+                              "not_tracked": history.NOT_TRACKED}, indent=1))
+        else:
+            print_history(found, days)
+        return OK
     if area == "config":
         return config_cmd(args[1:], as_json)
     print(f"simos: unknown area '{area}'. Try: simos --help", file=sys.stderr)

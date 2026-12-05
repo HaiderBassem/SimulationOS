@@ -3,6 +3,7 @@
 
     simos-center              open it (Ctrl+Shift+Esc, the bar's CPU and
                               memory, "Command center" in Super+D or Super+A)
+    simos-center --history    open it at "Recent changes" (search: "What changed")
     simos-center --end PID    ask the app PID leads to quit (used by the
                               health check's "Close ..." action)
 
@@ -19,11 +20,26 @@ import sys
 import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
-from simos import diagnose, system  # noqa: E402
+from simos import diagnose, history, system  # noqa: E402
 
 REFRESH_MS = 2000          # while visible
 UNITS_EVERY = 15           # refreshes between failed-unit checks (systemctl)
 APPS_SHOWN = 8
+CHANGES_SHOWN = 6         # recent changes listed (simos history has them all)
+CHANGES_DAYS = 14
+OPEN_AT_HISTORY = "--history" in sys.argv[1:]
+
+
+def when(t):
+    """'Today 23:58', 'Yesterday 16:10', 'Monday 2 December, 10:00'."""
+    import time
+    days = (time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1)) - t) / 86400
+    clock = time.strftime("%H:%M", time.localtime(t))
+    if days <= 0:
+        return f"Today {clock}"
+    if days <= 1:
+        return f"Yesterday {clock}"
+    return time.strftime("%A %-d %B, ", time.localtime(t)) + clock
 
 
 def gib(n):
@@ -77,7 +93,8 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("GioUnix", "2.0")
-from gi.repository import Adw, Gdk, Gio, GioUnix, GLib, Gtk  # noqa: E402
+gi.require_version("Graphene", "1.0")
+from gi.repository import Adw, Gdk, Gio, GioUnix, GLib, Graphene, Gtk  # noqa: E402
 
 APP_ID = "os.simulation.CommandCenter"
 CSS = """
@@ -239,7 +256,9 @@ class Window(Adw.ApplicationWindow):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=18, margin_bottom=24,
                        margin_start=18, margin_end=18)
         clamp = Adw.Clamp(maximum_size=760, child=page)
-        view.set_content(Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        self.scroller = Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.page = page
+        view.set_content(self.scroller)
         self.set_content(view)
 
         # 1. The verdict
@@ -281,9 +300,21 @@ class Window(Adw.ApplicationWindow):
             self.apps_group.add(row)
             self.app_rows.append(row)
 
+        # 5. Recent changes (simos history): read once, and again on Ctrl+R
+        self.changes_group = Adw.PreferencesGroup(title="Recent changes", description=history.NOT_TRACKED)
+        everything = Gtk.Button(label="Everything", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                                tooltip_text="simos history: the last 30 days in a terminal")
+        everything.connect("clicked", lambda _b: self.run_action(
+            ["kitty", "--class", "simos-history", "--hold", "-e", "simos", "history"], "History"))
+        self.changes_group.set_header_suffix(everything)
+        page.append(self.changes_group)
+        self.change_rows = []
+        self.load_changes()
+
         keys = Gtk.ShortcutController()
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>r"),
-                                           Gtk.CallbackAction.new(lambda *_: self.refresh(force_units=True) or True)))
+                                           Gtk.CallbackAction.new(lambda *_: (self.refresh(force_units=True),
+                                                                              self.load_changes()) and True)))
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>w|Escape"),
                                            Gtk.CallbackAction.new(lambda *_: self.close() or True)))
         self.add_controller(keys)
@@ -291,6 +322,74 @@ class Window(Adw.ApplicationWindow):
         self.refresh(force_units=True)
         self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
         self.connect("close-request", self.on_close)
+
+    # ── recent changes ─────────────────────────────────────────────────────
+    def load_changes(self):
+        def work():
+            try:
+                found = history.events(days=CHANGES_DAYS)[:CHANGES_SHOWN]
+            except Exception as e:  # noqa: BLE001 - a broken log must not break the window
+                found, err = [], str(e)
+            else:
+                err = ""
+            GLib.idle_add(self.show_changes, found, err)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_changes(self, found, err):
+        for row in self.change_rows:
+            self.changes_group.remove(row)
+        self.change_rows = []
+        if not found:
+            row = Adw.ActionRow(title=f"Could not read the history: {err}" if err else
+                                f"No recorded changes in the last {CHANGES_DAYS} days")
+            self.changes_group.add(row)
+            self.change_rows.append(row)
+        icons = {"packages": "system-software-install-symbolic", "simulationos": "emblem-system-symbolic",
+                 "services": "dialog-warning-symbolic"}
+        for e in found:
+            row = Adw.ExpanderRow(title=GLib.markup_escape_text(e.title),
+                                  subtitle=GLib.markup_escape_text(when(e.time)),
+                                  icon_name=icons.get(e.source, "document-open-recent-symbolic"))
+            shown = e.details[:8] + ([f"… {len(e.details) - 8} more in simos history"] if len(e.details) > 8 else [])
+            details = Gtk.Label(label="\n".join(shown), xalign=0, wrap=True, selectable=True,
+                                css_classes=["evidence", "dim-label"], margin_top=8, margin_bottom=8,
+                                margin_start=12, margin_end=12)
+            row.add_row(Adw.PreferencesRow(child=details, activatable=False, title="Details"))
+            if e.undo:
+                undo = Adw.ActionRow(title="Undo", subtitle=GLib.markup_escape_text(e.undo), subtitle_selectable=True)
+                if e.undo_command:
+                    btn = Gtk.Button(label="Undo…", valign=Gtk.Align.CENTER,
+                                     tooltip_text="Shows what will change and asks first")
+                    btn.connect("clicked", lambda _b, c=e.undo_command: self.run_action(c, "Undo"))
+                    undo.add_suffix(btn)
+                row.add_row(undo)
+            self.changes_group.add(row)
+            self.change_rows.append(row)
+        self.changes_loaded = True
+        self.maybe_scroll_to_history()
+        return False
+
+    def maybe_scroll_to_history(self):
+        """--history: once the page has its full height (changes and the first
+        measurement both shown), scroll to Recent changes, once."""
+        if OPEN_AT_HISTORY and getattr(self, "changes_loaded", False) and getattr(self, "measured", False) \
+                and not getattr(self, "scrolled_to_history", False):
+            self.scrolled_to_history = True
+            GLib.idle_add(self.scroll_to_history)
+
+    def scroll_to_history(self):
+        """Scroll to Recent changes, and again whenever the page grows during
+        the next two seconds (rows arriving move the section down)."""
+        adj = self.scroller.get_vadjustment()
+
+        def apply(*_):
+            ok, point = self.changes_group.compute_point(self.page, Graphene.Point())
+            if ok:
+                adj.set_value(point.y)
+        apply()
+        handler = adj.connect("notify::upper", apply)
+        GLib.timeout_add(2000, lambda: adj.disconnect(handler) and False)
+        return False
 
     # ── refresh ────────────────────────────────────────────────────────────
     def visible_to_user(self):
@@ -330,6 +429,8 @@ class Window(Adw.ApplicationWindow):
 
     def show(self, s, units, wins):
         self.busy = False
+        self.measured = True
+        self.maybe_scroll_to_history()
         if s.disks:
             self.last_disks = s.disks
         else:
