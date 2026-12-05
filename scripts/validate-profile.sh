@@ -675,21 +675,30 @@ for s in $SCRIPTS; do
 done
 ok
 
-# Check the early help dispatch statically: executing a command without it
-# could start a desktop action on the machine running this validator.
+# Check the full help dispatch and its initial comment block statically:
+# executing a command without help could start a desktop action.
 for s in airootfs/usr/local/bin/simos-*; do
     head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue
     if ! awk '
-        NR == 1 || /^#/ || !NF { next }
+        NR == 1 { next }
+        NR == 2 { in_header = 1 }
+        /^#/ {
+            if (in_header && $0 ~ /[[:alnum:]]/) header_text = 1
+            next
+        }
+        { in_header = 0 }
+        !NF { next }
         {
-            if ($0 != "case \"\${1:-}\" in") exit 1
-            if (getline != 1 || $0 !~ /^[[:space:]]*-h[|]--help\) exec sed /) exit 1
-            found = 1
+            if (!header_text || $0 != "case \"\${1:-}\" in") exit 1
+            if (getline != 1) exit 1
+            sub(/^[[:space:]]+/, "")
+            if ($0 != "-h|--help) exec sed -n \0471d; /^#/!q; s/^# \\{0,1\\}//p\047 \"$0\" ;;") exit 1
+            found = (getline == 1 && $0 == "esac")
             exit
         }
         END { if (!found) exit 1 }
     ' "$s"; then
-        err "$s must handle -h and --help immediately after its header"
+        err "$s must print its initial help header for -h and --help before running any actions"
     fi
 done
 ok
