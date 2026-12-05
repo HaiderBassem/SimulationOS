@@ -539,7 +539,7 @@ class Window(Adw.ApplicationWindow):
         def work():
             try:
                 snap = self.sampler.sample(warmup=0.3, slow=(self.ticks % 5 == 1) or force_units)
-                units = diagnose.failed_units() if check_units else None
+                units = diagnose.slow_findings() if check_units else None
                 wins = windows_by_pid(hypr("clients"))
                 GLib.idle_add(self.show, snap, units, wins)
             except Exception as e:  # noqa: BLE001 - show it, keep the window
