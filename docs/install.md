@@ -38,12 +38,14 @@ and download, under **Assets**:
 
 Put everything in the same folder.
 
-If the ISO came in parts, join them:
+If the ISO came in parts, join them into a file with the ISO's own name (the
+release notes show the exact command). Keep that name: `SHA256SUMS` lists the
+ISO under it, so a file named anything else is skipped by the check below.
 
-| On | Run in that folder |
+| On | Run in that folder (with the release's date) |
 |---|---|
-| Linux / macOS | `cat simulationos-*.iso.part* > simulationos.iso` |
-| Windows (PowerShell) | `cmd /c copy /b "simulationos-*.iso.part0"+"simulationos-*.iso.part1" simulationos.iso` (list every part, in order) |
+| Linux / macOS | `cat simulationos-<date>-x86_64.iso.part* > simulationos-<date>-x86_64.iso` |
+| Windows (PowerShell) | `cmd /c copy /b simulationos-<date>-x86_64.iso.part0+simulationos-<date>-x86_64.iso.part1 simulationos-<date>-x86_64.iso` (every part, in order) |
 
 ## 2. Check the download
 
@@ -51,9 +53,9 @@ This proves the file is complete and is exactly what this project published.
 
 | On | Run in the download folder | Expected |
 |---|---|---|
-| Linux | `sha256sum -c SHA256SUMS --ignore-missing` | `...iso: OK` |
-| macOS | `shasum -a 256 -c SHA256SUMS --ignore-missing` | `...iso: OK` |
-| Windows (PowerShell) | `Get-FileHash .\simulationos.iso` | the same hash as the `.iso` line in `SHA256SUMS` |
+| Linux | `sha256sum -c SHA256SUMS --ignore-missing` | `simulationos-<date>-x86_64.iso: OK` (the `.part` lines may also say OK; the `.iso` line is the one that counts) |
+| macOS | `shasum -a 256 -c SHA256SUMS --ignore-missing` | the same |
+| Windows (PowerShell) | `Get-FileHash .\simulationos-<date>-x86_64.iso` | the same hash as the `.iso` line in `SHA256SUMS` |
 
 Every release is built by this repository's CI. With the
 [GitHub CLI](https://cli.github.com) you can also verify where the file came from:

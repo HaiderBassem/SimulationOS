@@ -1,13 +1,12 @@
 <div align="center">
 
-# FOR FUN
-
 <img src="airootfs/usr/share/pixmaps/simulationos.svg" width="112" alt="SimulationOS logo">
 
 # SimulationOS
 
 **A calm, fast Linux desktop for programming, networking and gaming.**<br>
-Arch Linux underneath, Hyprland on top, and every detail in between already set up.
+Arch Linux underneath, Hyprland on top, and every detail in between already set up.<br>
+<sub>Made for fun, built with care.</sub>
 
 [![Latest release](https://img.shields.io/github/v/release/HaiderBassem/SimulationOS?label=release&color=7fdcff)](https://github.com/HaiderBassem/SimulationOS/releases/latest)
 [![ISO build](https://github.com/HaiderBassem/SimulationOS/actions/workflows/iso.yml/badge.svg?branch=main)](https://github.com/HaiderBassem/SimulationOS/actions/workflows/iso.yml)
@@ -42,8 +41,18 @@ Arch Linux underneath, Hyprland on top, and every detail in between already set 
   memory and battery back from idle containers.
 - **Safe updates.** Arch news before updating, a guard against kernel updates
   without their NVIDIA driver, and one-command undo.
-- **Friendly.** A short welcome at first login, every shortcut one keypress
-  away (Super+/), and `simos-doctor` to diagnose problems and say how to fix them.
+- **Tells you what's wrong.** The Command Center (Ctrl+Shift+Esc) answers
+  "is the computer coping?" in plain words, with the evidence: memory and CPU
+  pressure, apps that keep crashing, critical boot errors, a missing GPU
+  driver, and where exactly an internet connection breaks (Wi-Fi, address,
+  router, DNS or a sign-in page). It suggests a fix and never acts on its own.
+- **Set up for the work at hand.** Focus profiles (deep work, coding,
+  meeting...) silence notifications for a set time; scenarios open the apps
+  for a kind of work on their workspaces; layouts are saved and restored.
+  Leaving any of them puts back exactly what changed and closes nothing.
+- **Friendly.** A short welcome at first login, one search for apps,
+  settings, actions, files and SSH hosts (Super+D), every shortcut one
+  keypress away (Super+/), and theme changes you can undo.
 
 <table>
 <tr>
@@ -52,7 +61,7 @@ Arch Linux underneath, Hyprland on top, and every detail in between already set 
 <td width="33%"><img src="docs/images/screenshot-first-login.png" alt="First login on the installed system: a terminal and the welcome dialog offering to set up the desktop"></td>
 </tr>
 <tr>
-<td align="center"><sub>Super+D finds any app</sub></td>
+<td align="center"><sub>Super+D finds apps, settings and actions</sub></td>
 <td align="center"><sub>A guided installer, from the live desktop</sub></td>
 <td align="center"><sub>First login: a one-minute welcome</sub></td>
 </tr>
@@ -62,8 +71,11 @@ Arch Linux underneath, Hyprland on top, and every detail in between already set 
 
 ## Install
 
-1. **Download** the ISO and `SHA256SUMS` from the
+1. **Download** the ISO (in parts, because of GitHub's 2 GiB
+   file limit) and `SHA256SUMS` from the
    [latest release](https://github.com/HaiderBassem/SimulationOS/releases/latest).
+   The release notes show the two commands that join the parts and check
+   the result.
 2. **Write it to a USB stick** (8 GB) with
    [balenaEtcher](https://etcher.balena.io), Rufus (DD mode), Ventoy or `dd`.
 3. **Boot from the stick** (Secure Boot off), try the live desktop, and click
@@ -87,6 +99,7 @@ keeping Windows (dual boot), virtual machines and troubleshooting.
 | **Super+D** | apps |
 | **Super+S** | Settings: theme, colours, wallpaper, displays, keyboard, power |
 | **Super+A** | quick actions; `= 2*21` calculates, `? query` searches the web |
+| **Ctrl+Shift+Esc** | Command Center: is the computer coping, and what to do if not |
 | **Super+1…9** | workspaces |
 | **Super+Q** | close a window |
 | **Super+/** | every shortcut |
@@ -116,15 +129,17 @@ SimulationOS is a rolling release: a new ISO is published from `main` when
 there is something worth installing fresh, and installed systems stay current
 with `simos-update`.
 
-Every change, and every release again, must pass the full pipeline before it
-lands:
+Every pull request runs the full pipeline, and no release is published
+unless all of it passes again for that exact version:
 
 > static checks → ISO build → artefact inspection → boot in UEFI and BIOS →
 > live desktop health → a real graphical installation to a blank disk →
 > the installed disk booting on its own
 
-The whole pipeline also runs every week on `main`, so upstream changes in
-rolling Arch Linux are caught before anyone downloads a broken ISO.
+Static checks (ShellCheck, actionlint, profile validation and the unit
+tests) are required to merge into `main`. The whole pipeline also runs every
+week on `main`, so upstream changes in rolling Arch Linux are caught before
+anyone downloads a broken ISO.
 
 Every release ships with:
 
@@ -136,13 +151,16 @@ Every release ships with:
   was built by this repository's pipeline from the tagged commit;
 - reproducible builds: the version and every timestamp come from the tag.
 
-**Known limitations:** no Secure Boot yet; the installer offers ext4 without
-encryption; the installed system uses GRUB. The [roadmap](https://github.com/users/HaiderBassem/projects/4)
+**Known limitations:** no Secure Boot yet; the installed system uses ext4
+and GRUB; disk encryption is not yet tested end to end
+([#59](https://github.com/HaiderBassem/SimulationOS/issues/59)), so do not
+rely on it. The [roadmap](https://github.com/users/HaiderBassem/projects/4)
 tracks these and more.
 
 ## Help and community
 
-- **Something wrong?** Run `simos-doctor` first. Then
+- **Something wrong?** Open the Command Center (Ctrl+Shift+Esc) or run
+  `simos health` in a terminal; `simos-doctor` gives the full report. Then
   [Discussions](https://github.com/HaiderBassem/SimulationOS/discussions) for
   questions, or a [bug report](https://github.com/HaiderBassem/SimulationOS/issues/new?template=bug_report.yml).
 - **Tried it on your computer?** A
@@ -167,8 +185,9 @@ git clone https://github.com/HaiderBassem/SimulationOS && cd SimulationOS
 ```
 
 [docs/building.md](docs/building.md) explains the architecture, the build, the
-tests and the release process. Design decisions are recorded in
-[docs/adr](docs/adr).
+tests and the release process; [docs/core.md](docs/core.md) documents `simos`,
+the command-line core behind the Command Center. Design decisions are recorded
+in [docs/adr](docs/adr).
 
 ## Built on
 
