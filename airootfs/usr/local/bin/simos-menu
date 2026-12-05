@@ -29,6 +29,7 @@ actions() {
 󱠧  Prayer times today	simos-prayer show
 󱠧  Prayer times: settings	simos-prayer pick
 󰄪  Command center: is the computer coping? (Ctrl+Shift+Esc)	simos-center
+󰋚  What changed recently? History of updates, SimulationOS changes, failed services	simos-center --history
 󰍛  Memory: close an app	simos-memory close
 󰡨  Dev mode: stop or pause Docker containers	simos-dev pick
 󰡨  Dev mode: bring containers back	simos-dev resume

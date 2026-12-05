@@ -44,7 +44,7 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (56 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (66 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
@@ -53,7 +53,7 @@ behaviour).
 | Diagnostics with evidence (`simos-doctor` exists) | 4 | Findings model implemented (`simos health`: pressure, disk, temperature, battery, failed units); network and crash checks to come | #33 |
 | System snapshots | 4 | Designed, **needs decision** ([ADR 0023](adr/0023-system-snapshots.md)) | #8 |
 | Package undo on any filesystem (`simos-update undo`) | 4 | Production Ready | — |
-| What changed? | 4 | Designed | #34 |
+| What changed? | 4 | Integration Tested (`simos history`, Command Center, search) | #34 |
 | Network radar | 5 | Designed | #35 |
 | Focus sessions (Super+Shift+F) | 5 | System Tested on the reference laptop | #24 |
 | Focus profiles | 5 | Designed | #36 |

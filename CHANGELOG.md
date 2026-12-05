@@ -16,6 +16,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **What changed?** The Command Center lists recent changes (package
+  updates, installs and removals with versions, SimulationOS updates,
+  failed services), each with how to undo it, e.g. *Undo…* for an update.
+  `simos history` shows 30 days; it also says what it cannot see (files
+  edited by hand, Flatpak/pip installs).
 - **A typo in your settings file no longer breaks anything**: commands use
   the default instead, and the Command Center (and `simos config check`)
   tells you which line has no effect and why. Settings, the commands and the
