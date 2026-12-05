@@ -14,37 +14,37 @@ set -u
 # label<TAB>command. Icons are Nerd Font glyphs.
 actions() {
     cat <<'EOF'
-󰒓  Settings	simos-settings
-󰏘  Theme: colours and wallpaper match	simos-theme pick
-󰸉  Wallpaper	simos-wallpaper pick
-󰕮  Desktop mode: cosy, focus, game, glass	simos-mode pick
-󰄬  Animations: speed, or edit them	simos-anim
-󰖔  Night light on / off	simos-nightlight toggle
-󰖩  Wi-Fi	simos-wifi
-󰂯  Bluetooth	simos-bluetooth
-󰂚  Notifications and quick settings	simos-notifications
-󰔟  Focus timer: start / stop (Super+Shift+F)	simos-focus
-󰚰  Update the system	simos-update
-󰕌  Undo an update	simos-update undo
-󱠧  Prayer times today	simos-prayer show
-󱠧  Prayer times: settings	simos-prayer pick
-󰄪  Command center: is the computer coping? (Ctrl+Shift+Esc)	simos-center
-󰤮  Why doesn't the internet work? Check the connection step by step	simos-center --network
-󰋚  What changed recently? History of updates, SimulationOS changes, failed services	simos-center --history
-󰍛  Memory: close an app	simos-memory close
-󰡨  Dev mode: stop or pause Docker containers	simos-dev pick
-󰡨  Dev mode: bring containers back	simos-dev resume
-󰢮  Run an app on the NVIDIA GPU	simos-gpu launch
-󰄀  Screenshot: area	simos-screenshot area
-󰕧  Record the screen	simos-capture record
-󰊄  Copy text from the screen (OCR)	simos-capture text
-󰈊  Pick a colour from the screen	simos-capture color
-󰅌  Clipboard history	simos-clipboard
-󰌌  Keyboard shortcuts	simos-keys
-󰓅  Health check	kitty --class simos-doctor --title "SimulationOS doctor" -e bash -c 'simos-doctor; echo; read -rsn1 -p "Press any key to close"'
-󰌾  Lock	simos-lock
-󰐥  Power menu	simos-powermenu
-󰋗  Welcome & setup	simos-welcome setup
+󰒓  Settings	simos-settings	Appearance	Theme, desktop, displays, keyboard, power and more
+󰏘  Theme	simos-theme pick	Appearance	Colours that match the wallpaper, or your own
+󰸉  Wallpaper	simos-wallpaper pick	Appearance	Pick a picture for the desktop
+󰕮  Desktop mode	simos-mode pick	Appearance	Cosy, focus, game or glass
+󰄬  Animations	simos-anim	Appearance	Their speed, or edit them
+󰖔  Night light on / off	simos-nightlight toggle	Appearance	Warmer colours in the evening (Super+N)
+󰖩  Wi-Fi	simos-wifi	Connections	Networks in range, connect
+󰂯  Bluetooth	simos-bluetooth	Connections	Pair and connect devices
+󰤮  Why doesn't the internet work?	simos-center --network	Connections	Checks the connection step by step and shows the fix
+󰂚  Notifications	simos-notifications	Session	Notification center and quick settings (Super+I)
+󰔟  Focus timer	simos-focus	Session	Start or stop a session with Do Not Disturb (Super+Shift+F)
+󰌾  Lock	simos-lock	Session	Lock the screen (Super+L)
+󰐥  Power menu	simos-powermenu	Session	Log out, restart, shut down
+󰄪  Command center	simos-center	System	Is the computer coping, which apps use it (Ctrl+Shift+Esc)
+󰋚  What changed recently?	simos-center --history	System	Updates, SimulationOS changes and failed services, with undo
+󰚰  Update the system	simos-update	System	Install the waiting updates
+󰕌  Undo an update	simos-update undo	System	Put back the versions from before an update
+󰓅  Health check	kitty --class simos-doctor --title "SimulationOS doctor" -e bash -c 'simos-doctor; echo; read -rsn1 -p "Press any key to close"'	System	Every check, with how to fix what it finds
+󰍛  Memory: close an app	simos-memory close	System	Apps by memory use; close one
+󰢮  Run an app on the NVIDIA GPU	simos-gpu launch	System	For games and 3D apps
+󰡨  Dev mode: stop containers	simos-dev pick	Developer	Stop or pause Docker containers to save power
+󰡨  Dev mode: bring containers back	simos-dev resume	Developer	Start what dev mode stopped
+󰄀  Screenshot: area	simos-screenshot area	Capture	Select an area, then edit or copy it
+󰕧  Record the screen	simos-capture record	Capture	With sound if enabled in Settings
+󰊄  Copy text from the screen	simos-capture text	Capture	Recognise text in an area (OCR)
+󰈊  Pick a colour	simos-capture color	Capture	Copy the colour under the cursor
+󰅌  Clipboard history	simos-clipboard	Tools	Everything you copied (Super+C)
+󰌌  Keyboard shortcuts	simos-keys	Help	Every shortcut, searchable
+󰋗  Welcome & setup	simos-welcome setup	Help	Drivers, apps and first steps
+󱠧  Prayer times today	simos-prayer show	Prayer	Today's times and the Hijri date
+󱠧  Prayer times: settings	simos-prayer pick	Prayer	Method, location, reminders
 EOF
 }
 
@@ -77,7 +77,8 @@ calc() {  # safe arithmetic; prints the result or fails
     python3 /usr/lib/simulationos/calc.py "$1" 2>/dev/null
 }
 
-# simos-search (Super+D) lists these actions too.
+# simos-search (Super+D) lists these actions too, with the category and
+# description (fields 3 and 4); the wofi menu shows field 1 and runs field 2.
 [ "${1:-}" = --actions ] && { actions; exit 0; }
 
 list="$(actions)"

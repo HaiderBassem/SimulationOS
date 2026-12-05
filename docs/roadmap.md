@@ -44,8 +44,8 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (89 tests, `validate.yml`) | #28 |
-| Search / quick actions (Super+D) | 3 | System Tested (#24 CI) | #24, #30 |
+| Unit tests in CI | 2 | Integration Tested (97 tests, `validate.yml`) | #28 |
+| Search / quick actions (Super+D) | 3 | System Tested (#24 CI); categories, descriptions and SSH hosts Integration Tested (0.3 ms median per keystroke for local sources) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
 | Appearance studio (Settings → Appearance exists) | 3 | Implemented; preview and undo designed | #31 |

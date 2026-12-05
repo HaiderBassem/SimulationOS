@@ -21,7 +21,7 @@ the Windows key.
 | Keys | Does |
 |---|---|
 | **Super+Return** | Terminal |
-| **Super+D** | Search: apps, settings, files, open windows; `= 2*21` calculates, `:smile` finds emoji |
+| **Super+D** | Search: apps, actions, settings, files, open windows, SSH hosts; `= 2*21` calculates, `:smile` finds emoji |
 | **Super+Tab** | Overview: every workspace and window (or swipe up with three fingers) |
 | **Super+S** | Settings: theme, colours, wallpaper, displays, keyboard, power… |
 | **Super+A** | Menu: quick actions; type `= 2*21` to calculate, `? query` to search the web |
@@ -104,7 +104,8 @@ Disturb is on.
 | Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
 | Light or dark | *Light mode* in the notification center, or Super+T → *Appearance*; every theme has both |
 | Work without interruptions for a while | **Super+Shift+F**: Do Not Disturb for 25 minutes (Settings → Notifications to change it), a countdown in the island, a chime at the end |
-| Find anything | **Super+D** and type: an app, a setting ("night light"), a file, an open window, `= 1200*0.15`... |
+| Find anything | **Super+D** and type: an app, a setting ("night light"), an action ("undo", "record"), a file, an open window, `= 1200*0.15`... |
+| Open an SSH connection | **Super+D** → the host's name (or "ssh" for all): the hosts in `~/.ssh/config` open in kitty |
 | See every window | **Super+Tab**: click one to go to it, drag it onto another workspace to move it, type to search |
 | Open pictures, PDFs, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, archives in Xarchiver; Thunar's right click → *Extract here* too |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
