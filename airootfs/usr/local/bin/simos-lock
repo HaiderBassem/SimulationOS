@@ -2,6 +2,11 @@
 # SimulationOS screen lock. One instance only; pauses media first
 # (PAUSE_MEDIA_ON_LOCK=1) so music does not keep playing to an empty room.
 # Use "loginctl lock-session" from scripts: hypridle routes it here.
+#
+#   simos-lock [HYPRLOCK OPTIONS]   lock now; options go to hyprlock
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

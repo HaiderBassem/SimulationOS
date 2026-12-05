@@ -18,6 +18,12 @@ import sys
 import tempfile
 import threading
 
+# Before prepare() (which may re-exec with layer-shell preloaded) and before
+# GTK: asking for help must not need a display or restart the process.
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    sys.exit(0)
+
 # /usr/local/bin/../../lib = /usr/lib (and the same inside the repo)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
@@ -452,9 +458,6 @@ class Overview(Gtk.Application):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
-        print(__doc__)
-        return 0
     if toggle("overview"):       # open again = close (Super+Tab toggles)
         return 0
     app = Overview()

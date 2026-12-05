@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # SimulationOS power menu (wofi based).
 #
+#   simos-powermenu           Lock, Suspend, Hibernate, Log out, Reboot,
+#                             Reboot to firmware (UEFI), Power off
+#
 # Suspend and hibernate lock the screen first (hypridle does it on
 # "before_sleep"); hibernate is only offered when swap can hold the RAM.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -euo pipefail
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

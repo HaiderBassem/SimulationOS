@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# SimulationOS screenshot helper.
+# SimulationOS screenshots, saved in Screenshots in your Pictures folder
+# (XDG_PICTURES_DIR, usually ~/Pictures) and copied to the clipboard.
+#
+#   simos-screenshot [full]   the whole screen (Print)
+#   simos-screenshot area     an area you select (Shift+Print)
+#   simos-screenshot window   the focused window (Super+Print)
+#
 # Requires: grim, slurp, wl-clipboard (all in packages.x86_64).
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -euo pipefail
 
 mode="${1:-full}"

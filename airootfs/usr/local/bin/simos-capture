@@ -7,6 +7,9 @@
 #   simos-capture record    start/stop recording the screen or an area  Super+Shift+R
 #                           (area if you drag, full screen if you click)
 #   simos-capture annotate  screenshot an area and draw on it (satty)   Super+Shift+S
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

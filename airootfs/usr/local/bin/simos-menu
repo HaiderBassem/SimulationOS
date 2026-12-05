@@ -8,6 +8,9 @@
 #   ? anything              search the web
 #   an app name             starts the app
 #   anything else           searched on the web
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 
 # label<TAB>command. Icons are Nerd Font glyphs.

@@ -8,5 +8,8 @@
 #
 # The app lives in /usr/lib/simulationos/settings; pages.py lists every
 # setting, one line each.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 dir="${SIMOS_SETTINGS_DIR:-/usr/lib/simulationos/settings}"
 exec python3 "$dir/app.py" "$@"

@@ -14,6 +14,9 @@
 #
 # "undo" works on any filesystem (no Btrfs snapshots needed): it reads
 # /var/log/pacman.log and reinstalls the previous versions from the cache.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
@@ -223,6 +226,5 @@ case "${1:-run}" in
     undo)    in_terminal "$0" _undo ;;
     _undo)   undo ;;
     news)    show_news "$(cat "$SEEN" 2>/dev/null || last_upgrade_date)" || echo "No news since your last update." ;;
-    -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-update [check|waybar|undo|news]" >&2; exit 2 ;;
 esac
