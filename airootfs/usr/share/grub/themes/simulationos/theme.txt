@@ -1,17 +1,22 @@
 # SimulationOS boot menu (GRUB): the singularity, the name, the entries.
-# Fonts were made with grub-mkfont from Fira Sans (SIL Open Font License).
+# Images: scripts/make-branding.py. Fonts: grub-mkfont from Fira Sans and
+# JetBrains Mono (SIL Open Font License).
 title-text: ""
 desktop-image: "background.jpg"
 desktop-image-scale-method: "crop"
 desktop-color: "#0d1626"
-terminal-font: "Fira Sans Regular 18"
-terminal-left: "15%"
-terminal-top: "15%"
-terminal-width: "70%"
-terminal-height: "70%"
+
+# The editor (e) and command line (c): monospaced, on a dark rounded panel.
+terminal-font: "JetBrainsMono NF Regular 16"
+terminal-box: "term_*.png"
+terminal-left: "12%"
+terminal-top: "10%"
+terminal-width: "76%"
+terminal-height: "80%"
+terminal-border: "12"
 
 + label {
-    top = 63%
+    top = 61%
     left = 0
     width = 100%
     align = "center"
@@ -20,32 +25,37 @@ terminal-height: "70%"
     color = "#d7e3f4"
 }
 
+# Room for six entries; more scroll, with a slim bar to show there are more.
 + boot_menu {
-    left = 30%
-    top = 71%
-    width = 40%
-    height = 18%
+    left = 32%
+    top = 68%
+    width = 36%
+    height = 25%
     item_font = "Fira Sans Regular 24"
     item_color = "#9fb0c9"
     selected_item_font = "Fira Sans Regular 24"
-    selected_item_color = "#7fdcff"
+    selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
-    item_height = 44
-    item_padding = 16
-    item_spacing = 6
+    item_height = 38
+    item_padding = 18
+    item_spacing = 4
     icon_width = 0
     icon_height = 0
     item_icon_space = 0
-    scrollbar = false
+    scrollbar = true
+    scrollbar_width = 4
+    scrollbar_slice = "east"
+    scrollbar_frame = "scroll_*.png"
+    scrollbar_thumb = "thumb_*.png"
 }
 
 + label {
     id = "__timeout__"
-    top = 92%
+    top = 95%
     left = 0
     width = 100%
     align = "center"
     font = "Fira Sans Regular 18"
     color = "#5d708c"
-    text = "Starting SimulationOS in %d s   ·   ↑ ↓ choose   ·   e edit"
+    text = "Starting SimulationOS in %d s   ·   ↑ ↓ choose   ·   Enter start   ·   e edit"
 }

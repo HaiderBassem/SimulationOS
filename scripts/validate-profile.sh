@@ -479,6 +479,12 @@ if [ -n "$THEME" ]; then
         for img in $(sed -n 's/.*\(desktop-image\|pixmap_style\):[[:space:]]*"\([^"*]*\)".*/\2/p; s/.*desktop-image:[[:space:]]*"\([^"]*\)".*/\1/p' "airootfs$THEME" | sort -u); do
             [ -f "$TD/$img" ] || err "GRUB theme image $img is not shipped in $TD"
         done
+        # Sliced boxes ("select_*.png"): GRUB needs all nine pieces.
+        for pat in $(grep -oE '"[a-z_]+_\*\.png"' "airootfs$THEME" | tr -d '"' | sort -u); do
+            for part in nw n ne w c e sw s se; do
+                [ -f "$TD/${pat/\*/$part}" ] || err "GRUB theme slice ${pat/\*/$part} is not shipped in $TD"
+            done
+        done
         for font in $(sed -n 's/.*font[[:space:]]*[=:][[:space:]]*"\([^"]*\)".*/\1/p' "airootfs$THEME" | sed 's/ /_/g' | sort -u); do
             name="${font//_/ }"
             grep -qaF "$name" "$TD"/*.pf2 2>/dev/null || err "GRUB theme uses font '$name' but no .pf2 in $TD provides it"
@@ -487,6 +493,12 @@ if [ -n "$THEME" ]; then
         err "grubcfg.conf sets GRUB_THEME=$THEME, which is not shipped"
     fi
 fi
+# The installer and apply-to-system.sh write the same boot menu settings.
+for key in $(sed -n 's/^[[:space:]]*\(GRUB_[A-Z_]*\):.*/\1/p' "$GRUBCFG"); do
+    want="$(sed -n "s/^[[:space:]]*$key:[[:space:]]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$GRUBCFG")"
+    got="$(sed -n "s/^[[:space:]]*setkey $key '\{0,1\}\"\{0,1\}\([^\"']*\)\"\{0,1\}'\{0,1\}[[:space:]]*\$/\1/p" scripts/apply-to-system.sh)"
+    [ "$want" = "$got" ] || err "boot menu: grubcfg.conf sets $key=$want, apply-to-system.sh sets '${got:-nothing}'"
+done
 # Dual boot: GRUB lists Windows and other systems only with os-prober
 # installed AND enabled; either one alone does nothing.
 if grep -qE '^[[:space:]]*GRUB_DISABLE_OS_PROBER:[[:space:]]*false' "$GRUBCFG"; then

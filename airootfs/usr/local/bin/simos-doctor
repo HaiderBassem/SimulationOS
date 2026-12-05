@@ -29,6 +29,11 @@ section "Desktop"
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     e="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
     [ -z "$e" ] && ok "Hyprland config has no errors" || fail "Hyprland config errors: $(head -1 <<<"$e")" "Hyprland --verify-config"
+    # Deprecated options work today, show a warning at every login, and break
+    # in a later Hyprland.
+    d="$(hyprctl deprecated-config -j 2>/dev/null | jq -r '.[]? | tostring' 2>/dev/null | head -1)"
+    [ -z "$d" ] && ok "Hyprland config uses no deprecated options" \
+        || warn "Hyprland config uses a deprecated option: ${d:0:120}" "hyprctl deprecated-config"
     for p in waybar swaync swaybg hypridle simos-memory simos-layout; do
         # Script daemons run as "bash"/"python3": match them by their path.
         if pgrep -u "$(id -u)" -x "$p" >/dev/null || pgrep -u "$(id -u)" -f "/$p( |\$)" >/dev/null; then ok "$p running"

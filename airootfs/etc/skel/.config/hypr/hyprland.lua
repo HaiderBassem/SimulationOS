@@ -203,7 +203,13 @@ bind(SS .. "D",     run("simos-gpu launch"),    "App launcher: run on the NVIDIA
 bind(S .. "E",      run(fileManager),           "Files")
 bind(S .. "slash",  run("simos-keys"),          "Show all shortcuts (this list)")
 bind(S .. "grave",  hl.dsp.workspace.toggle_special("dropdown"), "Drop-down terminal")
-hl.workspace_rule({ workspace = "special:dropdown", on_created_empty = terminal, gaps_out = 60 })
+hl.workspace_rule({ workspace = "special:dropdown", gaps_out = 60 })
+-- The first time it opens (empty), start a terminal in it.
+hl.on("workspace.created", function(ws)
+    if ws.is_empty and ws.addressable_name == "special:dropdown" then
+        hl.exec_cmd(terminal, { workspace = "special:dropdown silent" })
+    end
+end)
 
 -- Windows
 bind(S .. "Q",      hl.dsp.window.close(),                         "Close window")
