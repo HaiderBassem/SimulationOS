@@ -341,7 +341,10 @@ def icon_for_class(cls):
     for cand in (cls, cls.lower(), cls.split(".")[-1].lower()):
         if cand and _icon_theme.has_icon(cand):
             return cand
-    info = GioUnix.DesktopAppInfo.new(cls + ".desktop") if cls else None
+    try:   # PyGObject raises instead of returning NULL when there is no such app
+        info = GioUnix.DesktopAppInfo.new(cls + ".desktop") if cls else None
+    except TypeError:
+        info = None
     if info and info.get_icon() and hasattr(info.get_icon(), "get_names"):
         return info.get_icon().get_names()[0]
     return "window-new-symbolic"

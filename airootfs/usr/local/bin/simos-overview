@@ -84,6 +84,15 @@ def css(p):
     """
 
 
+def desktop_app(desktop_id):
+    """The app with this .desktop id, or None (PyGObject raises instead of
+    returning NULL when there is none)."""
+    try:
+        return Gio.DesktopAppInfo.new(desktop_id)
+    except TypeError:
+        return None
+
+
 class Mini(Gtk.Widget):
     """A workspace in miniature: each window drawn where it is, from its
     capture (or a plain card until the capture arrives)."""
@@ -365,7 +374,7 @@ class Overview(Gtk.Application):
             for cand in (cls, cls.lower(), cls.split(".")[-1].lower()):
                 if theme.has_icon(cand):
                     return cand
-            info = Gio.DesktopAppInfo.new(cls + ".desktop") or Gio.DesktopAppInfo.new(cls.lower() + ".desktop")
+            info = desktop_app(cls + ".desktop") or desktop_app(cls.lower() + ".desktop")
             if info and info.get_icon():
                 names = getattr(info.get_icon(), "get_names", lambda: [])()
                 if names:
