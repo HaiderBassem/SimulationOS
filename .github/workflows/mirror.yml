@@ -70,8 +70,9 @@ jobs:
           [ -n "$iso" ] || { echo "::error::SHA256SUMS lists no ISO"; exit 1; }
           parts=()
           if [ ! -f "dl/$iso" ]; then
-            mapfile -t parts < <(cd dl && ls -1 "$iso".part* | sort -V)
-            [ "${#parts[@]}" -gt 0 ] || { echo "::error::the release has neither $iso nor its parts"; exit 1; }
+            shopt -s nullglob
+            mapfile -t parts < <(cd dl && printf '%s\n' "$iso".part* | sort -V)
+            [ "${#parts[@]}" -gt 0 ] && [ -n "${parts[0]}" ] || { echo "::error::the release has neither $iso nor its parts"; exit 1; }
             (cd dl && cat "${parts[@]}" > "$iso" && rm -f "${parts[@]}")
           fi
           (cd dl && sha256sum -c SHA256SUMS --ignore-missing) | tee check.txt

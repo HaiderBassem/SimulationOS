@@ -88,11 +88,20 @@ jobs:
           grep -q "copy /b $iso.part0+$iso.part1+$iso.part2 $iso" "$t/notes.md"
           # SourceForge mirror, against a local stand-in for frs.sourceforge.net
           mkdir -p "$t/bin" "$t/frs/home/frs/project/simos"
-          real="$(command -v rsync)"
-          printf '%s\n' '#!/bin/bash' 'a=(); s=0' \
-            'for x in "$@"; do [ $s = 1 ] && { s=0; continue; }; [ "$x" = -e ] && { s=1; continue; }; a+=("${x/*@frs.sourceforge.net:/'"$t"'/frs}"); done' \
-            "exec $real \"\${a[@]}\"" > "$t/bin/rsync"
+          cat > "$t/bin/rsync" <<'SHIM'
+          #!/bin/bash
+          # Stand-in for frs.sourceforge.net: drop "-e CMD", map user@host:/path to $FRS_ROOT/path.
+          a=(); s=0
+          for x in "$@"; do
+            if [ "$s" = 1 ]; then s=0; continue; fi
+            if [ "$x" = -e ]; then s=1; continue; fi
+            a+=("${x/*@frs.sourceforge.net:/$FRS_ROOT}")
+          done
+          exec "$REAL_RSYNC" "${a[@]}"
+          SHIM
           chmod +x "$t/bin/rsync"
+          export FRS_ROOT="$t/frs" REAL_RSYNC
+          REAL_RSYNC="$(command -v rsync)"
           url="$(PATH="$t/bin:$PATH" SF_PROJECT=simos SF_USER=u SF_KEY=k ./scripts/mirror-sourceforge.sh "$t/single/$iso" 2026.01.01)"
           [ "$url" = "https://sourceforge.net/projects/simos/files/2026.01.01/$iso/download" ]
           (cd "$t/frs/home/frs/project/simos/2026.01.01" && sha256sum -c SHA256SUMS --ignore-missing | grep -qx "$iso: OK")
