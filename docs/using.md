@@ -50,7 +50,7 @@ have something to say.
 
 | Icon | Click | Right-click |
 |---|---|---|
-| CPU, memory, temperature | system monitor (btop) | |
+| CPU, memory, temperature | command center | every process (btop) |
 | Volume | mute (scroll: volume) | sound settings |
 | Bluetooth | devices | Bluetooth manager |
 | Network | Wi-Fi networks | connection settings |
@@ -110,7 +110,7 @@ Disturb is on.
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
-| Close a frozen app | **Ctrl+Shift+Esc** lists apps by memory use |
+| See why the computer is slow, close a frozen app | **Ctrl+Shift+Esc**: the command center. A verdict first ("Everything is running smoothly", or what needs attention with the evidence and a fix), then processor, memory, storage, battery, graphics and network, then the apps using them most, each with **End** (it asks first) |
 | Files | **Super+E** |
 | A terminal that drops down | **Super+`** |
 

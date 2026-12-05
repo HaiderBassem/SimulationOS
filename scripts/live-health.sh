@@ -171,6 +171,9 @@ run hypr-config      "$HC"'; hc configerrors | grep -v "^[[:space:]]*$" | head -
 run hypr-deprecated  "$HC"'; hc deprecated-config | head -5; hc deprecated-config -j | grep -q "^\[\]$" && echo HYPR_NO_DEPRECATED || echo HYPR_DEPRECATED'
 run hypr-render      "$HC"'; if grep -qE "no renderer for gl formats|Failed to initialize renderer state" /run/user/1000/hypr/*/hyprland.log; then echo HYPR_NO_RENDERER; else echo HYPR_RENDERS; fi; ls /dev/dri'
 run hypr-layers      "$HC"'; hc layers | grep -oE "namespace: (waybar|wallpaper)" | sort -u'
+# Simulation Core: valid JSON from the real machine; health exits 0 or 1.
+run simos-core       'runuser -u liveuser -- simos system --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"memory\"][\"total\"] > 0 and d[\"cpu\"][\"cores\"] > 0" && echo CORE_SYSTEM_OK || echo CORE_SYSTEM_FAIL; runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 simos health --json > /tmp/health.json; rc=$?; python3 -c "import json; json.load(open(\"/tmp/health.json\"))" && [ $rc -le 1 ] && echo CORE_HEALTH_OK || echo "CORE_HEALTH_FAIL rc=$rc"; head -c 600 /tmp/health.json'
+run command-center   "$HC"'; W=$(ls /run/user/1000 | grep -m1 -E "^wayland-[0-9]+$"); runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=$W DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus HYPRLAND_INSTANCE_SIGNATURE=$(ls -t /run/user/1000/hypr | head -1) timeout 30 simos-center >/tmp/center.log 2>&1 & for i in $(seq 60); do hc clients | grep -q "class: os.simulation.CommandCenter" && break; sleep 0.25; done; hc clients | grep -q "class: os.simulation.CommandCenter" && echo CENTER_OPENS || { echo CENTER_NO_WINDOW; tail -5 /tmp/center.log; }' 60
 # The overview and search open as layers on the live desktop, and close again
 # when started a second time (how Super+Tab / Super+D toggle them).
 run layer-tools      "$HC"'; W=$(ls /run/user/1000 | grep -m1 -E "^wayland-[0-9]+$"); as() { runuser -u liveuser -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=$W HYPRLAND_INSTANCE_SIGNATURE=$(ls -t /run/user/1000/hypr | head -1) "$@"; }; for t in overview search; do as timeout 30 simos-$t >/tmp/simos-$t.log 2>&1 & for i in $(seq 60); do hc layers | grep -q "namespace: simos-$t" && break; sleep 0.25; done; if hc layers | grep -q "namespace: simos-$t"; then echo "OPENS_$t"; else echo "NO_LAYER_$t"; tail -5 /tmp/simos-$t.log; fi; as simos-$t; sleep 1.5; hc layers | grep -q "namespace: simos-$t" && echo "STAYS_OPEN_$t" || echo "CLOSES_$t"; done' 120
@@ -208,6 +211,9 @@ assert "liveuser exists"             liveuser       'uid=1000'
 assert "Hyprland running"            hyprland       'Hyprland'
 assert "Hyprland config has no errors" hypr-config  '^HYPR_CONFIG_CLEAN'
 assert "Hyprland config uses no deprecated options" hypr-deprecated '^HYPR_NO_DEPRECATED'
+assert "Simulation Core reports the system" simos-core '^CORE_SYSTEM_OK'
+assert "Simulation Core health check runs"  simos-core '^CORE_HEALTH_OK'
+assert "the command center opens (Ctrl+Shift+Esc)" command-center '^CENTER_OPENS'
 assert "the overview opens (Super+Tab)"  layer-tools '^OPENS_overview'
 assert "the overview closes again"       layer-tools '^CLOSES_overview'
 assert "search opens (Super+D)"          layer-tools '^OPENS_search'
@@ -231,7 +237,7 @@ assert "installer config present"    calamares-cfg  'CALAMARES_CFG_PRESENT'
 assert "installer launcher present"  desktop-entry  'DESKTOP_PRESENT'
 
 printf '\n== diagnostics\n'
-for s in failed-units sessions sddm-journal hypr-journal hypr-config hypr-render hypr-layers layer-tools calamares-libs networkmanager pipewire; do report "$s"; done
+for s in failed-units sessions sddm-journal hypr-journal hypr-config hypr-render hypr-layers layer-tools simos-core command-center calamares-libs networkmanager pipewire; do report "$s"; done
 
 printf '\n'
 if [ "$ERRORS" -gt 0 ]; then

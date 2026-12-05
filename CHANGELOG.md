@@ -7,6 +7,19 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 ## [Unreleased]
 
 ### The desktop
+- **Command center** (Ctrl+Shift+Esc, a click on the bar's CPU, memory or
+  temperature, or *Command Center* in search) — is the computer coping? A
+  verdict in plain words first, then what needs attention with the evidence
+  and what to do, the vital signs (with *pressure*: how long apps waited for
+  the processor or memory, not only how much is used), and the apps using
+  the machine most, each with End (asks first; force only if it hangs). The
+  desktop and your background services are listed but never offered for
+  ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
+  woken to measure it.
+- **Simulation Core** (`simos system`, `simos health`, `--json`): one
+  tested place that reads the machine's state, used by the command center
+  and next by diagnostics, network radar and system history
+  ([docs/core.md](docs/core.md)).
 - **Search** (Super+D) — one box for everything, like Spotlight: apps, open
   windows, the actions of Super+A, every row of Settings ("night light"),
   files in your home folder, sums (`= 1200*0.15`, Enter copies the answer),

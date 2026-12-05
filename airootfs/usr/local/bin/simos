@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""simos - Simulation Core, the SimulationOS system information command.
+
+    simos system [--json] [--no-apps]   CPU, memory and pressure, disks,
+                                        power, temperature, GPUs, traffic, apps
+    simos health [--json]               problems found, with evidence and fixes
+    simos version [--json]
+
+Exit status: 0 ok · 1 a problem was found (health) · 2 usage · 3 not
+available on this machine. The JSON fields are documented in
+/usr/share/doc/simulationos/core.md (docs/core.md in the repository).
+"""
+import json
+import os
+import sys
+
+# /usr/local/bin/../../lib = /usr/lib (and the same inside the repository)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
+
+from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
+from simos import diagnose, system  # noqa: E402
+
+
+def gib(n):
+    return f"{n / 1024 ** 3:.1f} GiB"
+
+
+def rate(n):
+    for unit in ("B/s", "KB/s", "MB/s", "GB/s"):
+        if n < 1000:
+            return f"{n:.0f} {unit}"
+        n /= 1000
+    return f"{n:.0f} TB/s"
+
+
+def print_system(s):
+    c, m = s.cpu, s.memory
+    print(f"CPU      {c.percent:5.1f} %  {c.model}, {c.cores} threads, {c.frequency_mhz:.0f} MHz, "
+          f"load {c.load[0]:.2f} · waiting {c.pressure.some60:.1f} % (last minute)")
+    print(f"Memory   {m.used_percent:5.1f} %  {gib(m.used)} of {gib(m.total)} in use, {gib(m.available)} available"
+          f" · waiting {m.pressure.some60:.1f} %" + (f" · swap {gib(m.swap_used)}" if m.swap_used else ""))
+    for d in s.disks:
+        print(f"Disk     {d.used_percent:5.1f} %  {d.mount}: {gib(d.free)} free of {gib(d.total)} ({d.fstype})")
+    for b in s.power.batteries:
+        extra = f", {b.watts} W" if b.watts else ""
+        if b.hours_left:
+            extra += f", {int(b.hours_left)}:{int(b.hours_left % 1 * 60):02d} left"
+        print(f"Battery  {b.percent:5d} %  {b.status}{extra}" + (f" · health {b.health} %" if b.health else ""))
+    if s.power.profile:
+        print(f"Power    {s.power.profile}" + (" · on mains" if s.power.on_ac else ""))
+    if s.temperatures:
+        t = s.temperatures[0]
+        print(f"Temp     {t.celsius:5.0f} °C {t.label}")
+    for g in s.gpus:
+        state = "awake" if g.awake else "asleep (not woken to measure)"
+        busy = f" · busy {g.percent:.0f} %" if g.percent is not None else ""
+        print(f"GPU      {g.vendor} ({g.driver or 'no driver'}) {state}{busy}")
+    for iface, r in sorted(s.network.items()):
+        if r["rx"] or r["tx"]:
+            print(f"Network  {iface}: ↓ {rate(r['rx'])} ↑ {rate(r['tx'])}")
+    if s.apps:
+        print("\nApps (most active first)")
+        for a in s.apps[:10]:
+            print(f"  {a.percent:5.1f} %  {gib(a.memory):>9}  {a.name} (pid {a.pid}, {len(a.pids)} process{'es' if len(a.pids) != 1 else ''})")
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("--")]
+    flags = {a for a in argv if a.startswith("--")}
+    as_json = "--json" in flags
+    area = args[0] if args else ""
+    if area in ("", "-h", "help") or "--help" in flags:
+        print(__doc__)
+        return OK if area in ("-h", "help") or "--help" in flags else USAGE
+    if area == "version":
+        print(json.dumps({"api": API}) if as_json else f"simos API {API}")
+        return OK
+    if area == "system":
+        s = system.Sampler(with_apps="--no-apps" not in flags).sample()
+        print(json.dumps(s.to_dict(), indent=1)) if as_json else print_system(s)
+        return OK
+    if area == "health":
+        s = system.Sampler().sample()
+        found = diagnose.findings(s)
+        level, sentence = diagnose.verdict(found)
+        if as_json:
+            print(json.dumps({"verdict": level, "summary": sentence,
+                              "findings": [diagnose.to_dict(f) for f in found]}, indent=1))
+        else:
+            print(sentence)
+            for f in found:
+                print(f"\n[{f.severity}] {f.title}\n  {f.detail}")
+                if f.cause:
+                    print(f"  Probable cause ({f.confidence}): {f.cause}")
+                for e in f.evidence:
+                    print(f"  · {e}")
+                for a in f.actions:
+                    print(f"  → {a.label}" + (" (administrator)" if a.needs_admin else "") +
+                          (f": {a.changes}" if a.changes else ""))
+        return PROBLEM_FOUND if level != "ok" else OK
+    print(f"simos: unknown area '{area}'. Try: simos --help", file=sys.stderr)
+    return USAGE
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)

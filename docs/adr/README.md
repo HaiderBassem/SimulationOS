@@ -29,3 +29,5 @@ Status values: `accepted` · `provisional` (right for now, revisit later) ·
 | [0019](0019-simos-desktop-suite.md) | The desktop is a set of small `simos-*` commands | accepted |
 | [0020](0020-notification-center.md) | A notification center instead of popups only | accepted |
 | [0021](0021-settings-app.md) | A Settings app over `simos.conf` | accepted |
+| [0022](0022-simulation-core.md) | Simulation Core: a shared library and one command, not a daemon | accepted |
+| [0023](0023-system-snapshots.md) | System snapshots with Snapper on Btrfs | open |

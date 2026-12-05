@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""SimulationOS command center: is the computer coping, and what is it doing?
+
+    simos-center              open it (Ctrl+Shift+Esc, the bar's CPU and
+                              memory, "Command center" in Super+D or Super+A)
+    simos-center --end PID    ask the app PID leads to quit (used by the
+                              health check's "Close ..." action)
+
+From the top: a verdict in plain words, then what needs attention (with the
+evidence and what to do), the machine's vital signs, and the apps using it
+most. Everything comes from Simulation Core (`simos system`, `simos health`).
+It only updates while you can see it.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
+from simos import diagnose, system  # noqa: E402
+
+REFRESH_MS = 2000          # while visible
+UNITS_EVERY = 15           # refreshes between failed-unit checks (systemctl)
+APPS_SHOWN = 8
+
+
+def gib(n):
+    if n < 1024 ** 3:
+        return f"{n / 1024 ** 2:.0f} MiB"
+    return f"{n / 1024 ** 3:.1f} GiB"
+
+
+def rate(n):
+    for unit in ("B/s", "KB/s", "MB/s", "GB/s"):
+        if n < 1000:
+            return f"{n:.0f} {unit}"
+        n /= 1000
+    return f"{n:.0f} TB/s"
+
+
+def owned_by_me(pid):
+    try:
+        return os.stat(f"/proc/{pid}").st_uid == os.getuid()
+    except OSError:
+        return False
+
+
+def end_app(pid, force=False):
+    """SIGTERM (or SIGKILL) to an app you own. Returns an error or None."""
+    if pid <= 1 or not owned_by_me(pid):
+        return "That is not one of your apps."
+    try:
+        os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        return None                        # already gone: that is what we wanted
+    except PermissionError:
+        return "That is not one of your apps."
+    return None
+
+
+if len(sys.argv) > 2 and sys.argv[1] == "--end":
+    try:
+        error = end_app(int(sys.argv[2]))
+    except ValueError:
+        error = "usage: simos-center --end PID"
+    if error:
+        print(f"simos-center: {error}", file=sys.stderr)
+    sys.exit(1 if error else 0)
+if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+    print(__doc__)
+    sys.exit(0)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("GioUnix", "2.0")
+from gi.repository import Adw, Gdk, Gio, GioUnix, GLib, Gtk  # noqa: E402
+
+APP_ID = "os.simulation.CommandCenter"
+CSS = """
+.verdict { padding: 18px 20px; border-radius: 16px; }
+.verdict.ok { background: alpha(@success_color, 0.14); }
+.verdict.warning { background: alpha(@warning_color, 0.16); }
+.verdict.problem { background: alpha(@error_color, 0.16); }
+.verdict-title { font-size: 1.35em; font-weight: 700; }
+.evidence { font-family: monospace; font-size: 0.9em; }
+.figure { font-variant-numeric: tabular-nums; }
+levelbar.meter { min-width: 120px; }
+levelbar.meter block { min-height: 6px; border-radius: 3px; }
+"""
+
+
+def hypr(what):
+    try:
+        return json.loads(subprocess.run(["hyprctl", what, "-j"], capture_output=True, text=True,
+                                         timeout=2).stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def windows_by_pid(clients):
+    """{pid: (class, title)} for every window, to name apps as you see them."""
+    return {c.get("pid"): (c.get("class", ""), c.get("title", "")) for c in clients or [] if c.get("pid")}
+
+
+def shown_on_a_monitor(pid):
+    """Is this process's window on a workspace some monitor shows? Hyprland
+    does not mark windows on hidden workspaces as suspended, so ask it.
+    Unknown (no Hyprland) counts as shown."""
+    clients, monitors = hypr("clients"), hypr("monitors")
+    if clients is None or monitors is None:
+        return True
+    mine = [c for c in clients if c.get("pid") == pid]
+    if not mine:
+        return True
+    shown = set()
+    for m in monitors:
+        shown.add(m.get("activeWorkspace", {}).get("name"))
+        shown.add(m.get("specialWorkspace", {}).get("name"))
+    return any(c.get("workspace", {}).get("name") in shown for c in mine)
+
+
+_desktop_cache = {}
+
+
+def desktop_app(desktop_id):
+    """The app with this .desktop id, or None (PyGObject raises instead of
+    returning NULL when there is none)."""
+    try:
+        return GioUnix.DesktopAppInfo.new(desktop_id)
+    except TypeError:
+        return None
+
+
+def desktop_info(cls):
+    """(name, icon name) of the app a window class belongs to."""
+    if cls in _desktop_cache:
+        return _desktop_cache[cls]
+    info = None
+    for cand in (cls, cls.lower(), cls.split(".")[-1].lower()):
+        if cand:
+            info = desktop_app(cand + ".desktop")
+            if info:
+                break
+    if info is None and cls:
+        for group in Gio.DesktopAppInfo.search(cls) or []:
+            if group:
+                info = desktop_app(group[0])
+                break
+    name, icon = cls, "application-x-executable"
+    if info:
+        name = info.get_display_name() or cls
+        gicon = info.get_icon()
+        if gicon is not None and hasattr(gicon, "get_names"):
+            icon = gicon.get_names()[0]
+    _desktop_cache[cls] = (name, icon)
+    return name, icon
+
+
+class Meter(Adw.ActionRow):
+    """A vital sign: title, a sentence, a value and a bar."""
+
+    def __init__(self, title, icon):
+        super().__init__(title=title, icon_name=icon)
+        self.value = Gtk.Label(css_classes=["figure", "dim-label"], valign=Gtk.Align.CENTER)
+        self.bar = Gtk.LevelBar(min_value=0, max_value=100, valign=Gtk.Align.CENTER, css_classes=["meter"])
+        self.bar.add_offset_value("low", 60)
+        self.bar.add_offset_value("high", 85)
+        self.bar.add_offset_value("full", 100)
+        self.add_suffix(self.value)
+        self.add_suffix(self.bar)
+
+    def show(self, subtitle, value, percent=None):
+        self.set_subtitle(subtitle)
+        self.value.set_label(value)
+        self.bar.set_visible(percent is not None)
+        if percent is not None:
+            self.bar.set_value(max(0.0, min(100.0, percent)))
+
+
+class AppRow(Adw.ActionRow):
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        self.app = None
+        self.icon = Gtk.Image(pixel_size=32)
+        self.add_prefix(self.icon)
+        self.figures = Gtk.Label(css_classes=["figure", "dim-label"], valign=Gtk.Align.CENTER)
+        self.add_suffix(self.figures)
+        self.end = Gtk.Button(icon_name="window-close-symbolic", valign=Gtk.Align.CENTER,
+                              css_classes=["flat", "circular"], tooltip_text="End this app")
+        self.end.connect("clicked", lambda _b: self.window.confirm_end(self.app, self.get_title()))
+        self.add_suffix(self.end)
+
+    def update(self, app, wins):
+        self.app = app
+        cls, title = next(((c, t) for pid, (c, t) in wins.items() if pid in app.pids), ("", ""))
+        if cls:
+            name, icon = desktop_info(cls)
+        else:
+            name, icon = app.name, "application-x-executable-symbolic"
+        if app.kind == "desktop":
+            name, icon, title = app.name, "user-desktop-symbolic", "Hyprland, the bar, notifications and helpers"
+        elif app.kind == "service":
+            name, icon, title = app.name, "system-run-symbolic", "Sound, portals, D-Bus and other services of yours"
+        self.set_title(GLib.markup_escape_text(name))
+        procs = f"{len(app.pids)} process{'es' if len(app.pids) != 1 else ''}"
+        self.set_subtitle(GLib.markup_escape_text(f"{title} · {procs}" if title else procs))
+        self.icon.set_from_icon_name(icon)
+        self.figures.set_label(f"{app.percent:4.0f} %   {gib(app.memory)}")
+        self.end.set_visible(app.kind == "app")
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Command center", default_width=720, default_height=820)
+        self.sampler = system.Sampler()
+        self.busy = False
+        self.ticks = 0
+        self.unit_findings = []
+        self.app_rows = []
+
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh now (Ctrl+R)")
+        refresh.connect("clicked", lambda _b: self.refresh(force_units=True))
+        header.pack_start(refresh)
+        menu = Gio.Menu()
+        menu.append("All processes (btop)", "app.btop")
+        menu.append("Full health check", "app.doctor")
+        menu.append("Power & battery settings", "app.power")
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
+                                       tooltip_text="More"))
+        view.add_top_bar(header)
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=18, margin_bottom=24,
+                       margin_start=18, margin_end=18)
+        clamp = Adw.Clamp(maximum_size=760, child=page)
+        view.set_content(Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        self.set_content(view)
+
+        # 1. The verdict
+        self.verdict = Gtk.Box(spacing=16, css_classes=["verdict", "ok"])
+        self.verdict_icon = Gtk.Image(pixel_size=40, valign=Gtk.Align.CENTER)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        self.verdict_title = Gtk.Label(xalign=0, wrap=True, css_classes=["verdict-title"])
+        self.verdict_sub = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        text.append(self.verdict_title)
+        text.append(self.verdict_sub)
+        self.verdict.append(self.verdict_icon)
+        self.verdict.append(text)
+        page.append(self.verdict)
+        self.set_verdict("ok", "Looking at your computer…", "")
+
+        # 2. What needs attention (only when something does)
+        self.attention = Adw.PreferencesGroup(title="Needs attention", visible=False)
+        page.append(self.attention)
+        self.attention_rows = []
+
+        # 3. Vital signs
+        vitals = Adw.PreferencesGroup(title="Now")
+        self.cpu = Meter("Processor", "computer-symbolic")
+        self.mem = Meter("Memory", "media-flash-symbolic")
+        self.disk = Meter("Storage", "drive-harddisk-symbolic")
+        self.battery = Meter("Battery", "battery-symbolic")
+        self.gpu = Meter("Graphics", "video-display-symbolic")
+        self.net = Meter("Network", "network-transmit-receive-symbolic")
+        for row in (self.cpu, self.mem, self.disk, self.battery, self.gpu, self.net):
+            vitals.add(row)
+        page.append(vitals)
+
+        # 4. Apps
+        self.apps_group = Adw.PreferencesGroup(title="Apps", description="Most active first · processor share of all cores, and memory")
+        page.append(self.apps_group)
+        for _ in range(APPS_SHOWN):
+            row = AppRow(self)
+            row.set_visible(False)
+            self.apps_group.add(row)
+            self.app_rows.append(row)
+
+        keys = Gtk.ShortcutController()
+        keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>r"),
+                                           Gtk.CallbackAction.new(lambda *_: self.refresh(force_units=True) or True)))
+        keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>w|Escape"),
+                                           Gtk.CallbackAction.new(lambda *_: self.close() or True)))
+        self.add_controller(keys)
+
+        self.refresh(force_units=True)
+        self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
+        self.connect("close-request", self.on_close)
+
+    # ── refresh ────────────────────────────────────────────────────────────
+    def visible_to_user(self):
+        surface = self.get_surface()
+        if surface is None or not self.get_mapped():
+            return False
+        if surface.get_state() & (Gdk.ToplevelState.SUSPENDED | Gdk.ToplevelState.MINIMIZED):
+            return False
+        return shown_on_a_monitor(os.getpid())
+
+    def tick(self):
+        if self.visible_to_user():
+            self.refresh()
+        return True
+
+    def refresh(self, force_units=False):
+        if self.busy:
+            return
+        self.busy = True
+        self.ticks += 1
+        check_units = force_units or self.ticks % UNITS_EVERY == 0
+
+        def work():
+            try:
+                snap = self.sampler.sample(warmup=0.3, slow=(self.ticks % 5 == 1) or force_units)
+                units = diagnose.failed_units() if check_units else None
+                wins = windows_by_pid(hypr("clients"))
+                GLib.idle_add(self.show, snap, units, wins)
+            except Exception as e:  # noqa: BLE001 - show it, keep the window
+                GLib.idle_add(self.failed, str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def failed(self, message):
+        self.busy = False
+        self.set_verdict("warning", "Could not read the system state", message)
+        return False
+
+    def show(self, s, units, wins):
+        self.busy = False
+        if s.disks:
+            self.last_disks = s.disks
+        else:
+            s.disks = getattr(self, "last_disks", [])
+        if s.power.profile is None:
+            s.power.profile = getattr(self, "last_profile", None)
+        self.last_profile = s.power.profile
+        if units is not None:
+            self.unit_findings = units
+        found = sorted(diagnose.findings(s, units=False) + self.unit_findings,
+                       key=lambda f: diagnose.ORDER.get(f.severity, 9))
+        level, sentence = diagnose.verdict(found)
+        sub = {"ok": "Nothing is waiting for the processor, memory or disk."}.get(level, "")
+        if level != "ok" and found and found[0].cause:
+            sub = f"Probably: {found[0].cause}."
+        self.set_verdict(level, sentence, sub)
+        self.show_findings(found)
+        self.show_vitals(s)
+        me = os.getpid()
+        shown = [a for a in s.apps if (a.memory or a.percent) and me not in a.pids][:APPS_SHOWN]
+        for row, app in zip(self.app_rows, shown):
+            row.update(app, wins)
+            row.set_visible(True)
+        for row in self.app_rows[len(shown):]:
+            row.set_visible(False)
+        return False
+
+    def set_verdict(self, level, title, sub):
+        for c in ("ok", "warning", "problem"):
+            self.verdict.remove_css_class(c)
+        self.verdict.add_css_class(level if level in ("ok", "warning", "problem") else "ok")
+        self.verdict_icon.set_from_icon_name({"ok": "emblem-ok-symbolic", "warning": "dialog-warning-symbolic",
+                                              "problem": "dialog-error-symbolic"}.get(level, "emblem-ok-symbolic"))
+        self.verdict_title.set_label(title)
+        self.verdict_sub.set_label(sub)
+        self.verdict_sub.set_visible(bool(sub))
+
+    def show_findings(self, found):
+        shown = [f for f in found if f.severity != diagnose.INFO] + [f for f in found if f.severity == diagnose.INFO]
+        key = [(f.id, f.title, tuple(f.evidence)) for f in shown]
+        if key == getattr(self, "findings_key", None):
+            return
+        self.findings_key = key
+        for row in self.attention_rows:
+            self.attention.remove(row)
+        self.attention_rows = []
+        for f in shown:
+            row = Adw.ExpanderRow(title=GLib.markup_escape_text(f.title),
+                                  subtitle=GLib.markup_escape_text(f.detail),
+                                  icon_name={"problem": "dialog-error-symbolic", "warning": "dialog-warning-symbolic"}
+                                  .get(f.severity, "dialog-information-symbolic"))
+            if f.cause:
+                row.add_row(Adw.ActionRow(title="Probable cause" if f.confidence != diagnose.VERIFIED else "Cause",
+                                          subtitle=GLib.markup_escape_text(f"{f.cause} ({f.confidence})")))
+            evidence = Gtk.Label(label="\n".join(f.evidence), xalign=0, wrap=True, selectable=True,
+                                 css_classes=["evidence", "dim-label"], margin_top=8, margin_bottom=8,
+                                 margin_start=12, margin_end=12)
+            row.add_row(Adw.PreferencesRow(child=evidence, activatable=False, title="Evidence"))
+            for a in f.actions:
+                act = Adw.ActionRow(title=GLib.markup_escape_text(a.label),
+                                    subtitle=GLib.markup_escape_text(a.changes + (" · asks for your password"
+                                                                                  if a.needs_admin else "")))
+                btn = Gtk.Button(label="Do it", valign=Gtk.Align.CENTER)
+                btn.connect("clicked", lambda _b, cmd=a.command, label=a.label: self.run_action(cmd, label))
+                act.add_suffix(btn)
+                row.add_row(act)
+            self.attention.add(row)
+            self.attention_rows.append(row)
+        self.attention.set_visible(bool(shown))
+
+    def show_vitals(self, s):
+        c, m = s.cpu, s.memory
+        temp = f" · {s.temperatures[0].celsius:.0f} °C" if s.temperatures else ""
+        waiting = "nothing waiting" if c.pressure.some60 < 5 else f"tasks waited {c.pressure.some60:.0f} % of the last minute"
+        self.cpu.show(f"{c.cores} threads · {c.frequency_mhz / 1000:.1f} GHz{temp} · {waiting}", f"{c.percent:.0f} %",
+                      c.percent)
+        mwait = "no waiting" if m.pressure.some60 < 1 else f"apps waited {m.pressure.some60:.0f} % of the last minute"
+        swap = f" · {gib(m.swap_used)} in {'compressed ' if m.zram else ''}swap" if m.swap_used > 64 * 1024 ** 2 else ""
+        self.mem.show(f"{gib(m.used)} of {gib(m.total)} in use · {mwait}{swap}", f"{m.used_percent:.0f} %",
+                      m.used_percent)
+        if s.disks:
+            root = next((d for d in s.disks if d.mount == "/"), s.disks[0])
+            more = f" · {len(s.disks) - 1} more" if len(s.disks) > 1 else ""
+            self.disk.show(f"{gib(root.free)} free of {gib(root.total)} on {root.mount}{more}",
+                           f"{root.used_percent:.0f} %", root.used_percent)
+        bats = s.power.batteries
+        self.battery.set_visible(bool(bats))
+        if bats:
+            b = bats[0]
+            bits = [b.status.lower()]
+            if b.hours_left:
+                bits.append(f"{int(b.hours_left)} h {int(b.hours_left % 1 * 60):02d} min "
+                            f"{'left' if b.status == 'Discharging' else 'to full'}")
+            if b.watts:
+                bits.append(f"{b.watts:.1f} W")
+            if s.power.profile:
+                bits.append(s.power.profile.replace("-", " "))
+            if b.health:
+                bits.append(f"health {b.health} %")
+            self.battery.show(" · ".join(bits), f"{b.percent} %", b.percent)
+        gpus = [f"{g.vendor} {'busy ' + format(g.percent, '.0f') + ' %' if g.percent is not None else ('active' if g.awake else 'asleep')}"
+                for g in s.gpus]
+        self.gpu.set_visible(bool(s.gpus))
+        self.gpu.show(" · ".join(gpus), "")
+        rx = sum(r["rx"] for r in s.network.values())
+        tx = sum(r["tx"] for r in s.network.values())
+        self.net.show(f"↓ {rate(rx)}  ↑ {rate(tx)}", "")
+
+    # ── actions ────────────────────────────────────────────────────────────
+    def run_action(self, cmd, label):
+        if cmd[:2] == ["simos-center", "--end"]:
+            app = next((r.app for r in self.app_rows if r.app and str(r.app.pid) == cmd[2]), None)
+            if app:
+                self.confirm_end(app, app.name)
+            return
+        try:
+            subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            self.toast(f"Could not run “{label}”: {e.strerror}")
+
+    def confirm_end(self, app, name):
+        if app is None:
+            return
+        d = Adw.AlertDialog(heading=f"End {name}?",
+                            body="It is asked to quit, as if you closed it. Work you have not saved in it may be lost.")
+        d.add_response("cancel", "Cancel")
+        d.add_response("end", "End")
+        d.set_response_appearance("end", Adw.ResponseAppearance.DESTRUCTIVE)
+        d.set_default_response("cancel")
+        d.connect("response", lambda _d, r: r == "end" and self.end(app, name))
+        d.present(self)
+
+    def end(self, app, name, force=False):
+        error = end_app(app.pid, force)
+        if error:
+            self.toast(error)
+            return
+        if not force:
+            GLib.timeout_add(5000, self.check_ended, app, name)
+        self.toast(f"{'Forced' if force else 'Asked'} {name} to quit")
+        GLib.timeout_add(600, lambda: self.refresh() or False)
+
+    def check_ended(self, app, name):
+        if os.path.exists(f"/proc/{app.pid}"):
+            d = Adw.AlertDialog(heading=f"{name} is not responding",
+                                body="Force it to quit? Anything it has not saved is lost.")
+            d.add_response("wait", "Wait")
+            d.add_response("force", "Force quit")
+            d.set_response_appearance("force", Adw.ResponseAppearance.DESTRUCTIVE)
+            d.connect("response", lambda _d, r: r == "force" and self.end(app, name, force=True))
+            d.present(self)
+        return False
+
+    def toast(self, text):
+        if not hasattr(self, "overlay"):
+            content = self.get_content()
+            self.set_content(None)
+            self.overlay = Adw.ToastOverlay(child=content)
+            self.set_content(self.overlay)
+        self.overlay.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=4))
+
+    def on_close(self, *_):
+        GLib.source_remove(self.timer)
+        return False
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.win = None
+        for name, cmd in (("btop", ["kitty", "--class", "btop", "-e", "btop"]),
+                          ("doctor", ["kitty", "--class", "simos-doctor", "--hold", "-e", "simos-doctor"]),
+                          ("power", ["simos-settings", "power"])):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, c=cmd: subprocess.Popen(
+                c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            self.add_action(action)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def do_activate(self):
+        if self.win is None:
+            self.win = Window(self)
+        self.win.present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run([sys.argv[0]]))
