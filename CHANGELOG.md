@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Scenarios**: Backend, Frontend, Writing and System administration
+  (Super+D → "Scenario"). One step opens the apps where they belong, starts
+  a focus profile and sets the desktop mode, after showing you what it will
+  do; "Leave the scenario" puts it all back and closes nothing.
 - **Workspace layouts**: save which app is on which workspace (Super+D →
   "Save the workspace layout") and bring it back later. Missing apps open
   on their workspace without taking focus; your open windows are never

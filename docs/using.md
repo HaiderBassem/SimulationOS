@@ -113,6 +113,7 @@ Disturb is on.
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
 | Find out why the internet does not work | Super+D → "internet", or Ctrl+Shift+Esc → *Connection*: each step (Wi-Fi, address, router, DNS, internet, sign-in page) with the first broken one and its fix; in a terminal: `simos network` |
+| Set up for a kind of work (Backend, Frontend, Writing, System administration) | Super+D → "Scenario": it shows what it will start and change, then applies it if you choose *Apply*; missing apps are listed with the command to install them. Super+D → "Leave the scenario" puts the focus session and the mode back and closes nothing. Your own: `~/.config/simulationos/scenarios.conf`; in a terminal: `simos scenario` |
 | Keep an arrangement of apps and workspaces | Super+D → "Save the workspace layout" (give it a name); later Super+D → "Restore a workspace layout". Apps that are missing are started on their workspace without taking focus; windows you already have open are never closed or moved. In a terminal: `simos workspaces save NAME`, `simos workspaces restore NAME --dry-run` to see first |
 | Change the icons, the mouse pointer or the interface font | Settings → Appearance → *Icons, pointer and text* (apps and the desktop change at once; Papirus keeps following light and dark) |
 | Go back to the previous theme | Settings → Appearance → *Undo*, or Super+D → "undo theme"; in a terminal: `simos-theme undo` (the last 5 changes are kept) |

@@ -37,6 +37,11 @@ actions() {
 󰚰  Update the system	simos-update	System	Install the waiting updates
 󰕌  Undo an update	simos-update undo	System	Put back the versions from before an update
 󰓅  Health check	kitty --class simos-doctor --title "SimulationOS doctor" -e bash -c 'simos-doctor; echo; read -rsn1 -p "Press any key to close"'	System	Every check, with how to fix what it finds
+󱂬  Scenario: Backend	simos-scenario apply backend	Session	Two terminals and the browser; the Coding focus profile
+󱂬  Scenario: Frontend	simos-scenario apply frontend	Session	Editor, terminal and browser; the Coding focus profile
+󱂬  Scenario: Writing	simos-scenario apply writing	Session	An editor and a PDF viewer; Deep work
+󱂬  Scenario: System administration	simos-scenario apply sysadmin	Session	Terminal, system monitor and file manager
+󱂬  Leave the scenario	simos-scenario leave	Session	Puts the focus session and the mode back; closes nothing
 󰕰  Save the workspace layout	simos-workspaces save	Session	Which app is on which workspace and monitor
 󰕰  Restore a workspace layout	simos-workspaces restore	Session	Start what is missing, where it was; your windows stay put
 󰍛  Memory: close an app	simos-memory close	System	Apps by memory use; close one

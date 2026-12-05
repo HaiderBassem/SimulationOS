@@ -15,6 +15,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     boot.py                    boot timings, phase by phase
     focus.py                   focus profiles: parsed and validated
     workspaces.py              workspace layouts: save and restore
+    scenarios.py               scenarios: a setup for a kind of work
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -170,6 +171,30 @@ on, reconnect, open the sign-in page, check again). The Command Center shows
 it under *Connection*, checked when it opens, when NetworkManager reports a
 change (`nmcli monitor`, so no polling) and on Ctrl+R; `simos-center
 --network` opens it expanded (search: "Why doesn't the internet work").
+
+## Scenarios: `simos scenario`
+
+```
+simos scenario [list] [--json]
+simos scenario apply NAME [--yes] [--json]   without --yes: only shows what it would do
+simos scenario leave
+```
+
+A scenario (`/etc/xdg/simulationos/scenarios.conf`; a section in
+`~/.config/simulationos/scenarios.conf` replaces one) names `windows`
+(`WORKSPACE:APP`, the same app twice for two windows), `install` (packages
+offered when one of those apps is missing: `sudo pacman -S --needed …` is
+shown, never run), a `focus` profile and a desktop `mode`.
+
+Applying turns the windows into a workspace layout and restores it (same
+rules as `simos workspaces restore`: installed apps only, open windows left
+alone, terminal apps in kitty), starts the focus profile and sets the mode,
+and records in `$XDG_RUNTIME_DIR/simulationos/scenario.json` what it
+changed. Leaving stops that focus session (which puts its own changes back)
+and restores the mode from before; no window is closed. Applying another
+scenario leaves the current one first.
+
+Not in this version: an environment for a scenario's terminals.
 
 ## Workspace layouts: `simos workspaces`
 

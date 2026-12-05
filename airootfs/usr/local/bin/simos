@@ -16,6 +16,9 @@
     simos workspaces restore NAME [--dry-run] [--json]
                                         start what is missing, where it was;
                                         never closes or moves your windows
+    simos scenario [list] [--json]      setups for a kind of work (Backend, Writing...)
+    simos scenario apply NAME [--yes]   what it will change; with --yes, do it
+    simos scenario leave                put back what it changed (closes nothing)
     simos boot [--json]                 how long the last boots took: firmware,
                                         boot loader, kernel, initrd, userspace
     simos config check [--json]         is your simos.conf valid?
@@ -35,7 +38,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 
 from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
-from simos import boot, config, diagnose, focus, history, network, system, workspaces  # noqa: E402
+from simos import boot, config, diagnose, focus, history, network, scenarios, system, workspaces  # noqa: E402
 
 
 def gib(n):
@@ -228,6 +231,8 @@ def main(argv):
             for p in profiles.values():
                 print(f"{p.id:<12} {p.name:<12} {p.about}")
         return OK
+    if area == "scenario":
+        return scenario_cmd(args[1:], flags, as_json)
     if area == "workspaces":
         return workspaces_cmd(args[1:], flags, as_json)
     if area == "boot":
@@ -257,6 +262,85 @@ def main(argv):
         return config_cmd(args[1:], as_json)
     print(f"simos: unknown area '{area}'. Try: simos --help", file=sys.stderr)
     return USAGE
+
+
+def _mode_now():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    try:
+        with open(os.path.join(state, "simulationos", "mode")) as f:
+            return f.read().strip() or "cosy"
+    except OSError:
+        return "cosy"
+
+
+def _quiet(*cmd):
+    import subprocess
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 1
+
+
+def scenario_cmd(args, flags, as_json):
+    found, problems = scenarios.load()
+    for pr in problems:
+        print(f"simos scenario: {pr}", file=sys.stderr)
+    verb = args[0] if args else "list"
+    if verb == "list":
+        cur = scenarios.current()
+        if as_json:
+            print(json.dumps({"scenarios": [vars(x) for x in found.values()], "active": cur,
+                              "problems": problems}, indent=1))
+        else:
+            for x in found.values():
+                mark = "  (active)" if cur and cur.get("scenario") == x.id else ""
+                print(f"{x.id:<10} {x.name:<22} {x.about}{mark}")
+        return OK
+    if verb == "leave":
+        cur = scenarios.current()
+        if not cur:
+            print("No scenario is active.")
+            return OK
+        if cur.get("focus_started"):
+            _quiet("simos-focus", "stop")
+        if cur.get("mode_before") in scenarios.MODES:
+            _quiet("simos-mode", cur["mode_before"])
+        scenarios.forget()
+        print(f"Left {cur.get('name', cur.get('scenario'))}: the focus session and the mode are back as they were; "
+              "every window stays open.")
+        return OK
+    if verb != "apply" or len(args) < 2 or args[1] not in found:
+        print("usage: simos scenario [list | apply NAME [--yes] | leave]  (names: "
+              + ", ".join(found) + ")", file=sys.stderr)
+        return USAGE
+    s = found[args[1]]
+    clients, monitors = workspaces.hypr("clients"), workspaces.hypr("monitors")
+    if clients is None or monitors is None:
+        print("simos scenario: Hyprland is not running (hyprctl did not answer)", file=sys.stderr)
+        return 3
+    mode_before = _mode_now()
+    p = scenarios.plan(s, clients, monitors, workspaces.installed_apps(), mode_before)
+    if "--yes" not in flags:
+        if as_json:
+            print(json.dumps({"scenario": s.id, "windows": [vars(x) for x in p.windows], "focus": p.focus,
+                              "mode": p.mode, "install": p.install}, indent=1))
+        else:
+            print(f"{s.name} would:")
+            for line in p.lines():
+                print("  " + line)
+            print(f"Apply it: simos scenario apply {s.id} --yes")
+        return OK
+    if scenarios.current():
+        _quiet("simos", "scenario", "leave")
+    workspaces.run_plan(p.windows)
+    focus_started = bool(p.focus) and _quiet("simos-focus", "profile", p.focus) == 0
+    mode_set = bool(p.mode) and _quiet("simos-mode", p.mode) == 0
+    scenarios.record(s, mode_before, mode_set, focus_started)
+    print(f"{s.name}:")
+    for line in p.lines():
+        print("  " + line)
+    print("Leave it with: simos scenario leave")
+    return PROBLEM_FOUND if any(x.result in ("no-window", "failed") for x in p.windows) else OK
 
 
 def workspaces_cmd(args, flags, as_json):

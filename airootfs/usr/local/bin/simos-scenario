@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SimulationOS scenarios from the desktop (Super+D → "Scenario: ...").
+#
+#   simos-scenario apply NAME   show what it will change, then apply it if you say so
+#   simos-scenario leave        put back what it changed (closes nothing)
+#
+# The work is done by `simos scenario` (simos --help); scenarios are in
+# /etc/xdg/simulationos/scenarios.conf (yours: ~/.config/simulationos/).
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+case "${1:-}" in
+    apply)
+        name="${2:-}"
+        case "$name" in ''|*[!a-z0-9-]*) echo "simos-scenario: scenario names use a-z, 0-9 and -" >&2; exit 2 ;; esac
+        plan="$(simos scenario apply "$name" 2>&1)" || { notify-send -a SimulationOS -i dialog-warning "Scenario" "$plan"; exit 1; }
+        mapfile -t lines < <(sed '$d' <<<"$plan")          # the last line is the CLI hint
+        choice="$(printf '%s\n' "  Apply" "  Cancel" "${lines[@]}" |
+                  wofi --dmenu --prompt "${lines[0]%:}?" --width 640 --lines $(( ${#lines[@]} + 3 )) --cache-file /dev/null)" || exit 0
+        [ "$choice" = "  Apply" ] || exit 0
+        out="$(simos scenario apply "$name" --yes 2>&1)"
+        notify-send -a SimulationOS -i view-grid-symbolic "$(head -1 <<<"$out")" "$(sed '1d;$d' <<<"$out" | sed 's/^  //' | head -10)" ;;
+    leave)
+        notify-send -a SimulationOS -i view-grid-symbolic "Scenario" "$(simos scenario leave 2>&1)" ;;
+    -h|--help) sed -n '2,8s/^# \{0,1\}//p' "$0" ;;
+    *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

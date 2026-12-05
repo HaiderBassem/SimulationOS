@@ -46,7 +46,7 @@ SYSTEM_PATHS=(
     usr/local/bin/simos-island usr/local/bin/simos-overview usr/local/bin/simos-search
     usr/local/bin/simos-prayer usr/local/bin/simos-screenshot usr/local/bin/simos-session
     usr/local/bin/simos-theme usr/local/bin/simos-update usr/local/bin/simos-wallpaper
-    usr/local/bin/simos-welcome usr/local/bin/simos-wifi usr/local/bin/simos-workspaces
+    usr/local/bin/simos-welcome usr/local/bin/simos-wifi usr/local/bin/simos-workspaces usr/local/bin/simos-scenario
     # Files, not the directory: a local build stages calamares-compat/ there.
     usr/lib/simulationos/common.sh usr/lib/simulationos/setup-root
     usr/lib/simulationos/charge-limit-setup usr/lib/simulationos/gpu-fallback
@@ -65,6 +65,7 @@ SYSTEM_PATHS=(
     etc/fish/conf.d/simulationos.fish
     etc/xdg/simulationos/simos.conf
     etc/xdg/simulationos/focus-profiles.conf
+    etc/xdg/simulationos/scenarios.conf
     etc/xdg/fastfetch/config.jsonc
     etc/xdg/mimeapps.list
     etc/fonts/conf.d/65-simulationos-arabic.conf

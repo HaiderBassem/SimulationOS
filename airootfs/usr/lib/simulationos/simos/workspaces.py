@@ -53,6 +53,7 @@ class App:
     exec: str
     wm_class: str = ""
     name: str = ""
+    terminal: bool = False           # Terminal=true: runs inside kitty (SimulationOS's terminal)
 
 
 def _read_desktop(path):
@@ -89,7 +90,8 @@ def installed_apps(dirs=None) -> Dict[str, App]:
                 e = _read_desktop(os.path.join(root, n))
                 if not e or e.get("Type") != "Application" or not e.get("Exec") or e.get("Hidden") == "true":
                     continue
-                apps[app_id] = App(app_id, e["Exec"], e.get("StartupWMClass", ""), e.get("Name", ""))
+                apps[app_id] = App(app_id, e["Exec"], e.get("StartupWMClass", ""), e.get("Name", ""),
+                                   e.get("Terminal", "").lower() == "true")
     return apps
 
 
@@ -113,7 +115,8 @@ def command(app: App) -> str:
     """The app's Exec line without field codes (%u, %F...), as one shell
     string for Hyprland; it comes from the installed .desktop file."""
     parts = [p for p in shlex.split(app.exec) if not FIELD_CODE.fullmatch(p)]
-    return " ".join(shlex.quote(FIELD_CODE.sub("", p)) for p in parts if FIELD_CODE.sub("", p))
+    cmd = " ".join(shlex.quote(FIELD_CODE.sub("", p)) for p in parts if FIELD_CODE.sub("", p))
+    return f"kitty -e {cmd}" if app.terminal else cmd
 
 
 # ── save ────────────────────────────────────────────────────────────────────
@@ -274,10 +277,12 @@ def run_plan(steps, run=subprocess.run, clients=None, sleep=time.sleep, wait=WAI
 
 
 def report(steps) -> List[str]:
-    words = {"launch": "started", "already-open": "already open", "not-installed": "not installed",
+    words = {"launch": "start", "already-open": "already open", "not-installed": "not installed",
              "monitor-missing": "monitor missing", "invalid": "skipped", "name": "workspace"}
     out = []
     for s in steps:
+        if s.kind == "launch" and s.result:
+            words["launch"] = "started"
         what = s.app or f"workspace {s.workspace}"
         res = {"placed": f"on workspace {s.workspace}", "no-window": f"opened no window in {WAIT:g} s",
                "sent": "", "failed": "Hyprland did not answer"}.get(s.result, s.result)
