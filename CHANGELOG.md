@@ -16,6 +16,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Focus profiles**: Deep work, Coding, Reading, Meeting and Presenting
+  (Super+D → "focus", or Settings → Notifications). Each one sets Do Not
+  Disturb, the desktop mode and the length, and can switch workspace and
+  open apps; stopping it puts the mode and workspace back and never closes
+  anything. Make your own with *Edit the profiles*.
 - **`simos boot`** shows how long each recent boot took, phase by phase,
   and what the boot loader time includes.
 - **Themes can be undone**: Settings → Appearance → *Undo* puts the

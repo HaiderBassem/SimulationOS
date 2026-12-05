@@ -44,7 +44,7 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (112 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (121 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI); categories, descriptions and SSH hosts Integration Tested (0.3 ms median per keystroke for local sources) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
@@ -56,7 +56,7 @@ behaviour).
 | What changed? | 4 | Integration Tested (`simos history`, Command Center, search) | #34 |
 | Network radar | 5 | Integration Tested (each failure simulated in tests; live-ISO JSON check) | #35 |
 | Focus sessions (Super+Shift+F) | 5 | System Tested on the reference laptop | #24 |
-| Focus profiles | 5 | Designed | #36 |
+| Focus profiles | 5 | Integration Tested (session start/stop against recorded stubs) | #36 |
 | App permissions (Flatpak) | 5 | Designed | #37 |
 | Scenarios | 5 | Designed | #38 |
 | Boot loader time | 6 | Under Investigation: `simos boot` measures each boot; 28.1 s coincides with the first boot after the NVIDIA module (initramfs 133.5 MiB); needs the initramfs contents (root) and untouched boots | #39 |

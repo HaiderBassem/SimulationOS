@@ -12,6 +12,7 @@ them from there) and in /etc/xdg/simulationos/simos.conf; a desktop KEY also
 in SimOS.OPTIONS in hyprland.lua. The validator checks they agree.
 """
 import os
+import sys
 
 import widgets
 from backend import (current_mode, conf_set, edit_file, output, run, spawn,
@@ -92,6 +93,32 @@ def _hyprland():
     except ValueError:
         return "Hyprland"
 
+
+
+def _focus_profiles():
+    """A Start button per focus profile (simos-focus profile NAME)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    try:
+        from simos import focus  # noqa: PLC0415
+        profiles = focus.load()[0].values()
+    except Exception:  # noqa: BLE001 - Settings must open even if the file is broken
+        return []
+    return [Button(p.name, p.about or f"{p.minutes} minutes", label="Start", keywords="focus profile " + p.id,
+                   action=lambda i=p.id: run("simos-focus", "profile", i)) for p in profiles]
+
+
+def edit_focus_profiles():
+    """Copy the shipped profiles to the user's folder once, then open it."""
+    import shutil  # noqa: PLC0415
+    user = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                        "simulationos", "focus-profiles.conf")
+    if not os.path.exists(user):
+        os.makedirs(os.path.dirname(user), exist_ok=True)
+        try:
+            shutil.copy("/etc/xdg/simulationos/focus-profiles.conf", user)
+        except OSError:
+            pass
+    edit_file(user)
 
 PAGES = [
     Page("appearance", "Appearance", "preferences-desktop-appearance-symbolic", [
@@ -197,6 +224,11 @@ PAGES = [
                  keywords="pomodoro timer concentrate", **conf_num("FOCUS_MINUTES"), step=5),
             Button("Focus now", "Also Super+Shift+F, or the Focus tile", label="Start",
                    keywords="pomodoro timer", action=lambda: run("simos-focus", "start")),
+        ]),
+        Group("Focus profiles", _focus_profiles() + [
+            Button("Edit the profiles", "Your own copy in ~/.config/simulationos/focus-profiles.conf",
+                   label="Edit", keywords="focus profile customise",
+                   action=lambda: edit_focus_profiles()),
         ]),
     ]),
 

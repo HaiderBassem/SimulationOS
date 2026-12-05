@@ -13,6 +13,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     history.py                 what changed: pacman's log, SimulationOS backups, failed units
     network.py                 network radar: where the connection breaks
     boot.py                    boot timings, phase by phase
+    focus.py                   focus profiles: parsed and validated
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -168,6 +169,25 @@ on, reconnect, open the sign-in page, check again). The Command Center shows
 it under *Connection*, checked when it opens, when NetworkManager reports a
 change (`nmcli monitor`, so no polling) and on Ctrl+R; `simos-center
 --network` opens it expanded (search: "Why doesn't the internet work").
+
+## Focus profiles: `simos focus`
+
+```
+simos focus [--json]        the profiles, and problems in the files
+simos focus show NAME       one profile, validated, as key=value lines
+```
+
+Profiles are sections of `/etc/xdg/simulationos/focus-profiles.conf`; a
+section with the same name in `~/.config/simulationos/focus-profiles.conf`
+replaces it. Each can set `minutes` (1–600), `dnd` (on/off/keep), `mode`
+(cosy/focus/game/glass/keep), `workspace` (1–10) and `open` (.desktop
+names). A value out of range falls back to its default and is reported.
+
+`simos-focus profile NAME` reads `simos focus show NAME` line by line (no
+`eval`, values checked again) and records what it changed in the focus
+state file: Do Not Disturb before, the profile, the mode before, the
+workspace before. Stopping, or the end of the session, puts back exactly
+those; apps it opened stay open.
 
 ## Boot time: `simos boot`
 
