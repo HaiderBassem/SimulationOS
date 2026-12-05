@@ -206,8 +206,47 @@ def check_config(user_path=None, system_path=config.SYSTEM_CONF) -> List[Finding
                                     "opens it in a text editor")])]
 
 
-def findings(s: Snapshot, units=True) -> List[Finding]:
-    out = [f for check in CHECKS for f in check(s)] + check_config()
+def check_network(rep) -> List[Finding]:
+    """The first broken step of the network chain (simos.network.radar), with
+    the fix that matches it."""
+    if rep is None or rep.broken is None:
+        return []
+    step = next((x for x in rep.steps if x.name == rep.broken), None)
+    if step is None:                                   # the check itself failed
+        return [Finding("network-unchecked", WARNING, rep.summary, "", OBSERVED, [])]
+    connected = [d for d in rep.devices if d.state.startswith("connected")]
+    actions = []
+    if rep.broken == "link":
+        if "Wi-Fi is turned off" in step.sentence:
+            actions.append(Action("Turn Wi-Fi on", ["nmcli", "radio", "wifi", "on"], "turns the Wi-Fi radio on"))
+        actions.append(Action("Choose a network", ["simos-wifi"], "shows the networks in range"))
+    elif rep.broken == "address" and connected:
+        actions.append(Action("Reconnect", ["nmcli", "device", "connect", connected[0].name],
+                              f"asks {connected[0].connection or connected[0].name} for an address again"))
+    elif rep.broken == "portal" and rep.portal_url:
+        actions.append(Action("Open the sign-in page", ["xdg-open", rep.portal_url],
+                              "opens the page the network redirects to"))
+    elif rep.broken == "internet":
+        actions.append(Action("Check again", ["nmcli", "networking", "connectivity", "check"],
+                              "asks NetworkManager to test the connection now"))
+    if rep.broken in ("address", "gateway", "dns"):
+        actions.append(Action("Network settings", ["nm-connection-editor"], "only opens the settings"))
+    detail = {"link": "Nothing else can work until a network is connected.",
+              "address": "Without an address the computer cannot talk to the router.",
+              "gateway": "The computer has an address but no route to the internet.",
+              "dns": "The internet may be reachable, but names like archlinux.org cannot be looked up, "
+                     "so websites and updates fail.",
+              "internet": "The network itself works, but nothing beyond it is reachable.",
+              "portal": "Until you sign in (hotel, airport, café Wi-Fi), the internet is blocked."}[rep.broken]
+    confidence = OBSERVED if rep.broken == "internet" else VERIFIED
+    return [Finding(f"network-{rep.broken}", PROBLEM, step.sentence, detail, confidence, step.evidence,
+                    actions=actions)]
+
+
+def findings(s: Snapshot, units=True, net=None) -> List[Finding]:
+    """net: a simos.network.radar() report, when the caller ran one (it costs
+    a ping and a lookup, so it is not done on every refresh)."""
+    out = [f for check in CHECKS for f in check(s)] + check_config() + check_network(net)
     if units:
         out += failed_units()
     return sorted(out, key=lambda f: ORDER.get(f.severity, 9))

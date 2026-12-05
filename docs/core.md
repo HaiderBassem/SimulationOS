@@ -11,6 +11,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     admin.py                   the root verbs and their argument rules
     config.py                  the simos.conf schema: type, default, range of every key
     history.py                 what changed: pacman's log, SimulationOS backups, failed units
+    network.py                 network radar: where the connection breaks
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -112,6 +113,44 @@ Checks and their thresholds are named constants at the top of
 `diagnose.py`: memory and CPU pressure, disk stalls, disk space, CPU
 temperature against the chip's own limit, battery wear, failed system and
 user units.
+
+## Network radar: `simos network`
+
+```
+simos network [--json] [--recheck] [--devices]     exit 1 when a step is broken
+```
+
+Walks the chain in order and **stops at the first broken step**, with a
+plain sentence and its evidence:
+
+| Step | Checked with | Broken means |
+|---|---|---|
+| `link` | `nmcli device` (and `nmcli radio wifi`) | Wi-Fi off, cable unplugged, or not connected |
+| `address` | `ip -j addr` | connected, but DHCP gave no address |
+| `gateway` | `ip -j route`, one `ping` to the router | no default route (a router that ignores ping is *not* a failure) |
+| `dns` | `/etc/resolv.conf`, `getent ahosts archlinux.org` | no DNS server, or it does not answer |
+| `internet` | NetworkManager's connectivity check ([nmcli(1)](https://man.archlinux.org/man/nmcli.1.en): none / portal / limited / full / unknown) | the network works, nothing beyond it does |
+| `portal` | the same check | a sign-in page is in the way; the fix opens it |
+
+`--recheck` makes NetworkManager test again instead of reporting its last
+result. If its check is turned off (`unknown`), the internet step is
+reported as not checked rather than guessed.
+
+Also reported: devices, addresses, gateway and its latency, DNS servers,
+Wi-Fi network, signal, band (2.4/5/6 GHz), channel and security (from
+`nmcli device wifi list --rescan no`: no scan is started), active VPNs.
+
+**What it sends:** one ping to your router, one name lookup, and
+NetworkManager's own check (on Arch, `ping.archlinux.org`). Nothing else.
+`--devices` lists the devices this computer already exchanged packets with,
+from the kernel's neighbour table (`ip neigh`): **nothing is scanned**, so
+silent devices are not listed. Active discovery is deliberately not built in.
+
+`simos health` includes the radar's finding (with a fix per step: turn Wi-Fi
+on, reconnect, open the sign-in page, check again). The Command Center shows
+it under *Connection*, checked when it opens, when NetworkManager reports a
+change (`nmcli monitor`, so no polling) and on Ctrl+R; `simos-center
+--network` opens it expanded (search: "Why doesn't the internet work").
 
 ## What changed: `simos history`
 

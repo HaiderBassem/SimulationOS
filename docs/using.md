@@ -110,6 +110,7 @@ Disturb is on.
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
+| Find out why the internet does not work | Super+D → "internet", or Ctrl+Shift+Esc → *Connection*: each step (Wi-Fi, address, router, DNS, internet, sign-in page) with the first broken one and its fix; in a terminal: `simos network` |
 | See what changed (an update, a SimulationOS change, a failed service), and undo an update | Super+D → "What changed", or Ctrl+Shift+Esc → *Recent changes*; in a terminal: `simos history` |
 | See why the computer is slow, close a frozen app | **Ctrl+Shift+Esc**: the command center. A verdict first ("Everything is running smoothly", or what needs attention with the evidence and a fix), then processor, memory, storage, battery, graphics and network, then the apps using them most, each with **End** (it asks first) |
 | Files | **Super+E** |

@@ -4,6 +4,9 @@
     simos system [--json] [--no-apps]   CPU, memory and pressure, disks,
                                         power, temperature, GPUs, traffic, apps
     simos health [--json]               problems found, with evidence and fixes
+    simos network [--json] [--recheck] [--devices]
+                                        where the connection breaks: link,
+                                        address, router, DNS, internet, portal
     simos history [--days=N] [--json]   what changed: packages, SimulationOS
                                         updates, failed services (30 days)
     simos config check [--json]         is your simos.conf valid?
@@ -23,7 +26,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 
 from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
-from simos import config, diagnose, history, system  # noqa: E402
+from simos import config, diagnose, history, network, system  # noqa: E402
 
 
 def gib(n):
@@ -140,7 +143,7 @@ def main(argv):
         return OK
     if area == "health":
         s = system.Sampler().sample()
-        found = diagnose.findings(s)
+        found = diagnose.findings(s, net=network.radar())
         level, sentence = diagnose.verdict(found)
         if as_json:
             print(json.dumps({"verdict": level, "summary": sentence,
@@ -157,6 +160,32 @@ def main(argv):
                     print(f"  → {a.label}" + (" (administrator)" if a.needs_admin else "") +
                           (f": {a.changes}" if a.changes else ""))
         return PROBLEM_FOUND if level != "ok" else OK
+    if area == "network":
+        import subprocess
+        rep = network.radar(recheck="--recheck" in flags)
+        near = network.neighbours(subprocess.run) if "--devices" in flags else None
+        if as_json:
+            d = rep.to_dict()
+            if near is not None:
+                d["neighbours"] = near
+            print(json.dumps(d, indent=1))
+        else:
+            print(rep.summary)
+            for st in rep.steps:
+                mark = {True: "✓", False: "✗", None: "·"}[st.ok]
+                print(f"  {mark} {st.name:<9} {st.sentence}")
+                for e in st.evidence if st.ok is not None else []:
+                    print(f"              {e}")
+            if rep.wifi:
+                w = rep.wifi
+                print(f"\nWi-Fi {w.ssid}: {w.signal} % signal, {w.band} (channel {w.channel}), {w.security or 'open'}")
+            if rep.vpns:
+                print(f"VPN: {', '.join(rep.vpns)}")
+            if near is not None:
+                print("\nDevices this computer talked to recently (nothing was scanned):")
+                for n_ in near:
+                    print(f"  {n_['address']:<40} {n_['mac']}  {n_['device']}  {n_['state'].lower()}")
+        return PROBLEM_FOUND if rep.broken else OK
     if area == "history":
         days = 30.0
         for fl in flags:
