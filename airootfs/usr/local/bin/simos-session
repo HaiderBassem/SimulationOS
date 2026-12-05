@@ -39,8 +39,11 @@ optional() { command -v "$1" >/dev/null 2>&1 && start "$@"; }
 # The notification center's brightness slider drives this machine's panel
 # (intel_backlight, amdgpu_bl1, ...): point it at the first real one.
 sc="${XDG_CONFIG_HOME:-$HOME/.config}/swaync/config.json"
-bl="$(ls /sys/class/backlight 2>/dev/null | grep -v '^acpi_video' | head -1)"
-[ -n "$bl" ] || bl="$(ls /sys/class/backlight 2>/dev/null | head -1)"
+bl=""
+for d in /sys/class/backlight/*; do
+    [ -e "$d" ] || continue
+    case "${d##*/}" in acpi_video*) [ -n "$bl" ] || bl="${d##*/}" ;; *) bl="${d##*/}"; break ;; esac
+done
 if [ -n "$bl" ] && [ -f "$sc" ] && command -v jq >/dev/null \
    && [ "$(jq -r '."widget-config".backlight.device // empty' "$sc" 2>/dev/null)" != "$bl" ]; then
     jq --arg d "$bl" '."widget-config".backlight.device = $d' "$sc" > "$sc.tmp" && mv "$sc.tmp" "$sc"
