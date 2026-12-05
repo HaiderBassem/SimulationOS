@@ -19,7 +19,7 @@
   "margin-left": 12,
   "margin-right": 12,
 
-  "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap"],
+  "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap", "hyprland/window"],
   "modules-center": ["custom/record", "clock", "custom/prayer"],
   "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/status", "custom/notifications", "custom/power"],
 
@@ -114,6 +114,22 @@
     "format-ar": "󰌌 AR",
     "tooltip-format": "{long}",
     "on-click": "hyprctl switchxkblayout all next"
+  },
+
+  // The focused window, like the macOS menu bar: its app icon and title (a
+  // browser's current tab, a terminal's command). Hidden on an empty desktop.
+  "hyprland/window": {
+    "format": "{title}",
+    "icon": true,
+    "icon-size": 16,
+    "max-length": 60,
+    "separate-outputs": true,
+    "rewrite": {
+      "(.*) [—-] Mozilla Firefox": "$1",
+      "(.*) [—-] Thunar": "$1",
+      "^$": ""
+    },
+    "tooltip-format": "{class}: {title}"
   },
 
   "tray": {

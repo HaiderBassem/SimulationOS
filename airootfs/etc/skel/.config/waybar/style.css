@@ -27,6 +27,7 @@ window#waybar {
 /* islands */
 #workspaces,
 #submap,
+#window,
 #clock,
 #tray,
 #language,
@@ -42,6 +43,11 @@ window#waybar {
 }
 
 #workspaces { padding: 0 6px; }
+
+/* The focused window's icon and title; no island on an empty desktop. */
+#window { color: #9fb0c9; font-weight: 600; padding: 0 14px 0 10px; }
+#window image { margin-right: 8px; }
+window#waybar.empty #window { background: transparent; border-color: transparent; }
 
 #workspaces button {
   color: @muted;

@@ -16,9 +16,10 @@ A notification center, light mode, and a tidier bar.
   all*), Do Not Disturb, quick settings (Wi-Fi, Bluetooth, night light, stay
   awake, power saver, screenshot, record), volume and brightness sliders and
   the music playing. Super+Shift+I dismisses everything. Replaces mako.
-- **A tidier bar** — the window title, media, brightness and the separate
-  toggles moved into the notification center; one place for each function.
-  CPU, memory and temperature open the system monitor.
+- **A tidier bar** — media, brightness and the separate toggles moved into
+  the notification center; one place for each function. The focused window
+  shows its app icon and title, like the macOS menu bar. CPU, memory and
+  temperature open the system monitor.
 - **Light mode** — every theme now comes in light and dark: one tile in the
   notification center (or Super+T → Appearance) recolours the bar, panel,
   menus, terminal and lock screen, and switches GTK/Qt apps too.

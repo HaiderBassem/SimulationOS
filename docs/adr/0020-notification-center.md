@@ -22,7 +22,8 @@ dismissed, Do Not Disturb, the most used toggles and sliders, and media.
   light, light mode, stay awake, power saver; screenshot, record, settings),
   volume (per app) and brightness sliders, media, Do Not Disturb and the notifications;
 - the bar keeps state plus each icon's main action, and loses the duplicates
-  (window title, media, brightness, the three toggles, the separate DND icon);
+  (media, brightness, the three toggles, the separate DND icon); the focused
+  window's icon and title stay, as in the macOS menu bar;
 - key OSDs (`simos_osd`) stay transient: they replace each other, show during
   Do Not Disturb and never enter the panel.
 

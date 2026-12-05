@@ -36,7 +36,8 @@ Super+left mouse to move a window, Super+right mouse to resize it.
 
 ## The top bar
 
-**Left:** the desktop mode and the workspaces. **Centre:** the clock (hover
+**Left:** the desktop mode, the workspaces, and the focused window's app
+icon and title (a browser shows the current tab). **Centre:** the clock (hover
 for the calendar), and prayer times with the Hijri date if you turned them on.
 **Right:** system load, then night light (only while it is on), sound,
 Bluetooth, network and battery, then the bell. **Click** an icon for its main
