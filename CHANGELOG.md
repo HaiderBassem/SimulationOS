@@ -16,6 +16,9 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **The island in the bar no longer wakes up when nothing changes** (it
+  checked four things every second; now it waits for them to change). It
+  updates the moment a recording, focus session or song starts.
 - **Search does more** (Super+D): every action has a category and a
   one-line description you can search ("undo", "record", "internet"), and
   the SSH hosts in your `~/.ssh/config` open in a terminal. Results take

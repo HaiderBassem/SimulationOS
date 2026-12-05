@@ -12,13 +12,22 @@ Shown, most important first:
     focus timer    󰔟 Focus 18:42      click: stop · right click: +5 min
     prayer         󱠧 Asr in 8 min     (from 15 minutes before until 15 after)
     music          󰎆 Title · Artist    click: play/pause · scroll: next/previous
+
+It waits for events instead of checking on a timer: inotify on
+$XDG_RUNTIME_DIR/simulationos (recording, focus) and on the settings
+folders (prayer times), `playerctl --follow` for music, and a timer only
+while a clock is shown (every second) or until the next prayer window
+opens (at most IDLE_MAX seconds). At rest it does not wake up.
 """
 import datetime as dt
 import importlib.machinery
 import importlib.util
 import json
+import ctypes
 import math
 import os
+import select
+import struct
 import subprocess
 import sys
 import time
@@ -32,6 +41,10 @@ def _read(path, mode="r"):
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
 STATE = os.path.join(RUNTIME, "island")       # what is shown, for clicks
 MAX_TITLE = 42
+IDLE_MAX = 300          # longest wait with nothing on a clock (a wall-clock jump after suspend is noticed by then)
+PRAYER_SETTINGS = ("/etc/xdg/simulationos",
+                   os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "simulationos"))
+MUSIC_FORMAT = "{{status}}\t{{title}}\t{{artist}}\t{{playerName}}"
 
 
 def sh(*cmd):
@@ -76,17 +89,20 @@ def focus():
                        "Click: stop · right click: +5 min (Super+Shift+F)"}
 
 
-_prayer = {"mod": None, "checked": 0.0, "value": None}
+_prayer = {"mod": None, "until": 0.0, "value": None, "next": None}
+WINDOW = 15 * 60        # shown from 15 minutes before a prayer until 15 after
 
 
 def prayer():
-    """Around a prayer time only; recomputed every 20 s (the maths is cheap,
-    importing the module once is not)."""
+    """Around a prayer time only. The result is kept until it can next change
+    (_prayer["next"]: a minute boundary while shown, else the next window),
+    or until the settings change (forget_prayer)."""
     now = time.time()
-    if now - _prayer["checked"] < 20:
+    if now < _prayer["until"]:
         return _prayer["value"]
-    _prayer["checked"] = now
     _prayer["value"] = None
+    _prayer["next"] = None
+    _prayer["until"] = now + IDLE_MAX
     try:
         if _prayer["mod"] is None:
             path = "/usr/local/bin/simos-prayer"
@@ -101,25 +117,49 @@ def prayer():
             return None
         hijri = p.Hijri()
         t = dt.datetime.now()
-        today = p.compute(t.date(), cfg, hijri)
-        for key, en, _ar in p.PRAYERS:
-            if key == "sunrise" or key not in today:
-                continue
-            delta = (today[key] - t).total_seconds()
-            if 0 < delta <= 15 * 60:
-                _prayer["value"] = {"kind": "prayer", "text": f"󱠧 {en} in {math.ceil(delta / 60)} min",
-                                    "class": "prayer", "tooltip": f"{en} at {today[key]:%H:%M}"}
-            elif -15 * 60 <= delta <= 0:
-                _prayer["value"] = {"kind": "prayer", "text": f"󱠧 {en} now", "class": "prayer",
-                                    "tooltip": f"{en} at {today[key]:%H:%M}"}
+        times = []
+        for day in (t.date(), t.date() + dt.timedelta(days=1)):
+            today = p.compute(day, cfg, hijri)
+            times += [(today[key], en) for key, en, _ar in p.PRAYERS if key != "sunrise" and key in today]
+        value, wake = prayer_state(times, t)
+        _prayer["value"] = value
+        _prayer["next"] = wake
+        _prayer["until"] = min(_prayer["until"], now + wake)
     except Exception:  # noqa: BLE001 - prayer times are optional; never break the bar
         pass
     return _prayer["value"]
 
 
+def prayer_state(times, t):
+    """(what to show or None, seconds until that can change) for prayer
+    times [(datetime, name)] around now t."""
+    wake = float(IDLE_MAX)
+    for when, en in sorted(times):
+        delta = (when - t).total_seconds()
+        if 0 < delta <= WINDOW:
+            # "in N min" (N = delta rounded up) changes when delta crosses a whole minute
+            to_next = delta - (math.ceil(delta / 60) - 1) * 60
+            return ({"kind": "prayer", "text": f"󱠧 {en} in {math.ceil(delta / 60)} min", "class": "prayer",
+                     "tooltip": f"{en} at {when:%H:%M}"}, max(to_next, 0.05))
+        if -WINDOW <= delta <= 0:
+            return ({"kind": "prayer", "text": f"󱠧 {en} now", "class": "prayer",
+                     "tooltip": f"{en} at {when:%H:%M}"}, max(delta + WINDOW, 0.05))
+        if delta > WINDOW:
+            wake = min(wake, delta - WINDOW)
+    return None, max(wake, 0.05)
+
+
+def forget_prayer():
+    _prayer["until"] = 0.0
+
+
+_music = {"line": None}    # the last line from playerctl --follow; None: ask playerctl
+
+
 def music():
-    out = sh("playerctl", "metadata", "--format",
-             "{{status}}\t{{title}}\t{{artist}}\t{{playerName}}")
+    out = _music["line"]
+    if out is None:
+        out = sh("playerctl", "metadata", "--format", MUSIC_FORMAT)
     if not out:
         return None
     status, title, artist, player = (out.split("\t") + ["", "", "", ""])[:4]
@@ -138,9 +178,73 @@ def current():
     return {"kind": "idle", "text": "", "class": "idle", "tooltip": ""}
 
 
+# ── waiting for events ──────────────────────────────────────────────────────
+IN_MODIFY, IN_CLOSE_WRITE, IN_MOVED_FROM, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x2, 0x8, 0x40, 0x80, 0x100, 0x200
+IN_NONBLOCK, IN_CLOEXEC = 0o4000, 0o2000000
+_libc = ctypes.CDLL(None, use_errno=True)
+
+
+class Watch:
+    """inotify on a few folders; changed() returns (folder, name) pairs."""
+    MASK = IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE
+
+    def __init__(self, folders):
+        self.fd = _libc.inotify_init1(IN_NONBLOCK | IN_CLOEXEC)
+        if self.fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self.wds = {}
+        for d in folders:
+            wd = _libc.inotify_add_watch(self.fd, os.fsencode(d), self.MASK)
+            if wd >= 0:
+                self.wds[wd] = d
+
+    def changed(self):
+        out = []
+        while True:
+            try:
+                buf = os.read(self.fd, 8192)
+            except BlockingIOError:
+                return out
+            i = 0
+            while i + 16 <= len(buf):
+                wd, _mask, _cookie, n = struct.unpack_from("iIII", buf, i)
+                name = buf[i + 16:i + 16 + n].split(b"\0", 1)[0].decode(errors="replace")
+                out.append((self.wds.get(wd, ""), name))
+                i += 16 + n
+
+
+def die_with_parent():
+    """For children: end when the island ends (even on SIGKILL)."""
+    _libc.prctl(1, 15)     # PR_SET_PDEATHSIG, SIGTERM
+
+
+def follow_music():
+    """playerctl --follow prints a line whenever what we show could change."""
+    try:
+        return subprocess.Popen(["playerctl", "--follow", "metadata", "--format", MUSIC_FORMAT],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                preexec_fn=die_with_parent)
+    except OSError:
+        return None
+
+
+def wait_time(item, now=None):
+    """Seconds until what is shown can change by itself (no event)."""
+    now = time.time() if now is None else now
+    if item["kind"] in ("record", "focus"):
+        return 1 - (now % 1) + 0.01          # just after the next whole second
+    nxt = _prayer.get("next")
+    return min(IDLE_MAX, nxt) if nxt else IDLE_MAX
+
+
 # ── the bar module ──────────────────────────────────────────────────────────
 def run():
     os.makedirs(RUNTIME, exist_ok=True)
+    watch = Watch([RUNTIME] + [d for d in PRAYER_SETTINGS if os.path.isdir(d)])
+    player = follow_music()
+    if player:
+        _music["line"] = ""     # it prints the current track at once if a player is open
+    pending = b""
     last = None
     while True:
         item = current()
@@ -150,7 +254,22 @@ def run():
             with open(STATE, "w") as f:
                 f.write(item["kind"])
             last = line
-        time.sleep(1)
+        fds = [watch.fd] + ([player.stdout.fileno()] if player else [])
+        ready, _, _ = select.select(fds, [], [], wait_time(item))
+        if watch.fd in ready:
+            changes = [c for c in watch.changed() if c != (RUNTIME, "island")]   # not our own state file
+            if any(folder != RUNTIME for folder, _ in changes):
+                forget_prayer()
+        if player and player.stdout.fileno() in ready:
+            chunk = os.read(player.stdout.fileno(), 4096)
+            if not chunk:                       # playerctl ended: ask it directly from now on
+                player.wait()
+                player, _music["line"] = None, None
+            else:
+                pending += chunk
+                *lines, pending = pending.split(b"\n")
+                if lines:
+                    _music["line"] = lines[-1].decode(errors="replace").strip()
 
 
 def act(what):

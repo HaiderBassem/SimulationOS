@@ -87,7 +87,7 @@ between the processes that share them).
 | waybar | 41 MiB | the bar |
 | hyprpolkitagent | 30 MiB | password prompts for admin actions |
 | xdg-desktop-portal-hyprland | 23 MiB | screen sharing, file pickers |
-| simos-island | 10 MiB | the island (Python, one check per second) |
+| simos-island | 10 MiB | the island (Python; waits for events, see below) |
 | swaybg, hypridle, hyprsunset | 6 MiB together | wallpaper, idle, night light |
 
 CPU: Waybar, swaync and the island together used **0.20 % of one core**
@@ -97,10 +97,12 @@ Observations worth acting on (tracked in the roadmap):
 
 - swaync is as large as the compositor. It is still the right tool (ADR
   0020), but nothing else should add a resident GTK process lightly.
-- The island checks four sources once a second. It is cheap (it never
-  starts a program except `playerctl` while music is the candidate), but an
-  event-driven version (MPRIS signals, inotify on the runtime files) would
-  cost nothing at rest.
+- The island waits for events (#40): inotify on the runtime files (recording,
+  focus) and the settings folders (prayer times), `playerctl --follow` for
+  music, and a timer only while a clock is shown or until the next prayer
+  window. Measured with `/proc/PID/sched` (voluntary switches): **0
+  wake-ups in 10 s at rest**, 1 per second while a countdown is shown
+  (before: 4 per second, always).
 
 ## 5. Configuration ownership
 
