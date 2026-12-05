@@ -49,6 +49,20 @@ A Settings app, a notification center, light mode, and a tidier bar.
 - **Brightness slider** now follows the brightness keys live.
 - **Light mode terminal colours** — deeper colours on white, so coloured
   output stays readable.
+- **"You are using 1 deprecated config option"** no longer appears at login:
+  the drop-down terminal (Super+`) starts from a `workspace.created`
+  handler instead of the deprecated `on_created_empty` rule. The health
+  check (`simos-doctor`) and the CI tests now fail on any deprecated option.
+- **A clearer boot menu** — four entries (SimulationOS, Advanced options,
+  memory test, firmware settings) instead of a fifth, cut-off one and a
+  confusing "UEFI OS (EFI BootNext)" entry that started the same menu again;
+  room for six (with Windows, say) and a slim scrollbar beyond that; a
+  rounded highlight on the chosen entry; the editor (e) in a monospaced font
+  on a dark panel. Installed systems and `apply-to-system.sh` now write the
+  same boot settings.
+- **Notification center service** no longer ends "failed" on a fresh
+  install, and the bell no longer leaves a background listener behind at
+  every bar reload.
 
 ## [2026.12.05]
 

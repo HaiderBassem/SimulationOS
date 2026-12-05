@@ -13,6 +13,8 @@ Outputs (all committed; re-run this script to regenerate them):
     airootfs/usr/share/pixmaps/simulationos.svg            (application icon)
     airootfs/usr/share/simulationos/fastfetch/logo.txt     (fastfetch logo)
     airootfs/usr/share/simulationos/calamares/branding/simulationos/{logo,welcome,icon}.png
+    airootfs/usr/share/grub/themes/simulationos/{select,scroll,thumb,term}_*.png
+                                                (boot menu highlight, scrollbar, editor panel)
 
 Not generated here - committed artwork:
 
@@ -22,7 +24,10 @@ Not generated here - committed artwork:
                                                 the singularity wallpaper
     airootfs/usr/share/grub/themes/simulationos/ installed-system boot menu:
                                                 background.jpg (same source),
-                                                fira-*.pf2 (grub-mkfont, Fira Sans)
+                                                fira-*.pf2 (grub-mkfont, Fira Sans),
+                                                mono-16.pf2 (the editor and command line):
+                                                grub-mkfont -s 16 -r 0x20-0x7E,0xA0-0x17F,0x2010-0x2027,
+                                                0x2190-0x21FF,0x2500-0x259F JetBrainsMono...Regular.ttf
 
 Requires Pillow (a development-time dependency only; nothing here runs during
 the ISO build). Output is deterministic: fixed seeds, no timestamps.
@@ -160,6 +165,23 @@ def save(img, rel, **kw):
     print(f"wrote {rel} ({os.path.getsize(path) // 1024} KiB, {img.size[0]}x{img.size[1]})")
 
 
+def nine_slice(rel_dir, prefix, size, radius, fill, edge=None, edge_w=0):
+    """GRUB's styled box: a rounded rectangle cut into prefix_{nw,n,ne,w,c,e,sw,s,se}.png."""
+    big = 4  # draw large, shrink: smooth corners
+    w = h = size * big
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius * big, fill=fill,
+                        outline=edge, width=edge_w * big if edge else 0)
+    img = img.resize((size, size), Image.LANCZOS)
+    r = radius
+    boxes = {"nw": (0, 0, r, r), "n": (r, 0, size - r, r), "ne": (size - r, 0, size, r),
+             "w": (0, r, r, size - r), "c": (r, r, size - r, size - r), "e": (size - r, r, size, size - r),
+             "sw": (0, size - r, r, size), "s": (r, size - r, size - r, size), "se": (size - r, size - r, size, size)}
+    for k, b in boxes.items():
+        save(img.crop(b), f"{rel_dir}/{prefix}_{k}.png")
+
+
 def main():
     bg, on, off = (11, 14, 19, 255), (96, 214, 255, 255), (30, 42, 56, 255)
     word = wordmark(GLYPHS_7, gap=2)
@@ -170,6 +192,15 @@ def main():
     save(render_mark(word, 22, (0, 0, 0, 0), (14, 108, 168, 255), (206, 214, 222, 255), 18), f"{brand}/welcome.png")
     save(render_mark(GLYPHS_7["S"], 30, bg, on, off, 34, caption=False, radius=44).resize((256, 256), Image.LANCZOS),
          f"{brand}/icon.png")
+
+    # Boot menu (theme.txt): the selected entry is a rounded, lightly
+    # accented pill; the scrollbar a slim track with an accent thumb.
+    grub = "airootfs/usr/share/grub/themes/simulationos"
+    nine_slice(grub, "select", 36, 12, (127, 220, 255, 38), edge=(127, 220, 255, 150), edge_w=1)
+    nine_slice(grub, "scroll", 12, 4, (215, 227, 244, 26))
+    nine_slice(grub, "thumb", 12, 4, (127, 220, 255, 170))
+    # Behind the editor (e) and the command line (c).
+    nine_slice(grub, "term", 36, 12, (13, 22, 38, 235), edge=(37, 52, 80, 255), edge_w=1)
 
     for rel, writer in (("airootfs/usr/share/pixmaps/simulationos.svg", write_icon_svg),
                         ("airootfs/usr/share/simulationos/fastfetch/logo.txt", write_fastfetch_logo)):

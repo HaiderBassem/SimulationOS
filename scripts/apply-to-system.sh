@@ -213,6 +213,12 @@ grub_menu() {
     setkey GRUB_GFXPAYLOAD_LINUX keep
     setkey GRUB_TIMEOUT 3
     setkey GRUB_TIMEOUT_STYLE menu
+    # The same menu the installer writes (calamares/modules/grubcfg.conf).
+    setkey GRUB_DEFAULT 0
+    setkey GRUB_DISABLE_SUBMENU false
+    setkey GRUB_DISABLE_RECOVERY true
+    setkey GRUB_DISABLE_OS_PROBER false
+    setkey GRUB_DISABLE_BOOTNEXT true
     local opt line
     line="$(sed -n 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/\1/p' "$f")"
     for opt in nowatchdog zswap.enabled=0; do
@@ -255,6 +261,8 @@ user_part() {
         hyprctl reload config-only >/dev/null
         local errs; errs="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
         [ -n "$errs" ] && printf '!! Hyprland reports:\n%s\n' "$errs" >&2
+        hyprctl deprecated-config -j 2>/dev/null | grep -q '^\[\]$' \
+            || printf '!! Hyprland: deprecated options (hyprctl deprecated-config):\n%s\n' "$(hyprctl deprecated-config 2>/dev/null)" >&2
         # The notification center replaces mako (same D-Bus name: one at a time).
         if pgrep -u "$(id -u)" -x swaync >/dev/null; then
             swaync-client -R -sw >/dev/null 2>&1 || true; swaync-client -rs -sw >/dev/null 2>&1 || true

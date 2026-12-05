@@ -700,7 +700,10 @@ def phase_install(args, res, outdir, T):
                 and "namespace: wallpaper" in o and all(p in o for p in ("swaync", "swaybg", "copyq", "hyprpolkitagen")),
                 " ".join(lines(o)))
         rc, out = g.sh(hc + "hc configerrors")
-        res.set("Live Hyprland config", rc == 0 and not lines(out), "hyprctl configerrors: " + ("none" if not lines(out) else first_line(out)))
+        rc2, dep = g.sh(hc + "hc deprecated-config -j")
+        clean = rc == 0 and not lines(out) and (dep or "").strip() == "[]"
+        res.set("Live Hyprland config", clean, "hyprctl configerrors: " + ("none" if not lines(out) else first_line(out))
+                + "; deprecated options: " + ("none" if (dep or "").strip() == "[]" else first_line(dep)))
         sc.shot("live-desktop")
 
         # ---- installer launcher: the application-menu entry (.desktop file)
@@ -1149,7 +1152,7 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
             " | ".join(lines(o))[:300])
 
     hc = "export XDG_RUNTIME_DIR=/run/user/$(id -u); export HYPRLAND_INSTANCE_SIGNATURE=$(command ls -t $XDG_RUNTIME_DIR/hypr | head -1); "
-    rc, out = sh(hc + "pgrep -x Hyprland >/dev/null && echo RUNNING; hyprctl configerrors | grep -c .; "
+    rc, out = sh(hc + "pgrep -x Hyprland >/dev/null && echo RUNNING; { hyprctl configerrors; hyprctl deprecated-config -j | grep -v '^\\[\\]$'; } | grep -c .; "
                  "hyprctl layers | grep -oE 'namespace: (waybar|wallpaper)' | sort -u | tr '\\n' ' '; echo; "
                  "pgrep -x -u $(id -u) 'waybar|swaybg|swaync|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '; echo; "
                  "hyprctl getoption input:kb_layout | head -1; grep -rl -E 'liveuser|/mnt/m\\.2' ~/.config 2>/dev/null | head -1")
@@ -1157,7 +1160,7 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
     o = out or ""
     res.set("Installed Hyprland", "RUNNING" in ls[:1] and ls[1:2] == ["0"] and "namespace: waybar" in o and "namespace: wallpaper" in o
             and all(p in o for p in ("swaync", "swaybg", "copyq", "hyprpolkitagen")) and "liveuser" not in ls[-1],
-            f"Hyprland running for {TEST_USER}, 0 config errors, bar + wallpaper drawn; components: {ls[3] if len(ls) > 3 else '?'}")
+            f"Hyprland running for {TEST_USER}, 0 config errors or deprecated options, bar + wallpaper drawn; components: {ls[3] if len(ls) > 3 else '?'}")
 
     rc, out = sh("systemctl is-enabled NetworkManager.service; systemctl is-active NetworkManager.service; nmcli -t -f STATE general; "
                  "nmcli -t -f DEVICE,STATE device | head -2 | tr '\\n' ' '; echo; getent hosts archlinux.org | head -1")
