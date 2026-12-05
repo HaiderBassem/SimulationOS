@@ -6,6 +6,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [2026.12.06]
+
+A Settings app, a notification center, light mode, and a tidier bar.
+
 ### The desktop
 - **Settings** — one app for everything (Super+S, the gear in the
   notification center, or *Settings* in the app list): light or dark, themes
@@ -19,12 +23,6 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   still a line in `simos.conf` you can edit by hand, and adding a setting is
   one line in `pages.py`.
 - `simos-theme custom ACCENT [ACCENT2]` builds a theme from your colours.
-
-## [2026.12.06]
-
-A notification center, light mode, and a tidier bar.
-
-### The desktop
 - **Notification center** — the bell in the bar (or Super+I) opens one panel
   with every notification you have not dismissed (dismiss one, or *Clear
   all*), Do Not Disturb, quick settings (Wi-Fi, Bluetooth, night light, stay
