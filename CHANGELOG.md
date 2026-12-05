@@ -98,7 +98,7 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### The ISO
-- About 470 MiB smaller, with nothing taken out of the system: the live
+- About 400 MiB smaller (3.0 to 2.6 GB), with nothing taken out of the system: the live
   boot image no longer carries graphics drivers and firmware (212 MiB, stored
   twice), and five unused copies of the JetBrains Mono font are left out.
 
