@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Workspace layouts**: save which app is on which workspace (Super+D →
+  "Save the workspace layout") and bring it back later. Missing apps open
+  on their workspace without taking focus; your open windows are never
+  closed or moved; anything that could not be restored is listed.
 - **Focus profiles**: Deep work, Coding, Reading, Meeting and Presenting
   (Super+D → "focus", or Settings → Notifications). Each one sets Do Not
   Disturb, the desktop mode and the length, and can switch workspace and

@@ -129,6 +129,7 @@ class Overview(Gtk.Application):
         self.captures = {}        # stableId -> Gdk.Texture
         self.pictures = {}        # stableId -> [Gtk.Picture]
         self.minis = []           # workspace miniatures, redrawn as captures arrive
+        self.ws_names = {}
         self.tmp = tempfile.mkdtemp(prefix="simos-overview-", dir=RUNTIME)
 
     # ── data ───────────────────────────────────────────────────────────────
@@ -140,8 +141,10 @@ class Overview(Gtk.Application):
         clients = [c for c in (hypr("clients") or [])
                    if c.get("mapped") and not c.get("hidden") and c.get("workspace", {}).get("id", 0) > 0]
         self.clients = sorted(clients, key=lambda c: (c["workspace"]["id"], c.get("focusHistoryID", 0)))
+        workspaces = hypr("workspaces") or []
+        self.ws_names = {w.get("id"): w.get("name", "") for w in workspaces}   # named by a layout (simos workspaces)
         ids = sorted({c["workspace"]["id"] for c in self.clients}
-                     | {w.get("id", 0) for w in (hypr("workspaces") or []) if w.get("id", 0) > 0})
+                     | {w.get("id", 0) for w in workspaces if w.get("id", 0) > 0})
         self.workspaces = ids or [1]
 
     def capture_all(self):
@@ -288,7 +291,9 @@ class Overview(Gtk.Application):
             drop.connect("drop", lambda _t, addr, _x, _y, i=ws_id: self.move_window(addr, i))
             card.add_controller(drop)
             box.append(card)
-            box.append(Gtk.Label(label="New" if ws_id == new_id else str(ws_id),
+            name = self.ws_names.get(ws_id, "")
+            box.append(Gtk.Label(label="New" if ws_id == new_id else
+                                 (f"{ws_id} · {name}" if name and name != str(ws_id) else str(ws_id)),
                                  css_classes=["ws-num"] + (["active"] if ws_id == self.active_ws else [])))
             self.strip.append(box)
 

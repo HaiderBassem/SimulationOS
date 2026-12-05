@@ -37,6 +37,8 @@ actions() {
 󰚰  Update the system	simos-update	System	Install the waiting updates
 󰕌  Undo an update	simos-update undo	System	Put back the versions from before an update
 󰓅  Health check	kitty --class simos-doctor --title "SimulationOS doctor" -e bash -c 'simos-doctor; echo; read -rsn1 -p "Press any key to close"'	System	Every check, with how to fix what it finds
+󰕰  Save the workspace layout	simos-workspaces save	Session	Which app is on which workspace and monitor
+󰕰  Restore a workspace layout	simos-workspaces restore	Session	Start what is missing, where it was; your windows stay put
 󰍛  Memory: close an app	simos-memory close	System	Apps by memory use; close one
 󰢮  Run an app on the NVIDIA GPU	simos-gpu launch	System	For games and 3D apps
 󰡨  Dev mode: stop containers	simos-dev pick	Developer	Stop or pause Docker containers to save power
