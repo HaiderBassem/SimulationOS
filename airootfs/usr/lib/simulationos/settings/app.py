@@ -19,6 +19,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import backend  # noqa: E402
+import items  # noqa: E402
 from items import Button, Choice, Custom, Info, Spin, Switch  # noqa: E402
 from pages import PAGES  # noqa: E402
 
@@ -119,7 +120,7 @@ class Window(Adw.ApplicationWindow):
             pal = json.load(open(os.path.join(STATE, "theme.json")))["palette"]
         except (OSError, ValueError, KeyError):
             pal = {"accent": "7fdcff", "base": "0d1626"}
-        light = backend.conf_get("APPEARANCE", "dark") == "light"
+        light = items.value("APPEARANCE") == "light"
         Adw.StyleManager.get_default().set_color_scheme(
             Adw.ColorScheme.FORCE_LIGHT if light else Adw.ColorScheme.FORCE_DARK)
         accent, ink = pal.get("accent", "7fdcff"), pal.get("base", "0d1626")

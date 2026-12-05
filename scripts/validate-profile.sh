@@ -788,6 +788,45 @@ for s in airootfs/usr/lib/simulationos/*.py airootfs/usr/lib/simulationos/simos/
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$s" 2>/dev/null \
         || err "Python syntax error in $s"
 done
+# simos.conf schema (simos/config.py) is the one source: the shipped file has
+# its keys and defaults, the shell's copy is regenerated from it, hyprland.lua
+# uses the same defaults, and every key a command reads is in it.
+if [ -f airootfs/usr/lib/simulationos/simos/config.py ] && command -v python3 >/dev/null 2>&1; then
+    out="$(python3 -B - <<'PY'
+import glob, re, sys
+sys.path.insert(0, "airootfs/usr/lib/simulationos")
+from simos import config
+for e in config.check_shipped(open("airootfs/etc/xdg/simulationos/simos.conf").read()):
+    print(f"simos.conf: {e}")
+try:
+    shipped_tsv = open("airootfs/usr/lib/simulationos/simos.conf.schema").read()
+except OSError:
+    shipped_tsv = ""
+if shipped_tsv != config.tsv():
+    print("simos.conf.schema is out of date: regenerate it with "
+          "python3 -c 'import sys; sys.path.insert(0, \"airootfs/usr/lib/simulationos\"); "
+          "from simos import config; print(config.tsv(), end=\"\")' > airootfs/usr/lib/simulationos/simos.conf.schema")
+lua = open("airootfs/etc/skel/.config/hypr/hyprland.lua").read()
+m = re.search(r"SimOS\.OPTIONS = \{(.*?)\n\}", lua, re.S)
+for key, kind, default in re.findall(r'^\s*([A-Z_][A-Z0-9_]*)\s*=\s*\{[^}]*"(int|bool|float)",\s*([^ }]+)\s*\}', m.group(1) if m else "", re.M):
+    k = config.SCHEMA.get(key)
+    if k is None:
+        print(f"hyprland.lua SimOS.OPTIONS has {key}, which is not in the schema"); continue
+    lua_default = {"true": "1", "false": "0"}.get(default, default)
+    if float(lua_default) != float(k.default):
+        print(f"hyprland.lua SimOS.OPTIONS {key} defaults to {default}, the schema to {k.default}")
+for f in glob.glob("airootfs/usr/local/bin/*") + glob.glob("airootfs/usr/lib/simulationos/*.sh"):
+    try:
+        text = open(f, errors="replace").read()
+    except (OSError, IsADirectoryError):
+        continue
+    for key in re.findall(r"simos_get ([A-Z_][A-Z0-9_]*)", text):
+        if key not in config.SCHEMA and key != "KEY":       # KEY: the usage comment
+            print(f"{f.split('/')[-1]} reads {key}, which is not in the schema (simos/config.py)")
+PY
+)"
+    [ -z "$out" ] || while IFS= read -r line; do err "$line"; done <<< "$out"
+fi
 # The root helper: a fixed interpreter in isolated mode (never "env python3",
 # which would take python3 from the caller's PATH), and a policy polkit can
 # parse. Which verb maps to which action is checked by tests/test_admin.py.

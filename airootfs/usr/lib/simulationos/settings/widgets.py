@@ -13,6 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 import backend  # noqa: E402
+import items  # noqa: E402
 
 THEME_LABELS = {
     "classic": "Classic", "aurora": "Aurora", "ember": "Ember", "rose": "Rose",
@@ -58,11 +59,11 @@ def appearance_switch(win):
     group = Adw.ToggleGroup(valign=Gtk.Align.CENTER)
     group.add(Adw.Toggle(name="dark", label="Dark", icon_name="weather-clear-night-symbolic"))
     group.add(Adw.Toggle(name="light", label="Light", icon_name="weather-clear-symbolic"))
-    group.set_active_name(backend.conf_get("APPEARANCE", "dark"))
+    group.set_active_name(items.value("APPEARANCE"))
 
     def changed(g, _pspec):
         mode = g.get_active_name()
-        if mode == backend.conf_get("APPEARANCE", "dark"):
+        if mode == items.value("APPEARANCE"):
             return
         win.work(lambda: backend.run("simos-theme", "appearance", mode),
                  done=win.restyle, message=f"{mode.title()} appearance")
@@ -113,7 +114,7 @@ def theme_gallery(win):
 def custom_colours(win):
     row = Adw.ActionRow(title="Your own colours",
                         subtitle="Pick an accent (and a second one); the rest is derived and kept readable")
-    saved = [c for c in backend.conf_get("THEME_CUSTOM", "").split(",") if len(c) == 6]
+    saved = [c for c in items.value("THEME_CUSTOM").split(",") if len(c) == 6]
     buttons = []
     for i, default in enumerate(("7fdcff", "b4befe")):
         rgba = Gdk.RGBA()

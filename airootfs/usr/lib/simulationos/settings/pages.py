@@ -3,20 +3,21 @@
 To add a setting, add one row to a group. For a simos.conf value:
 
     Switch("Dim inactive windows", "Focus on the window you use",
-           **desktop_bool("DIM_INACTIVE", False)),
+           **desktop_bool("DIM_INACTIVE")),
 
 (desktop_* also re-applies Hyprland at once; conf_* just saves; give get=/set=
-for anything else.) Defaults and comments for every KEY belong in
-/etc/xdg/simulationos/simos.conf. A new desktop KEY also needs its line in
-SimOS.OPTIONS in hyprland.lua.
+for anything else.) A new KEY needs its line in the schema
+(/usr/lib/simulationos/simos/config.py: type, default, range - Settings takes
+them from there) and in /etc/xdg/simulationos/simos.conf; a desktop KEY also
+in SimOS.OPTIONS in hyprland.lua. The validator checks they agree.
 """
 import os
 
 import widgets
-from backend import (current_mode, conf_get, conf_set, edit_file, output, run, spawn,
+from backend import (current_mode, conf_set, edit_file, output, run, spawn,
                      sunset_set, sunset_times, swaync_get, swaync_set, CONFIG, USER_CONF)
 from items import (Button, Choice, Custom, Group, Info, Page, Spin, Switch,
-                   conf_bool, conf_num, conf_str, desktop_bool, desktop_num)
+                   conf_bool, conf_num, conf_str, desktop_bool, desktop_num, limits, value)
 
 
 def _has_battery():
@@ -98,9 +99,9 @@ PAGES = [
             Custom("Light or dark", "Every theme comes in both", keywords="dark mode light mode",
                    build=widgets.appearance_switch),
             Switch("Match the wallpaper", "A new theme from every wallpaper you choose",
-                   **conf_bool("THEME_FOLLOW_WALLPAPER", False,
+                   **conf_bool("THEME_FOLLOW_WALLPAPER",
                                after=lambda: run("simos-theme", "auto",
-                                                 "on" if conf_get("THEME_FOLLOW_WALLPAPER") == "1" else "off"))),
+                                                 "on" if value("THEME_FOLLOW_WALLPAPER") else "off"))),
         ]),
         Group("Theme", [
             Custom("Theme", "Colours for the bar, menus, notifications, terminal and borders",
@@ -126,15 +127,15 @@ PAGES = [
 
     Page("desktop", "Desktop", "preferences-desktop-symbolic", [
         Group("Windows", [
-            Spin("Space between windows", "Pixels", keywords="gaps", **desktop_num("GAPS_IN", 4), high=40),
+            Spin("Space between windows", "Pixels", keywords="gaps", **desktop_num("GAPS_IN")),
             Spin("Space around the screen edge", "Pixels", keywords="gaps outer",
-                 **desktop_num("GAPS_OUT", 8), high=80),
-            Spin("Border width", "Pixels around the active window", **desktop_num("BORDER_SIZE", 2), high=10),
+                 **desktop_num("GAPS_OUT")),
+            Spin("Border width", "Pixels around the active window", **desktop_num("BORDER_SIZE")),
             Spin("Rounded corners", "Radius in pixels; 0 = square", keywords="rounding radius",
-                 **desktop_num("ROUNDING", 18), high=40),
+                 **desktop_num("ROUNDING")),
             Switch("Blur behind translucent windows", "Frosted glass; off saves battery",
-                   **desktop_bool("BLUR", True)),
-            Switch("Dim inactive windows", "The window you use stands out", **desktop_bool("DIM_INACTIVE", False)),
+                   **desktop_bool("BLUR")),
+            Switch("Dim inactive windows", "The window you use stands out", **desktop_bool("DIM_INACTIVE")),
         ]),
         Group("Desktop mode", [
             Choice("Mode", "Focus hides distractions, Game is fastest, Glass is see-through (Super+M)",
@@ -142,7 +143,7 @@ PAGES = [
                    get=current_mode, set=lambda v: run("simos-mode", v),
                    options=[("cosy", "Cosy"), ("focus", "Focus"), ("game", "Game"), ("glass", "Glass")]),
             Switch("Remember the mode", "Back to the same mode after you log in",
-                   **conf_bool("REMEMBER_MODE", True)),
+                   **conf_bool("REMEMBER_MODE")),
         ]),
     ]),
 
@@ -157,21 +158,21 @@ PAGES = [
     Page("input", "Mouse & keyboard", "input-mouse-symbolic", [
         Group("Mouse and touchpad", [
             Spin("Pointer speed", "-1 slow … 1 fast", keywords="mouse sensitivity acceleration",
-                 **desktop_num("POINTER_SPEED", 0, cast=float), low=-1, high=1, step=0.1, digits=1),
+                 **desktop_num("POINTER_SPEED"), step=0.1, digits=1),
             Switch("Focus follows the mouse", "Off: click a window to focus it",
-                   **desktop_bool("FOCUS_FOLLOWS_MOUSE", True)),
+                   **desktop_bool("FOCUS_FOLLOWS_MOUSE")),
             Switch("Natural scrolling", "Content moves with your fingers", keywords="touchpad scroll direction",
-                   **desktop_bool("NATURAL_SCROLL", True)),
+                   **desktop_bool("NATURAL_SCROLL")),
             Switch("Tap to click", "Tap the touchpad instead of pressing it", keywords="touchpad",
-                   **desktop_bool("TAP_TO_CLICK", True)),
+                   **desktop_bool("TAP_TO_CLICK")),
         ]),
         Group("Keyboard", [
             Spin("Repeat rate", "Characters per second while a key is held",
-                 **desktop_num("REPEAT_RATE", 25), low=5, high=80),
+                 **desktop_num("REPEAT_RATE")),
             Spin("Repeat delay", "Milliseconds before a held key repeats",
-                 **desktop_num("REPEAT_DELAY", 600), low=150, high=1200, step=50),
+                 **desktop_num("REPEAT_DELAY"), step=50),
             Switch("Each window keeps its own language", "English in the terminal, Arabic in the chat…",
-                   keywords="layout arabic per window", **conf_bool("LAYOUT_PER_WINDOW", True)),
+                   keywords="layout arabic per window", **conf_bool("LAYOUT_PER_WINDOW")),
             Button("Keyboard languages", "Add or remove layouts (Super+Space switches)",
                    label="Change…", keywords="layout arabic english",
                    action=lambda: spawn("simos-welcome", "setup")),
@@ -193,7 +194,7 @@ PAGES = [
         ]),
         Group("Focus timer", [
             Spin("Session length", "Minutes of Do Not Disturb, with a countdown in the bar",
-                 keywords="pomodoro timer concentrate", **conf_num("FOCUS_MINUTES", 25), low=5, high=180, step=5),
+                 keywords="pomodoro timer concentrate", **conf_num("FOCUS_MINUTES"), step=5),
             Button("Focus now", "Also Super+Shift+F, or the Focus tile", label="Start",
                    keywords="pomodoro timer", action=lambda: run("simos-focus", "start")),
         ]),
@@ -205,9 +206,9 @@ PAGES = [
                    keywords="blue light warm", get=_nightlight_on,
                    set=lambda v: run("simos-nightlight", "on" if v else "off")),
             Spin("Warmth", "Kelvin: lower is warmer", keywords="temperature",
-                 get=lambda: int(conf_get("NIGHT_TEMP", "4000")),
+                 get=lambda: value("NIGHT_TEMP"),
                  set=lambda v: (conf_set("NIGHT_TEMP", int(v)), sunset_set(temperature=int(v))),
-                 low=2500, high=6000, step=100),
+                 **limits("NIGHT_TEMP"), step=100),
             Choice("Turns on at", "Every evening", keywords="schedule",
                    get=lambda: sunset_times()[1], set=lambda v: sunset_set(night=v),
                    options=[(f"{h}:{m:02d}", f"{h}:{m:02d}") for h in range(16, 24) for m in (0, 30)]),
@@ -221,33 +222,33 @@ PAGES = [
         Group("Battery", [
             Spin("Charge limit", "Stop charging at this %; 80 keeps the battery healthy for years",
                  keywords="battery health", visible=_has_charge_limit,
-                 get=lambda: int(conf_get("CHARGE_LIMIT", "80")),
-                 set=lambda v: run("simos-battery", "limit", str(int(v))), low=50, high=100, step=5),
-            Spin("Low battery warning", "%", **conf_num("BATTERY_LOW", 20), low=5, high=50, visible=_has_battery),
-            Spin("Critical warning", "%", **conf_num("BATTERY_CRITICAL", 10), low=3, high=30, visible=_has_battery),
+                 get=lambda: value("CHARGE_LIMIT"),
+                 set=lambda v: run("simos-battery", "limit", str(int(v))), **limits("CHARGE_LIMIT"), step=5),
+            Spin("Low battery warning", "%", **conf_num("BATTERY_LOW"), visible=_has_battery),
+            Spin("Critical warning", "%", **conf_num("BATTERY_CRITICAL"), visible=_has_battery),
             Switch("Power saver on battery", "Balanced when plugged in", keywords="power profile",
-                   **conf_bool("AUTO_POWER_PROFILE", True), visible=_has_battery),
+                   **conf_bool("AUTO_POWER_PROFILE"), visible=_has_battery),
         ]),
         Group("When idle", [
             Spin("Dim the screen to", "% before it locks", keywords="idle brightness",
-                 **conf_num("IDLE_DIM_TO", 15), low=0, high=80, step=5),
+                 **conf_num("IDLE_DIM_TO"), step=5),
             Switch("Sleep when plugged in too", "Off: only on battery", keywords="suspend",
-                   **conf_bool("IDLE_SUSPEND_ON_AC", False)),
-            Switch("Pause music when locking", **conf_bool("PAUSE_MEDIA_ON_LOCK", True)),
+                   **conf_bool("IDLE_SUSPEND_ON_AC")),
+            Switch("Pause music when locking", **conf_bool("PAUSE_MEDIA_ON_LOCK")),
         ]),
         Group("Memory", [
             Spin("Warn when memory is this low", "% left; 0 = never", keywords="ram",
-                 **conf_num("MEMORY_WARN", 10), low=0, high=30),
+                 **conf_num("MEMORY_WARN")),
         ]),
     ]),
 
     Page("sound", "Sound", "audio-volume-high-symbolic", [
         Group("Sound", [
             Choice("Maximum volume", "Above 100% can distort", keywords="loud boost",
-                   **conf_str("VOLUME_LIMIT", "1.0"), options=[("1.0", "100%"), ("1.5", "150%")]),
-            Spin("Volume key step", "% per press", **conf_num("OSD_STEP", 5), low=1, high=20),
+                   **conf_str("VOLUME_LIMIT"), options=[("1.0", "100%"), ("1.5", "150%")]),
+            Spin("Volume key step", "% per press", **conf_num("OSD_STEP")),
             Switch("Record sound with the screen", "Screen recordings include audio",
-                   **conf_bool("RECORD_AUDIO", True)),
+                   **conf_bool("RECORD_AUDIO")),
             Button("Devices and apps", "Outputs, inputs, per-app volume", label="Open mixer",
                    keywords="speaker headphones microphone", action=lambda: spawn("pavucontrol")),
         ]),
@@ -256,16 +257,16 @@ PAGES = [
     Page("prayer", "Prayer times", "x-office-calendar-symbolic", [
         Group("Prayer times", [
             Choice("Prayer times", "Reminders, and today's times in Super+A",
-                   keywords="salah adhan hijri", **conf_str("PRAYER_TIMES", "auto"),
+                   keywords="salah adhan hijri", **conf_str("PRAYER_TIMES"),
                    options=[("auto", "Automatic (by time zone)"), ("1", "On"), ("0", "Off")]),
-            Choice("Calculation method", **conf_str("PRAYER_METHOD", "auto"),
+            Choice("Calculation method", **conf_str("PRAYER_METHOD"),
                    options=[("auto", "Automatic (by country)")] + [(m, m) for m in
                             ("MWL", "ISNA", "Egypt", "Makkah", "Karachi", "Tehran", "Jafari",
                              "Kuwait", "Qatar", "Dubai", "Turkey", "Singapore")]),
-            Choice("Asr", **conf_str("PRAYER_ASR", "auto"),
+            Choice("Asr", **conf_str("PRAYER_ASR"),
                    options=[("auto", "Automatic"), ("shafi", "Shafi'i, Maliki, Hanbali"), ("hanafi", "Hanafi")]),
-            Spin("Remind me before", "Minutes; 0 = only at the time", **conf_num("PRAYER_REMIND", 10), high=60),
-            Switch("Notifications", **conf_bool("PRAYER_NOTIFY", True)),
+            Spin("Remind me before", "Minutes; 0 = only at the time", **conf_num("PRAYER_REMIND")),
+            Switch("Notifications", **conf_bool("PRAYER_NOTIFY")),
             Button("Today's times", label="Show", action=lambda: spawn("simos-prayer", "show")),
         ]),
     ]),
