@@ -9,7 +9,6 @@
 #   an app name             starts the app
 #   anything else           searched on the web
 set -u
-. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
 # label<TAB>command. Icons are Nerd Font glyphs.
 actions() {
@@ -80,6 +79,8 @@ calc() {  # safe arithmetic; prints the result or fails
 # simos-search (Super+D) lists these actions too, with the category and
 # description (fields 3 and 4); the wofi menu shows field 1 and runs field 2.
 [ "${1:-}" = --actions ] && { actions; exit 0; }
+# The menu itself needs the shared helpers (--actions does not).
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
 list="$(actions)"
 choice="$(cut -f1 <<<"$list" | wofi --dmenu --prompt "Settings & actions, = math, ? web" \
