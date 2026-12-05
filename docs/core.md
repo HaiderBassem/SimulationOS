@@ -109,10 +109,26 @@ A **Finding**:
 | `cause` | the probable or verified cause, or null |
 | `actions[]` | `{label, command (argv), changes, needs_admin}` |
 
-Checks and their thresholds are named constants at the top of
-`diagnose.py`: memory and CPU pressure, disk stalls, disk space, CPU
-temperature against the chip's own limit, battery wear, failed system and
-user units.
+Checks and their thresholds are named constants in `diagnose.py`:
+
+| Check | Source | Notes |
+|---|---|---|
+| memory, CPU, disk stalls | PSI | pressure, not "how much is used" |
+| disk space | `statvfs` | % and an absolute minimum |
+| temperature | hwmon | against the chip's own limit |
+| battery wear | power_supply | information, not an alarm |
+| your settings | `simos.conf` + schema | lines that have no effect |
+| network | `simos network` | the first broken step, with its fix |
+| GPU driver | `/sys/bus/pci` | a display controller with no driver bound |
+| failed services | `systemctl --failed` (system and user) | restart: user units directly, system units through `simos-admin` |
+| crashes | `coredumpctl list --json=short` (3 days) | a warning when one program crashed 3+ times |
+| critical boot messages | `journalctl -b -p 0..2` | auth messages (a mistyped password) excluded; `err` level is too often harmless to report |
+
+The last three run commands, so the Command Center runs them every 15th
+refresh (`slow_findings()`), not every 2 s. `simos-doctor` shows all of these
+first (same CLI: `--quiet`, `--notify`), then its own checks of the
+SimulationOS configuration (Hyprland config, the desktop's daemons, audio,
+GPU power management, updates, fonts).
 
 ## Network radar: `simos network`
 

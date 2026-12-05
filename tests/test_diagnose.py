@@ -113,5 +113,82 @@ class FailedUnits(unittest.TestCase):
         self.assertEqual(system_f.confidence, d.VERIFIED)
 
 
+
+def runner(out, rc=0):
+    def run(cmd, **_):
+        return SimpleNamespace(returncode=rc, stdout=out)
+    return run
+
+
+class Crashes(unittest.TestCase):
+    # recorded from coredumpctl list --json=short (times in microseconds)
+    DUMPS = [{"time": 1796403409540732, "pid": 876, "uid": 1000, "sig": 6, "exe": "/usr/bin/mako"},
+             {"time": 1796403636575895, "pid": 136323, "uid": 1000, "sig": 6, "exe": "/usr/bin/mako"},
+             {"time": 1796403897683718, "pid": 142974, "uid": 1000, "sig": 6, "exe": "/usr/bin/mako"},
+             {"time": 1796417038189550, "pid": 9, "uid": 999, "sig": 11, "exe": "/usr/bin/postgres"}]
+
+    def test_a_program_crashing_repeatedly_is_a_warning(self):
+        import json
+        f = d.check_crashes(runner(json.dumps(self.DUMPS)))[0]
+        self.assertEqual((f.severity, f.confidence), (d.WARNING, d.VERIFIED))
+        self.assertEqual(f.title, "mako keeps crashing (3 times in 3 days)")
+        self.assertIn("SIGABRT", f.evidence[0])
+        self.assertIn("SIGSEGV", f.evidence[1])
+        self.assertEqual(f.actions[0].command[-2:], ["info", "142974"])       # the latest mako crash
+
+    def test_a_single_crash_is_information(self):
+        import json
+        f = d.check_crashes(runner(json.dumps(self.DUMPS[3:])))[0]
+        self.assertEqual(f.severity, d.INFO)
+
+    def test_no_crashes(self):
+        self.assertEqual(d.check_crashes(runner("", rc=1)), [])               # "No coredumps found"
+
+    def test_no_coredumpctl(self):
+        def run(cmd, **_):
+            raise FileNotFoundError
+        self.assertEqual(d.check_crashes(run), [])
+
+
+class BootErrors(unittest.TestCase):
+    SUDO = '{"PRIORITY":"2","SYSLOG_FACILITY":"10","SYSLOG_IDENTIFIER":"sudo","MESSAGE":"pam_unix(sudo:auth): auth could not identify password"}'
+    KERNEL = '{"PRIORITY":"2","SYSLOG_FACILITY":"0","MESSAGE":"mce: [Hardware Error]: Machine check events logged"}'
+
+    def test_a_mistyped_password_is_not_a_system_fault(self):
+        self.assertEqual(d.check_boot_errors(runner(self.SUDO + "\n")), [])
+
+    def test_critical_kernel_message(self):
+        f = d.check_boot_errors(runner(self.SUDO + "\n" + self.KERNEL + "\n"))[0]
+        self.assertEqual((f.severity, f.title), (d.WARNING, "1 critical message since this boot"))
+        self.assertIn("Machine check", f.evidence[0])
+
+
+class GpuDriver(unittest.TestCase):
+    def tree(self, nvidia_driver):
+        import os, tempfile, shutil
+        root = tempfile.mkdtemp(prefix="simos-gpu-test-")
+        self.addCleanup(shutil.rmtree, root, True)
+        for dev, cls, vendor, drv in (("0000:00:02.0", "0x030000", "0x8086", "i915"),
+                                      ("0000:01:00.0", "0x030200", "0x10de", nvidia_driver),
+                                      ("0000:00:1f.3", "0x040380", "0x8086", None)):       # audio, no driver: ignored
+            p = os.path.join(root, "sys", "bus", "pci", "devices", dev)
+            os.makedirs(p)
+            for name, value in (("class", cls), ("vendor", vendor)):
+                with open(os.path.join(p, name), "w") as f:
+                    f.write(value + "\n")
+            if drv:
+                os.symlink("../../../bus/pci/drivers/" + drv, os.path.join(p, "driver"))
+        return root
+
+    def test_all_graphics_cards_have_drivers(self):
+        self.assertEqual(d.check_gpu_driver(self.tree("nvidia")), [])
+
+    def test_nvidia_without_a_driver(self):
+        f = d.check_gpu_driver(self.tree(None))
+        self.assertEqual(len(f), 1)
+        self.assertEqual(f[0].title, "The NVIDIA graphics card has no driver")
+        self.assertEqual(f[0].actions[0].command, ["simos-welcome"])
+
+
 if __name__ == "__main__":
     unittest.main()

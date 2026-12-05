@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **More health checks** in the Command Center, `simos health` and
+  `simos-doctor`: programs that keep crashing (with the crash report one
+  click away), critical messages since boot, a graphics card with no
+  driver. `simos-doctor` now shows the same findings as the Command Center.
 - **Why doesn't the internet work?** The Command Center checks the
   connection step by step (Wi-Fi or cable, address, router, DNS, internet,
   sign-in page), stops at the first broken step and offers the fix: turn

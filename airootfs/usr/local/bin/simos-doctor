@@ -24,6 +24,31 @@ section() { [ $quiet = 1 ] || printf '\n%s%s%s\n' "$C" "$1" "$N"; }
 
 [ $quiet = 1 ] || printf '%sSimulationOS doctor%s  %s\n' "$C" "$N" "$(. /etc/simulationos-release 2>/dev/null; echo "${DISTRIB_DESCRIPTION:-}")"
 
+# ──────────────────────────────────────────────── health (Simulation Core)
+# Memory and CPU pressure, disk space, temperature, battery, failed services,
+# crashes, critical boot messages, GPU driver, the network chain and your
+# settings file: the same checks as the Command Center (simos health).
+section "Health"
+if simos_has simos && simos_has jq; then
+    h="$(simos health --json 2>/dev/null)"
+    if [ -n "$h" ] && jq -e .findings >/dev/null 2>&1 <<<"$h"; then
+        while IFS=$'\t' read -r sev title fix; do
+            case "$sev" in
+                problem) fail "$title" "$fix" ;;
+                warning) warn "$title" "$fix" ;;
+                *)       info "$title" ;;
+            esac
+        done < <(jq -r '.findings[] | (.actions[0].command // []) as $c | ($c | index("-e")) as $i
+                        | [.severity, .title, ((if $c[0] == "kitty" and $i != null then $c[$i + 1:] else $c end) | join(" "))]
+                        | @tsv' <<<"$h")
+        [ "$(jq '.findings | length' <<<"$h")" = 0 ] && ok "$(jq -r .summary <<<"$h")"
+    else
+        warn "The health check (simos health) did not answer" "simos health"
+    fi
+else
+    warn "Simulation Core (simos) or jq is missing: the health checks were skipped"
+fi
+
 # ─────────────────────────────────────────────────────────── desktop session
 section "Desktop"
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
@@ -48,12 +73,7 @@ pgrep -f xdg-desktop-portal-hyprland >/dev/null && ok "Screen sharing portal run
 
 # ─────────────────────────────────────────────────────────────────── services
 section "Services"
-f="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | xargs)"
-[ -z "$f" ] && ok "No failed system services" || fail "Failed system services: $f" "systemctl status $f"
-f="$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | xargs)"
-[ -z "$f" ] && ok "No failed user services" || fail "Failed user services: $f" "systemctl --user status $f"
-n="$(journalctl -b -p err --no-pager -q 2>/dev/null | wc -l)"
-[ "$n" -lt 100 ] && ok "$n errors in this boot's log" || warn "$n errors in this boot's log" "journalctl -b -p err"
+# (Failed services and critical log messages: see Health above.)
 if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then ok "Clock synchronised"
 else warn "Clock is not synchronised" "pkexec simos-admin enable-time-sync"; fi
 if [ "$(lsblk -dno ROTA 2>/dev/null | grep -c 0)" -gt 0 ]; then
@@ -148,12 +168,7 @@ fi
 
 # ──────────────────────────────────────────────────────────────── storage
 section "Storage"
-while read -r use mnt; do
-    use="${use%\%}"
-    if   [ "$use" -ge 95 ]; then fail "$mnt is $use% full"
-    elif [ "$use" -ge 85 ]; then warn "$mnt is $use% full"
-    else ok "$mnt $use% used"; fi
-done < <(df --output=pcent,target -x tmpfs -x devtmpfs -x efivarfs -x overlay 2>/dev/null | tail -n +2 | sort -u -k2,2 | awk '$2 == "/" || $2 == "/home" || $2 ~ /^\/boot/')
+# (Free space: see Health above.)
 [ "$(awk 'NR > 1' /proc/swaps | wc -l)" -gt 0 ] && ok "Swap/zram active" \
     || warn "No swap or zram: the system can freeze when memory runs out" "sudo pacman -S zram-generator  # then see /usr/share/doc/zram-generator"
 c="$(du -sm /var/cache/pacman/pkg 2>/dev/null | cut -f1)"

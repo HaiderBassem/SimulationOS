@@ -190,6 +190,124 @@ CHECKS = (check_memory, check_cpu, check_io, check_disks, check_temperature, che
 ORDER = {PROBLEM: 0, WARNING: 1, INFO: 2}
 
 
+# ── crashes, boot errors, GPU driver ─────────────────────────────────────────
+CRASH_DAYS = 3
+CRASH_REPEAT_WARN = 3          # the same program this many times in CRASH_DAYS: warning
+
+
+def _signal_name(n):
+    import signal as _s
+    try:
+        return _s.Signals(int(n)).name
+    except (ValueError, TypeError):
+        return f"signal {n}"
+
+
+def check_crashes(run=subprocess.run, now=None) -> List[Finding]:
+    """Programs that crashed recently (systemd-coredump's records)."""
+    import time as _t
+    try:
+        r = run(["coredumpctl", "list", "--json=short", f"--since=-{CRASH_DAYS}d", "--no-pager"],
+                capture_output=True, text=True, timeout=10)
+        dumps = json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    if not dumps:
+        return []
+    by_exe = {}
+    for d in dumps:
+        by_exe.setdefault(d.get("exe", "?"), []).append(d)
+    ranked = sorted(by_exe.items(), key=lambda kv: (-len(kv[1]), -max(x.get("time", 0) for x in kv[1])))
+    evidence = []
+    for exe, ds in ranked[:6]:
+        last = max(ds, key=lambda x: x.get("time", 0))
+        when = _t.strftime("%a %H:%M", _t.localtime(last.get("time", 0) / 1e6))
+        evidence.append(f"{exe}: {len(ds)} time{'s' if len(ds) > 1 else ''}, last {when} "
+                        f"({_signal_name(last.get('sig'))}, pid {last.get('pid')})")
+    top_exe, top = ranked[0]
+    repeated = len(top) >= CRASH_REPEAT_WARN
+    name = os.path.basename(top_exe)
+    title = (f"{name} keeps crashing ({len(top)} times in {CRASH_DAYS} days)" if repeated else
+             f"{len(dumps)} program crash{'es' if len(dumps) > 1 else ''} in the last {CRASH_DAYS} days")
+    last = max(top, key=lambda x: x.get("time", 0))
+    return [Finding("crashes", WARNING if repeated else INFO, title,
+                    "Each crash was recorded by systemd-coredump; the report shows where it happened.",
+                    VERIFIED, evidence,
+                    actions=[Action(f"Show the last {name} crash",
+                                    ["kitty", "--hold", "-e", "coredumpctl", "info", str(last.get("pid"))],
+                                    "only shows the report")])]
+
+
+AUTH_FACILITIES = {"4", "10"}  # auth, authpriv: a mistyped password is not a system fault
+
+
+def check_boot_errors(run=subprocess.run) -> List[Finding]:
+    """Critical messages (priority 0-2) this boot. Lower priorities ("err")
+    are too often harmless to report; `journalctl -b -p err` shows them."""
+    try:
+        r = run(["journalctl", "-b", "-p", "0..2", "-o", "json", "--no-pager", "-q"],
+                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    found = []
+    for line in (r.stdout or "").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if str(e.get("SYSLOG_FACILITY", "")) in AUTH_FACILITIES:
+            continue
+        msg = e.get("MESSAGE")
+        if not isinstance(msg, str):
+            continue
+        found.append(f"{e.get('SYSLOG_IDENTIFIER') or e.get('_COMM') or 'kernel'}: {msg[:200]}")
+    if not found:
+        return []
+    return [Finding("boot-critical", WARNING,
+                    f"{len(found)} critical message{'s' if len(found) > 1 else ''} since this boot",
+                    "Something reported a critical error; the log shows the context.", OBSERVED, found[:6],
+                    actions=[Action("Show them in the log", ["kitty", "--hold", "-e", "journalctl", "-b", "-p", "0..2",
+                                                            "--no-pager"], "only shows the log")])]
+
+
+def check_gpu_driver(root="/") -> List[Finding]:
+    """A display controller (PCI class 0x03) with no driver bound: it cannot
+    be used, and on a laptop it may not power down either."""
+    base = os.path.join(root, "sys", "bus", "pci", "devices")
+    out = []
+    try:
+        devs = sorted(os.listdir(base))
+    except OSError:
+        return out
+    vendors = {"0x10de": "NVIDIA", "0x8086": "Intel", "0x1002": "AMD"}
+    for dev in devs:
+        path = os.path.join(base, dev)
+        try:
+            with open(os.path.join(path, "class")) as f:
+                cls = f.read().strip()
+            with open(os.path.join(path, "vendor")) as f:
+                vendor = f.read().strip()
+        except OSError:
+            continue
+        if not cls.startswith("0x03") or os.path.lexists(os.path.join(path, "driver")):   # the link = bound
+            continue
+        name = vendors.get(vendor, f"vendor {vendor}")
+        actions = []
+        if vendor == "0x10de":
+            actions.append(Action("Set up the NVIDIA driver", ["simos-welcome"],
+                                  "opens Welcome, which installs it after asking"))
+        out.append(Finding(f"gpu-no-driver:{dev}", WARNING, f"The {name} graphics card has no driver",
+                           "It cannot be used, and on a laptop it may stay powered and drain the battery.",
+                           VERIFIED, [f"PCI {dev} (class {cls}, vendor {vendor}): no driver bound"], actions=actions))
+    return out
+
+
+def slow_findings(run=subprocess.run) -> List[Finding]:
+    """Checks that run commands: failed units, crashes, critical boot messages.
+    The Command Center runs these every UNITS_EVERY refreshes, not every one."""
+    return failed_units(run) + check_crashes(run) + check_boot_errors(run)
+
+
 def check_config(user_path=None, system_path=config.SYSTEM_CONF) -> List[Finding]:
     """Invalid lines in your simos.conf: commands use the default instead,
     so nothing breaks, but the setting you wrote has no effect."""
@@ -246,9 +364,9 @@ def check_network(rep) -> List[Finding]:
 def findings(s: Snapshot, units=True, net=None) -> List[Finding]:
     """net: a simos.network.radar() report, when the caller ran one (it costs
     a ping and a lookup, so it is not done on every refresh)."""
-    out = [f for check in CHECKS for f in check(s)] + check_config() + check_network(net)
+    out = [f for check in CHECKS for f in check(s)] + check_config() + check_network(net) + check_gpu_driver()
     if units:
-        out += failed_units()
+        out += slow_findings()
     return sorted(out, key=lambda f: ORDER.get(f.severity, 9))
 
 

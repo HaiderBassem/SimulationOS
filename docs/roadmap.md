@@ -44,13 +44,13 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (81 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (89 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
 | Appearance studio (Settings → Appearance exists) | 3 | Implemented; preview and undo designed | #31 |
 | Workspaces: named, saved, restored | 3 | Designed | #32 |
-| Diagnostics with evidence (`simos-doctor` exists) | 4 | Findings model implemented (`simos health`: pressure, disk, temperature, battery, failed units); network and crash checks to come | #33 |
+| Diagnostics with evidence | 4 | Integration Tested: pressure, disk, temperature, battery, settings, network chain, GPU driver, failed units, crashes, critical boot messages; `simos-doctor` is a front end (its configuration checks stay in bash) | #33 |
 | System snapshots | 4 | Designed, **needs decision** ([ADR 0023](adr/0023-system-snapshots.md)) | #8 |
 | Package undo on any filesystem (`simos-update undo`) | 4 | Production Ready | — |
 | What changed? | 4 | Integration Tested (`simos history`, Command Center, search) | #34 |
