@@ -309,28 +309,43 @@ off. Screenshots of every step, logs and the result matrix land in
 
 ### Adding a setting
 
-Settings (`simos-settings`) is built from one list,
-`airootfs/usr/lib/simulationos/settings/pages.py`. A new option is one line
-in the right group:
+Every `simos.conf` key is defined once, in the schema
+`airootfs/usr/lib/simulationos/simos/config.py`: its type, default, range
+(or choices, or pattern) and a description. Then:
 
-```python
-Switch("Dim inactive windows", "The window you use stands out",
-       **desktop_bool("DIM_INACTIVE", False)),
-```
+1. Add the key to the schema:
+   ```python
+   _k("DIM_INACTIVE", "bool", "0", "Dim windows you are not using"),
+   ```
+2. Add the same default, with a comment, to
+   `airootfs/etc/xdg/simulationos/simos.conf`.
+3. Regenerate the shell's copy of the schema:
+   ```bash
+   python3 -B -c 'import sys; sys.path.insert(0, "airootfs/usr/lib/simulationos"); from simos import config; print(config.tsv(), end="")' \
+       > airootfs/usr/lib/simulationos/simos.conf.schema
+   ```
+4. Add one row in the right group of
+   `airootfs/usr/lib/simulationos/settings/pages.py`. Defaults and ranges
+   come from the schema:
+   ```python
+   Switch("Dim inactive windows", "The window you use stands out", **desktop_bool("DIM_INACTIVE")),
+   Spin("Rounded corners", "Radius in pixels", **desktop_num("ROUNDING")),
+   ```
+5. A Hyprland option also needs its line in `SimOS.OPTIONS` in
+   `hyprland.lua`, with the same default.
 
-- `conf_bool` / `conf_num` / `conf_str` save a `KEY` in `simos.conf`, which
-  every `simos-*` command reads with `simos_get`; `desktop_bool` /
-  `desktop_num` also re-apply Hyprland at once.
-- A new Hyprland option also needs its line in `SimOS.OPTIONS` in
-  `hyprland.lua` (where it goes in `hl.config`, its type and default).
-- Anything else: `get=` and `set=` functions; `Choice`, `Spin`, `Button`,
-  `Info`, or `Custom` for a widget of your own (`widgets.py`).
-- Give the `KEY` a default with a comment in
-  `airootfs/etc/xdg/simulationos/simos.conf`.
+`conf_*` rows save the key; `desktop_*` rows also re-apply Hyprland at once.
+Anything else uses `get=` and `set=`, and `Choice`, `Spin`, `Button`, `Info`
+or `Custom` (`widgets.py`). Commands read keys with `simos_get KEY DEFAULT`
+(shell) or `config.get(KEY)` (Python). Either way, an invalid value in your
+file falls back to the default instead of breaking the command, and
+`simos config check` says what is wrong.
 
-Search, error toasts and undo-on-failure come for free. The validator checks
-that every `KEY` has a default and every command the app runs ships. Try it
-from the checkout without installing:
+The validator checks that the schema, the shipped file, the shell schema and
+`hyprland.lua` agree, and that every key a command reads is in the schema.
+`tests/test_config.py` checks that the shell and Python read every key the
+same way. Search, error toasts and undo-on-failure come for free in
+Settings. Try it from the checkout without installing:
 
 ```bash
 SIMOS_SETTINGS_DIR=airootfs/usr/lib/simulationos/settings airootfs/usr/local/bin/simos-settings

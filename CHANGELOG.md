@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **A typo in your settings file no longer breaks anything**: commands use
+  the default instead, and the Command Center (and `simos config check`)
+  tells you which line has no effect and why. Settings, the commands and the
+  desktop now take every setting's default and range from one schema.
 - **Fixes that need an administrator ask in a password dialog that says
   what will happen** ("Restart a system service that stopped working"),
   instead of opening a terminal with sudo. The Command Center reports the

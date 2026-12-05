@@ -54,6 +54,7 @@ SYSTEM_PATHS=(
     usr/lib/simulationos/calc.py usr/lib/simulationos/layer_ui.py usr/lib/simulationos/simos
     usr/local/bin/simos usr/local/bin/simos-center usr/share/applications/simulationos-center.desktop
     usr/local/bin/simos-admin usr/share/polkit-1/actions/org.simulationos.admin.policy
+    usr/lib/simulationos/simos.conf.schema
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
     usr/share/pixmaps/simulationos.svg
@@ -199,7 +200,8 @@ install_files() {
               "$r"/usr/lib/simulationos/charge-limit-setup "$r"/usr/lib/simulationos/gpu-fallback
     chmod 644 "$r"/usr/lib/simulationos/common.sh "$r"/usr/lib/simulationos/settings/*.py \
               "$r"/usr/lib/simulationos/*.py "$r"/usr/lib/simulationos/simos/*.py \
-              "$r"/usr/share/polkit-1/actions/org.simulationos.admin.policy
+              "$r"/usr/share/polkit-1/actions/org.simulationos.admin.policy \
+              "$r"/usr/lib/simulationos/simos.conf.schema
     chmod 600 "$r"/etc/default/useradd
     echo "$bak" > "$r/var/backups/simulationos/latest"
 }

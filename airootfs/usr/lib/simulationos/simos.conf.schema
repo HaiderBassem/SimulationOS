@@ -1,0 +1,45 @@
+# Generated from /usr/lib/simulationos/simos/config.py - do not edit.
+# Read by simos_get (common.sh): KEY;kind;default;low;high;choices;pattern
+WALLPAPER;text;cabin;;;;[^ ].*
+OSD_STEP;int;5;1;20;;
+VOLUME_LIMIT;float;1.0;1;1.5;;
+IDLE_DIM_TO;int;15;0;80;;
+IDLE_SUSPEND_ON_AC;bool;0;;;;
+PAUSE_MEDIA_ON_LOCK;bool;1;;;;
+BATTERY_LOW;int;20;5;50;;
+BATTERY_CRITICAL;int;10;3;30;;
+BATTERY_ACTION;int;5;2;15;;
+AUTO_POWER_PROFILE;bool;1;;;;
+CHARGE_LIMIT;int;80;50;100;;
+MEMORY_WARN;int;10;0;30;;
+LAYOUT_PER_WINDOW;bool;1;;;;
+LAYOUT_NEW_WINDOW;choice;first;;;first|keep;
+PRAYER_TIMES;choice;auto;;;auto|1|0;
+PRAYER_METHOD;choice;auto;;;auto|MWL|ISNA|Egypt|Makkah|Karachi|Tehran|Jafari|Kuwait|Qatar|Dubai|Turkey|Singapore;
+PRAYER_ASR;choice;auto;;;auto|shafi|hanafi;
+PRAYER_REMIND;int;10;0;60;;
+PRAYER_NOTIFY;bool;1;;;;
+PRAYER_LAT;float;;-90;90;;
+PRAYER_LON;float;;-180;180;;
+PRAYER_CITY;text;;;;;
+THEME_FOLLOW_WALLPAPER;bool;0;;;;
+DEV_KEEP;text;;;;;[A-Za-z0-9_. -]*
+NIGHT_TEMP;int;4000;2500;6000;;
+REMEMBER_MODE;bool;1;;;;
+OCR_LANGS;text;eng+ara;;;;[a-z_]+(\+[a-z_]+)*
+RECORD_AUDIO;bool;1;;;;
+GAPS_IN;int;4;0;40;;
+GAPS_OUT;int;8;0;80;;
+BORDER_SIZE;int;2;0;10;;
+ROUNDING;int;18;0;40;;
+BLUR;bool;1;;;;
+DIM_INACTIVE;bool;0;;;;
+FOCUS_FOLLOWS_MOUSE;bool;1;;;;
+POINTER_SPEED;float;0;-1;1;;
+NATURAL_SCROLL;bool;1;;;;
+TAP_TO_CLICK;bool;1;;;;
+REPEAT_RATE;int;25;5;80;;
+REPEAT_DELAY;int;600;150;1200;;
+THEME_CUSTOM;text;;;;;([0-9a-fA-F]{6}(,[0-9a-fA-F]{6})?)?
+APPEARANCE;choice;dark;;;dark|light;
+FOCUS_MINUTES;int;25;5;180;;

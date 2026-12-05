@@ -9,6 +9,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     system.py                  CPU, memory + pressure, disks, power, temperature, GPUs, traffic, apps
     diagnose.py                health checks → findings with evidence
     admin.py                   the root verbs and their argument rules
+    config.py                  the simos.conf schema: type, default, range of every key
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -110,6 +111,37 @@ Checks and their thresholds are named constants at the top of
 `diagnose.py`: memory and CPU pressure, disk stalls, disk space, CPU
 temperature against the chip's own limit, battery wear, failed system and
 user units.
+
+## Settings: `simos config`
+
+```
+simos config check [--json]    is your simos.conf valid? (exit 1 if not)
+simos config get KEY           one setting as commands see it
+simos config list [--json]     every setting: value, default, range, meaning
+```
+
+`simos.conf` stays `KEY=value` lines: the system defaults in
+`/etc/xdg/simulationos/simos.conf`, your changes in
+`~/.config/simulationos/simos.conf`. The schema in `simos/config.py` is the
+single source for each key's type (`bool` 1/0, `int`, `float`, `choice`,
+`text`), default, range and description.
+
+- **A wrong value never breaks a command.** The value used is yours if it is
+  valid, else the system's if valid, else the schema default. Python reads
+  through `config.get()` / `config.effective()`; shell commands through
+  `simos_get`, which checks the same rules against `simos.conf.schema`, a
+  copy generated from the schema. (The shell checks numbers with a fraction
+  for their form only: bash has no floating point.)
+- **It is reported.** `simos config check`, and a warning in `simos health`
+  and the Command Center ("A setting you changed has no effect"), give the
+  file, the line, what was expected and the value used instead. Unknown keys
+  are reported with a suggestion ("did you mean GAPS_IN?").
+- **Settings** takes defaults and ranges from the schema, and shows the
+  value that is really in effect.
+- **Checked in CI:** the shipped file has the schema's keys and defaults; the
+  shell schema is up to date; `hyprland.lua`'s defaults match; every key a
+  command reads exists; Python and the shell agree on every key for valid
+  and invalid input (`tests/test_config.py`).
 
 ## Privilege: `simos-admin`
 

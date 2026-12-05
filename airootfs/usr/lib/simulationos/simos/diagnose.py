@@ -9,12 +9,13 @@ observation.
 Thresholds are named constants below, so they can be read and argued about.
 """
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
-from . import admin
+from . import admin, config
 from .system import Snapshot
 
 # Confidence
@@ -189,8 +190,24 @@ CHECKS = (check_memory, check_cpu, check_io, check_disks, check_temperature, che
 ORDER = {PROBLEM: 0, WARNING: 1, INFO: 2}
 
 
+def check_config(user_path=None, system_path=config.SYSTEM_CONF) -> List[Finding]:
+    """Invalid lines in your simos.conf: commands use the default instead,
+    so nothing breaks, but the setting you wrote has no effect."""
+    _, problems = config.effective(system_path, user_path)
+    if not problems:
+        return []
+    path = problems[0].file
+    n = len(problems)
+    return [Finding("config-invalid", WARNING,
+                    "A setting you changed has no effect" if n == 1 else f"{n} settings you changed have no effect",
+                    "They are not valid, so the default is used instead.", VERIFIED,
+                    [f"{os.path.basename(p.file)} line {p.line}: {p.key}={p.value} - {p.message}" for p in problems],
+                    actions=[Action("Edit the file", ["kitty", "--class", "simos-edit", "-e", "nano", path],
+                                    "opens it in a text editor")])]
+
+
 def findings(s: Snapshot, units=True) -> List[Finding]:
-    out = [f for check in CHECKS for f in check(s)]
+    out = [f for check in CHECKS for f in check(s)] + check_config()
     if units:
         out += failed_units()
     return sorted(out, key=lambda f: ORDER.get(f.severity, 9))
