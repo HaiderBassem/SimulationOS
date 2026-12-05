@@ -38,7 +38,7 @@ jobs:
         run: |
           fail=0
           while IFS= read -r f; do
-            head -1 "$f" | grep -qE '^#!.*(bash|sh)' || continue
+            [ -f "$f" ] && head -1 "$f" | grep -qE '^#!.*(bash|sh)' || continue
             bash -n "$f" || { echo "syntax error: $f"; fail=1; }
           done < <(git ls-files | grep -vE '\.(md|png|svg|conf|desc|qml|css|jsonc)$')
           exit $fail
@@ -48,7 +48,7 @@ jobs:
           # Shell scripts only: some simos-* commands are Python.
           files=()
           for f in airootfs/usr/local/bin/simos-* airootfs/usr/lib/simulationos/*; do
-            head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
+            [ -f "$f" ] && head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
           done
           shellcheck -S warning build.sh scripts/*.sh "${files[@]}" \
             airootfs/usr/local/bin/simulationos-install \

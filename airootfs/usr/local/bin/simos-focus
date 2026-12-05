@@ -51,7 +51,7 @@ finish() {  # $1 = done | stopped
     rm -f "$state"
     systemctl --user stop "$unit.timer" 2>/dev/null
     [ "${dnd_before:-0}" = 1 ] || simos_dnd off
-    if [ "$1" = done ]; then
+    if [ "$1" = "done" ]; then
         f=/usr/share/sounds/freedesktop/stereo/complete.oga
         [ -f "$f" ] && command -v pw-play >/dev/null && setsid -f pw-play "$f" >/dev/null 2>&1
         # Shown even if Do Not Disturb was already on before the session.
@@ -67,7 +67,7 @@ case "${1:-toggle}" in
         if [ "${1:-toggle}" = toggle ] && running; then finish stopped; else start "${1#toggle}"; fi ;;
     start)  start "${2:-}" ;;
     stop)   finish stopped ;;
-    _done)  finish done ;;
+    _done)  finish "done" ;;
     add)
         running || { start "${2:-5}"; exit 0; }
         read -r end total dnd < "$state"
