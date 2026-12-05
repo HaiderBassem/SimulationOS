@@ -68,6 +68,7 @@ optional hyprsunset        # night light schedule (~/.config/hypr/hyprsunset.con
 start simos-battery        # charger / low battery / power profile (laptops only)
 start simos-memory         # warns before memory runs out, names the biggest app
 start simos-layout         # each window keeps its own keyboard layout
+start simos-prayer remind  # prayer reminders, when prayer times are on
 start simos-mode restore   # last desktop mode (focus, game, glass)
 # One-shot notices left by updates (e.g. "your session was restarted because").
 notice="${XDG_STATE_HOME:-$HOME/.local/state}/simulationos/notice"

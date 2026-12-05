@@ -19,7 +19,8 @@ A notification center, light mode, and a tidier bar.
 - **A tidier bar** — media, brightness and the separate toggles moved into
   the notification center; one place for each function. The focused window
   shows its app icon and title, like the macOS menu bar. CPU, memory and
-  temperature open the system monitor.
+  temperature open the system monitor. Prayer times left the bar: they are
+  in Super+A, and their reminders keep coming.
 - **Light mode** — every theme now comes in light and dark: one tile in the
   notification center (or Super+T → Appearance) recolours the bar, panel,
   menus, terminal and lock screen, and switches GTK/Qt apps too.

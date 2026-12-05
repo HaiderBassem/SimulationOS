@@ -38,7 +38,8 @@ Super+left mouse to move a window, Super+right mouse to resize it.
 
 **Left:** the desktop mode, the workspaces, and the focused window's app
 icon and title (a browser shows the current tab). **Centre:** the clock (hover
-for the calendar), and prayer times with the Hijri date if you turned them on.
+for the calendar). Prayer times and the Hijri date, if you turned them on,
+are in Super+A → *Prayer times*, with a reminder before each prayer.
 **Right:** system load, then night light (only while it is on), sound,
 Bluetooth, network and battery, then the bell. **Click** an icon for its main
 action, **right-click** for the second one. Some icons only appear when they

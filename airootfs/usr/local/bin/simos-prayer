@@ -2,7 +2,8 @@
 """SimulationOS prayer times and Hijri date - offline, no account, no API.
 
     simos-prayer           today's times and the Hijri date
-    simos-prayer waybar    feed for the bar: next prayer, countdown, reminders
+    simos-prayer remind    background reminders (started with the session)
+    simos-prayer waybar    feed for a bar module: next prayer, countdown, reminders
     simos-prayer pick      choose calculation method, Asr school, location
     simos-prayer next      "Asr 15:12" (for scripts)
 
@@ -319,12 +320,14 @@ def once(tag):
         return False
 
 
-def waybar(cfg, hijri):
+def waybar(cfg, hijri, show=True):
+    """The loop behind the bar module; with show=False only the reminders."""
     import json
     while True:
         cfg = Config()  # settings changes apply without restarting the bar
         if not cfg.enabled:
-            print(json.dumps({"text": ""}), flush=True)
+            if show:
+                print(json.dumps({"text": ""}), flush=True)
             time.sleep(60)
             continue
         now = dt.datetime.now()
@@ -357,8 +360,9 @@ def waybar(cfg, hijri):
                 lines.append(f"<b>{line}</b>" if nxt[0] == k else line)
         lines += ["", f"{cfg.city} · {METHODS[cfg.method]['name']} · Asr {cfg.asr.title()}",
                   "Click: today's times · Right click: settings"]
-        print(json.dumps({"text": text, "class": cls,
-                          "tooltip": "<tt>" + "\n".join(lines) + "</tt>"}, ensure_ascii=False), flush=True)
+        if show:
+            print(json.dumps({"text": text, "class": cls,
+                              "tooltip": "<tt>" + "\n".join(lines) + "</tt>"}, ensure_ascii=False), flush=True)
 
         if cfg.notify:
             if current and once(current[0]):
@@ -428,6 +432,8 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "today"
     if cmd == "waybar":
         waybar(cfg, hijri)
+    elif cmd == "remind":
+        waybar(cfg, hijri, show=False)
     elif cmd == "pick":
         pick(cfg)
     elif cmd == "next":

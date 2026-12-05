@@ -20,7 +20,7 @@
   "margin-right": 12,
 
   "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap", "hyprland/window"],
-  "modules-center": ["custom/record", "clock", "custom/prayer"],
+  "modules-center": ["custom/record", "clock"],
   "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/status", "custom/notifications", "custom/power"],
 
   // Each group is drawn as one rounded island.
@@ -52,12 +52,6 @@
     "exec": "simos-update waybar", "return-type": "json",
     "interval": 900, "signal": 13,
     "on-click": "simos-update", "on-click-right": "simos-update undo"
-  },
-  // Next prayer and the Hijri date (hover). Hidden outside Muslim-majority
-  // timezones unless PRAYER_TIMES=1. Right click: method, Asr, location.
-  "custom/prayer": {
-    "exec": "simos-prayer waybar", "return-type": "json", "restart-interval": 30,
-    "on-click": "simos-prayer show", "on-click-right": "simos-prayer pick"
   },
   // Dev mode: shown while Docker containers are stopped/paused by simos-dev.
   "custom/dev": {

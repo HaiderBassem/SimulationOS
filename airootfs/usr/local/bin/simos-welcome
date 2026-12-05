@@ -87,7 +87,7 @@ EOF
 step_prayer() {
     local c
     c="$(ask "$(title "Prayer times and Hijri date")" \
-        "󱠧  Show them in the bar (with a reminder before each prayer)" "󰈉  No thanks")" || return 0
+        "󱠧  Turn them on (a reminder before each prayer; Super+A → Prayer times)" "󰈉  No thanks")" || return 0
     if [[ "$c" == *Show* ]]; then
         simos_set PRAYER_TIMES 1
         simos-prayer pick   # method, Asr, location, reminder
