@@ -65,8 +65,12 @@ one name from the boot menu to the desktop.
 - Contribution guide, issue forms (bug, feature, hardware report), pull
   request template, code of conduct, security policy.
 - Release pipeline: every tagged release is built, boot-tested and
-  install-tested before it is published, with checksums and signed build
-  provenance.
+  install-tested before it is published, with checksums for every file, an
+  SBOM (SPDX 2.3), signed build provenance and SBOM attestations, and
+  per-platform download instructions.
+- Reproducible builds: the version and timestamps come from
+  `SOURCE_DATE_EPOCH` (the tag's date for a release).
+- The full pipeline runs every week on `main` and opens an issue on failure.
 - `scripts/apply-to-system.sh` updates an installed machine from a checkout.
 
 [Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...HEAD

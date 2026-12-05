@@ -1,18 +1,34 @@
 # Release - from a version tag to a published GitHub Release.
 #
-#   git tag -s v2026.12.05 -m "SimulationOS 2026.12.05" && git push origin v2026.12.05
+#   git tag -a v2026.12.05 -m "SimulationOS 2026.12.05" && git push origin v2026.12.05
 #
-# 1. iso.yml, the same pipeline every pull request runs: static validation,
-#    ISO build, QEMU boot (UEFI + BIOS) and the full graphical install test.
-#    Nothing is published unless all of it passes.
-# 2. publish (environment "release"): verify the checksum, record signed
-#    build provenance (who built what, from which commit), split the ISO
-#    into parts below GitHub's 2 GiB asset limit, write SHA256SUMS, and
-#    create the release with notes from CHANGELOG.md plus the merged PRs.
+# 1. meta     the version comes from the tag (v2026.12.05-rc1 -> 2026.12.05,
+#             published as a pre-release).
+# 2. iso      the same pipeline every pull request runs (static validation,
+#             ISO build, artefact inspection, SBOM validation, QEMU boot in
+#             UEFI and BIOS, live health, full graphical install), building
+#             exactly that version: SOURCE_DATE_EPOCH is the tag's date, so the
+#             ISO is simulationos-2026.12.05-x86_64.iso. Nothing is published
+#             unless all of it passes.
+# 3. publish  (environment "release", v* tags only): verify the checksum and
+#             the name, sign build provenance for the ISO and attest its SBOM
+#             (Sigstore, via GitHub), split the ISO below GitHub's 2 GiB asset
+#             limit and prove the parts join back to the same SHA-256, mirror
+#             the single file to SourceForge if configured, write SHA256SUMS
+#             for every asset, create the release with per-platform notes, and
+#             check what was published.
 #
-# Tags with a suffix (v2026.12.05-rc1) become pre-releases. To retry a failed
-# release, re-run the failed jobs of its workflow run; an existing release is
-# updated in place rather than duplicated.
+# To retry a failed release, re-run the failed jobs of its run: an existing
+# release is updated in place, never duplicated.
+#
+# Optional single-file mirror (how most distributions host ISOs larger than
+# GitHub's asset limit): create a SourceForge project, then set
+#   repository variable SOURCEFORGE_PROJECT   (the project's unix name)
+#   repository variable SOURCEFORGE_USER      (your SourceForge user name)
+#   environment secret  SOURCEFORGE_SSH_KEY   ("release" environment; a private
+#                                              key whose public half is in
+#                                              your SourceForge account)
+# Without them the mirror step is skipped.
 name: release
 
 on:
@@ -27,33 +43,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  meta:
+    name: Version from the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]{4}\.[0-9]{2}\.[0-9]{2})(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::release tags are vYYYY.MM.DD or vYYYY.MM.DD-suffix, got '$TAG'"; exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          suffix="${BASH_REMATCH[2]}"
+          date -u -d "${version//./-}" >/dev/null 2>&1 || { echo "::error::$version is not a real date"; exit 1; }
+          {
+            echo "version=$version"
+            if [ -n "$suffix" ]; then echo "prerelease=true"; else echo "prerelease=false"; fi
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing SimulationOS $version (tag $TAG)"
+
   iso:
     name: Build and test
+    needs: meta
     uses: ./.github/workflows/iso.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
     permissions:
       contents: read
       actions: read
 
   publish:
     name: Publish
-    needs: iso
+    needs: [meta, iso]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment:
       name: release
       url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write        # create the release, upload assets
-      id-token: write        # sign the provenance attestation
+      id-token: write        # sign the attestations (Sigstore)
       attestations: write
     env:
       TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      PRERELEASE: ${{ needs.meta.outputs.prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/download-artifact@v8
@@ -61,113 +105,94 @@ jobs:
           name: simulationos-${{ github.sha }}-x86_64
           path: out
 
-      - name: Verify the ISO checksum
-        working-directory: out
-        run: sha256sum -c ./*.iso.sha256
-
-      - name: Record build provenance
-        uses: actions/attest@v4
-        with:
-          subject-path: out/*.iso
-
-      - name: Prepare release assets
-        id: assets
+      - name: Verify the ISO
+        id: iso
         run: |
           set -euo pipefail
-          cd out
-          isos=(simulationos-*.iso)
-          iso="${isos[0]}"
-          version="${iso#simulationos-}"; version="${version%-x86_64.iso}"
-          size="$(stat -c %s "$iso")"
-          mkdir -p ../release
-          sha256sum "$iso" > ../release/SHA256SUMS
-          # GitHub rejects assets of 2 GiB and more.
-          if [ "$size" -ge $((2 * 1024 * 1024 * 1024)) ]; then
-            split -b 1900M -d -a 1 "$iso" "../release/$iso.part"
-            parts=yes
-            (cd ../release && sha256sum "$iso".part* >> SHA256SUMS)
-          else
-            cp "$iso" ../release/
-            parts=no
-          fi
-          cp build-info.json ../release/
-          cd ../release
-          cat SHA256SUMS
-          {
-            echo "iso=$iso"
-            echo "version=$version"
-            echo "parts=$parts"
-            echo "sha256=$(head -1 SHA256SUMS | cut -d' ' -f1)"
-            echo "size=$(numfmt --to=iec --suffix=B "$size")"
-          } >> "$GITHUB_OUTPUT"
+          iso="simulationos-${VERSION}-x86_64.iso"
+          [ -f "out/$iso" ] || { echo "::error::expected out/$iso; the pipeline produced: $(ls out)"; exit 1; }
+          (cd out && sha256sum -c "$iso.sha256")
+          for f in "$iso.spdx.json" "$iso.packages.txt" build-info.json; do
+            [ -s "out/$f" ] || { echo "::error::out/$f is missing"; exit 1; }
+          done
+          echo "iso=$iso" >> "$GITHUB_OUTPUT"
 
-      - name: Write release notes
+      - name: Sign build provenance (SLSA)
+        uses: actions/attest@v4
+        with:
+          subject-path: out/${{ steps.iso.outputs.iso }}
+
+      - name: Attest the SBOM
+        uses: actions/attest@v4
+        with:
+          subject-path: out/${{ steps.iso.outputs.iso }}
+          sbom-path: out/${{ steps.iso.outputs.iso }}.spdx.json
+
+      - name: Prepare the assets
+        id: assets
         env:
-          ISO: ${{ steps.assets.outputs.iso }}
-          VERSION: ${{ steps.assets.outputs.version }}
+          ISO: ${{ steps.iso.outputs.iso }}
+        run: ./scripts/release-assets.sh "out/$ISO" release
+
+      - name: Mirror the single-file ISO to SourceForge
+        id: mirror
+        if: vars.SOURCEFORGE_PROJECT != ''
+        env:
+          ISO: ${{ steps.iso.outputs.iso }}
+          SF_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
+          SF_USER: ${{ vars.SOURCEFORGE_USER }}
+          SF_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SF_USER" ] || [ -z "$SF_KEY" ]; then
+            echo "::error::SOURCEFORGE_USER and the SOURCEFORGE_SSH_KEY secret must be set too"; exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SF_KEY" > ~/.ssh/sourceforge && chmod 600 ~/.ssh/sourceforge
+          ssh-keyscan -t ed25519,rsa frs.sourceforge.net >> ~/.ssh/known_hosts 2>/dev/null
+          rsync -e "ssh -i $HOME/.ssh/sourceforge" --mkpath -t \
+            "out/$ISO" release/SHA256SUMS "out/$ISO.spdx.json" \
+            "$SF_USER@frs.sourceforge.net:/home/frs/project/$SF_PROJECT/$VERSION/"
+          rm -f ~/.ssh/sourceforge
+          echo "url=https://sourceforge.net/projects/$SF_PROJECT/files/$VERSION/$ISO/download" >> "$GITHUB_OUTPUT"
+
+      - name: Write the release notes
+        env:
+          ISO: ${{ steps.iso.outputs.iso }}
           PARTS: ${{ steps.assets.outputs.parts }}
           SHA256: ${{ steps.assets.outputs.sha256 }}
           SIZE: ${{ steps.assets.outputs.size }}
-        run: |
-          set -euo pipefail
-          v="${TAG#v}"
-          # This version's section of CHANGELOG.md, if it has one.
-          awk -v v="$v" '
-            /^## \[/ { on = index($0, "[" v "]") > 0; next }
-            on' CHANGELOG.md > highlights.md || true
-          {
-            if [ -s highlights.md ]; then cat highlights.md; echo; fi
-            echo "## Download"
-            echo
-            if [ "$PARTS" = yes ]; then
-              echo "The ISO ($SIZE) is larger than GitHub's 2 GiB file limit, so it comes in parts."
-              echo "Download every \`$ISO.part*\` file and \`SHA256SUMS\` into one folder, then:"
-              echo
-              echo '```bash'
-              echo "cat $ISO.part* > $ISO"
-              echo "sha256sum -c SHA256SUMS --ignore-missing"
-              echo '```'
-            else
-              echo "Download \`$ISO\` ($SIZE) and \`SHA256SUMS\`, then:"
-              echo
-              echo '```bash'
-              echo "sha256sum -c SHA256SUMS --ignore-missing"
-              echo '```'
-            fi
-            echo
-            echo "SHA-256 of the ISO: \`$SHA256\`"
-            echo
-            echo "Built by GitHub Actions from \`${GITHUB_SHA::12}\`. Verify that this file is exactly what this repository's pipeline produced:"
-            echo
-            echo '```bash'
-            echo "gh attestation verify $ISO -R $GITHUB_REPOSITORY"
-            echo '```'
-            echo
-            echo "## Install"
-            echo
-            echo "1. Write the ISO to a USB stick (4 GB or more) with [Fedora Media Writer](https://flathub.org/apps/org.fedoraproject.MediaWriter), [Ventoy](https://www.ventoy.net) or:"
-            echo "   \`sudo dd if=$ISO of=/dev/sdX bs=4M status=progress oflag=sync\`"
-            echo "2. Boot from it (UEFI recommended; Secure Boot off)."
-            echo "3. Click **Install SimulationOS** in the top bar."
-            echo
-            echo "Already running SimulationOS? \`simos-update\` keeps it current; desktop changes from this release can be applied with \`scripts/apply-to-system.sh\` from a checkout of this tag."
-            echo
-            echo "Every release passed: static validation, ISO build, QEMU boot (UEFI and BIOS), and a full graphical installation booted from disk."
-          } > notes.md
-          cat notes.md
+          MIRROR: ${{ steps.mirror.outputs.url }}
+          REPO: ${{ github.repository }}
+        run: ./scripts/release-notes.sh > notes.md && cat notes.md
 
       - name: Create the release
         run: |
           set -euo pipefail
           pre=()
-          case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          if [ "$PRERELEASE" = true ]; then pre=(--prerelease); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
             gh release create "$TAG" release/* \
               --verify-tag \
-              --title "SimulationOS ${TAG#v}" \
+              --title "SimulationOS $VERSION" \
               --notes-file notes.md \
               --generate-notes \
               "${pre[@]}"
           fi
+
+      - name: Check the published release
+        run: |
+          set -euo pipefail
+          mkdir check
+          gh release download "$TAG" --pattern SHA256SUMS --dir check
+          diff check/SHA256SUMS release/SHA256SUMS
+          published="$(gh release view "$TAG" --json assets -q '.assets[].name' | sort)"
+          expected="$(find release -maxdepth 1 -type f -printf '%f\n' | sort)"
+          if [ "$published" != "$expected" ]; then
+            echo "::error::the published assets differ from the built ones"
+            diff <(echo "$expected") <(echo "$published"); exit 1
+          fi
+          echo "Release $TAG: $(echo "$published" | wc -l) assets, as built."

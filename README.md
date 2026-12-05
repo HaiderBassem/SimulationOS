@@ -105,10 +105,18 @@ lands:
 > live desktop health → a real graphical installation to a blank disk →
 > the installed disk booting on its own
 
-Every release includes `SHA256SUMS` and a signed
-[build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
-`gh attestation verify <iso> -R HaiderBassem/SimulationOS` proves the ISO was
-built by this repository's pipeline from the tagged commit.
+The whole pipeline also runs every week on `main`, so upstream changes in
+rolling Arch Linux are caught before anyone downloads a broken ISO.
+
+Every release ships with:
+
+- `SHA256SUMS` for every file;
+- a **software bill of materials** (SPDX 2.3): every package in the image,
+  its version and licence;
+- signed [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
+  `gh attestation verify <iso> -R HaiderBassem/SimulationOS` proves the ISO
+  was built by this repository's pipeline from the tagged commit;
+- reproducible builds: the version and every timestamp come from the tag.
 
 **Known limitations:** no Secure Boot yet; the installer offers ext4 without
 encryption; the installed system uses GRUB. The [roadmap](https://github.com/users/HaiderBassem/projects/4)

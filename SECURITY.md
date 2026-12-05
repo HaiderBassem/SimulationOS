@@ -24,6 +24,19 @@ You can expect an acknowledgement within 3 days and an assessment within 7.
 Fixes are released as soon as they are verified, with credit to you unless you
 prefer otherwise.
 
+## Verifying what you download
+
+Every release is built and tested by this repository's GitHub Actions
+pipeline and ships with `SHA256SUMS`, a software bill of materials (SPDX 2.3)
+and signed attestations (Sigstore, via GitHub):
+
+```bash
+gh attestation verify simulationos-<version>-x86_64.iso -R HaiderBassem/SimulationOS
+```
+
+A file that fails this check was not produced by SimulationOS's pipeline;
+please report where you got it.
+
 ## In scope
 
 - SimulationOS's own code and configuration in this repository: the

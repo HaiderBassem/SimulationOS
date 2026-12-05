@@ -60,9 +60,36 @@ jobs:
       - name: Documentation links resolve
         run: ./scripts/check-doc-links.py
 
+      - name: Release tooling rehearsal
+        # The release path runs once per release; rehearse it on every change
+        # with a fake ISO: SBOM licence parser, split + join + SHA256SUMS,
+        # refusal of a corrupted ISO, and the release notes.
+        run: |
+          set -euo pipefail
+          ./scripts/make-sbom.py --self-test
+          t="$(mktemp -d)"; iso=simulationos-2026.01.01-x86_64.iso
+          mkdir "$t/out"; head -c 25M /dev/urandom > "$t/out/$iso"
+          (cd "$t/out" && sha256sum "$iso" > "$iso.sha256")
+          echo '{}' > "$t/out/build-info.json"; echo '{}' > "$t/out/$iso.spdx.json"; echo 'bash 5' > "$t/out/$iso.packages.txt"
+          SIMOS_ASSET_LIMIT=10000000 SIMOS_PART_SIZE=9000000 GITHUB_OUTPUT="$t/out.env" \
+            ./scripts/release-assets.sh "$t/out/$iso" "$t/split"
+          (cd "$t/split" && cat "$iso".part* > "$iso" && sha256sum -c SHA256SUMS)
+          ./scripts/release-assets.sh "$t/out/$iso" "$t/single"
+          (cd "$t/single" && sha256sum -c SHA256SUMS)
+          printf x >> "$t/out/$iso"
+          if ./scripts/release-assets.sh "$t/out/$iso" "$t/bad" 2>/dev/null; then
+            echo "::error::release-assets.sh accepted a corrupted ISO"; exit 1
+          fi
+          [ ! -e "$t/bad" ] || { echo "::error::release-assets.sh left files behind"; exit 1; }
+          parts="$(sed -n 's/^parts=//p' "$t/out.env")"
+          TAG=v2026.01.01 VERSION=2026.01.01 ISO="$iso" SHA256=0 SIZE=25MB REPO="$GITHUB_REPOSITORY" \
+            PARTS="$parts" MIRROR='' ./scripts/release-notes.sh > "$t/notes.md"
+          grep -q "copy /b $iso.part0+$iso.part1+$iso.part2 $iso" "$t/notes.md"
+          echo "release tooling OK"
+
       - name: Python tooling compiles
         run: |
-          python3 -m py_compile scripts/install-test.py scripts/make-branding.py scripts/check-doc-links.py
+          python3 -m py_compile scripts/install-test.py scripts/make-branding.py scripts/check-doc-links.py scripts/make-sbom.py
           for f in airootfs/usr/local/bin/simos-*; do
             head -1 "$f" | grep -q python || continue
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f"

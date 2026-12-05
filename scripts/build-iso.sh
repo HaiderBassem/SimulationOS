@@ -121,6 +121,16 @@ green "    work directory is case-sensitive"
 "$REPO/scripts/calamares-compat.sh" \
     || die "calamares-compat.sh failed: the installer in this ISO would not start."
 
+# Reproducible builds: SOURCE_DATE_EPOCH fixes every timestamp mkarchiso
+# writes, the ISO's UUID and label, and the version in its name
+# (profiledef.sh). CI sets it to the commit time, a release to its tag's date.
+if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    case "$SOURCE_DATE_EPOCH" in *[!0-9]*) die "SOURCE_DATE_EPOCH must be seconds since 1970, got '$SOURCE_DATE_EPOCH'" ;; esac
+    export SOURCE_DATE_EPOCH
+    info "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH: version $(date -u -d "@$SOURCE_DATE_EPOCH" +%Y.%m.%d)"
+fi
+command -v python3 >/dev/null || die "python3 is required to write the SBOM. Install it with: pacman -S python"
+
 info "Running mkarchiso (this takes a while and needs ~20 GB free)"
 BUILD_LOG="$OUT/build.log"
 BUILD_START="$(date -u +%s)"
@@ -134,6 +144,10 @@ ISO="$(ls -1t "$OUT"/simulationos-*.iso 2>/dev/null | head -1)"
 
 info "Generating SHA256 checksum"
 ( cd "$OUT" && sha256sum "$(basename "$ISO")" > "$(basename "$ISO").sha256" )
+
+info "Writing the software bill of materials (SBOM)"
+"$REPO/scripts/make-sbom.py" "$ISO" "$WORK/x86_64/airootfs/var/lib/pacman" "$OUT" \
+    || die "could not write the SBOM from $WORK/x86_64/airootfs/var/lib/pacman"
 
 # Derived from the produced filename (iso_name-iso_version-arch.iso), which is
 # ground truth, instead of re-sourcing profiledef.sh.
@@ -157,6 +171,8 @@ cat > "$OUT/build-info.json" <<JSON
   "archiso_version": "$(pacman -Q archiso 2>/dev/null | awk '{print $2}' || echo unknown)",
   "pacman_version": "$(pacman -Q pacman 2>/dev/null | awk '{print $2}' || echo unknown)",
   "build_date_utc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "source_date_epoch": ${SOURCE_DATE_EPOCH:-null},
+  "packages": $(wc -l < "$ISO.packages.txt"),
   "build_seconds": $(( BUILD_END - BUILD_START )),
   "builder_host": "$(uname -srm)"
 }
@@ -180,6 +196,7 @@ green "  Size:     $(du -h "$ISO" | cut -f1)"
 green "  SHA256:   $(cut -d' ' -f1 < "$ISO.sha256")"
 green "  Checksum: $ISO.sha256"
 green "  Metadata: $OUT/build-info.json"
+green "  SBOM:     $ISO.spdx.json ($(wc -l < "$ISO.packages.txt") packages)"
 green "  Log:      $BUILD_LOG"
 green ""
 green "Boot it with: ./scripts/test-iso.sh \"$ISO\""
