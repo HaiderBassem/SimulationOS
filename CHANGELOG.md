@@ -16,6 +16,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Fixes that need an administrator ask in a password dialog that says
+  what will happen** ("Restart a system service that stopped working"),
+  instead of opening a terminal with sudo. The Command Center reports the
+  result (done, cancelled, did not work). Behind it is `simos-admin`: a
+  short list of allowed actions, each argument checked, nothing passed to a
+  shell, every use in the journal ([docs/core.md](docs/core.md#privilege-simos-admin)).
 - **Simulation Core** (`simos system`, `simos health`, `--json`): one
   tested place that reads the machine's state, used by the command center
   and next by diagnostics, network radar and system history

@@ -75,7 +75,7 @@ class Disks(unittest.TestCase):
         f = d.check_disks(snapshot(disks=[self.disk(2)]))[0]
         admin = [a for a in f.actions if a.needs_admin]
         self.assertEqual(len(admin), 1)
-        self.assertIn("paccache", admin[0].command)
+        self.assertEqual(admin[0].command, ["pkexec", "/usr/local/bin/simos-admin", "clean-package-cache", "1"])
 
     def test_actions_are_argv_never_shell_strings(self):
         f = d.check_disks(snapshot(disks=[self.disk(2, mount="/home/a b")]))[0]
@@ -105,7 +105,10 @@ class FailedUnits(unittest.TestCase):
             return SimpleNamespace(stdout=units)
         found = d.failed_units(run=fake_run)
         system_f, user_f = found
-        self.assertTrue(next(a for a in system_f.actions if a.label == "Restart it").needs_admin)
+        restart = next(a for a in system_f.actions if a.label == "Restart it")
+        self.assertTrue(restart.needs_admin)
+        # root goes through simos-admin, never sudo or a shell
+        self.assertEqual(restart.command, ["pkexec", "/usr/local/bin/simos-admin", "restart-unit", "bad.service"])
         self.assertFalse(next(a for a in user_f.actions if a.label == "Restart it").needs_admin)
         self.assertEqual(system_f.confidence, d.VERIFIED)
 

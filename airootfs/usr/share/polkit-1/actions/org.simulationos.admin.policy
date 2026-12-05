@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- simos-admin: one action per verb, so the password dialog says what will
+     happen (pkexec picks the action whose exec.argv1 matches the verb).
+     Verbs and argument rules: /usr/lib/simulationos/simos/admin.py.
+     An unknown verb falls back to the generic pkexec action and is then
+     refused by simos-admin itself. -->
+<policyconfig>
+  <vendor>SimulationOS</vendor>
+  <vendor_url>https://github.com/HaiderBassem/SimulationOS</vendor_url>
+  <action id="org.simulationos.admin.restart-unit">
+    <description>Restart a system service that stopped working</description>
+    <message>Authentication is required to restart a system service that has failed</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/simos-admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">restart-unit</annotate>
+  </action>
+  <action id="org.simulationos.admin.clean-package-cache">
+    <description>Remove old package downloads</description>
+    <message>Authentication is required to remove old package downloads from the cache</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/simos-admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clean-package-cache</annotate>
+  </action>
+  <action id="org.simulationos.admin.enable-trim">
+    <description>Trim the SSD once a week</description>
+    <message>Authentication is required to turn on the weekly SSD trim</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/simos-admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">enable-trim</annotate>
+  </action>
+  <action id="org.simulationos.admin.enable-time-sync">
+    <description>Keep the clock synchronised</description>
+    <message>Authentication is required to synchronise the clock over the network</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/simos-admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">enable-time-sync</annotate>
+  </action>
+</policyconfig>

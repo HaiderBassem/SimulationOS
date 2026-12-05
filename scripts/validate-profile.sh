@@ -788,6 +788,17 @@ for s in airootfs/usr/lib/simulationos/*.py airootfs/usr/lib/simulationos/simos/
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$s" 2>/dev/null \
         || err "Python syntax error in $s"
 done
+# The root helper: a fixed interpreter in isolated mode (never "env python3",
+# which would take python3 from the caller's PATH), and a policy polkit can
+# parse. Which verb maps to which action is checked by tests/test_admin.py.
+if [ -f airootfs/usr/local/bin/simos-admin ]; then
+    head -1 airootfs/usr/local/bin/simos-admin | grep -qx '#!/usr/bin/python3 -I' \
+        || err "simos-admin must start with '#!/usr/bin/python3 -I' (it runs as root)"
+    command -v python3 >/dev/null 2>&1 && { python3 -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])' \
+        airootfs/usr/share/polkit-1/actions/org.simulationos.admin.policy 2>/dev/null \
+        || err "org.simulationos.admin.policy is missing or not valid XML"; }
+    has_pkg polkit || err "simos-admin needs polkit, which is not in packages.x86_64"
+fi
 # The overview and search are layers over the desktop.
 for s in simos-overview simos-search; do
     [ -f "airootfs/usr/local/bin/$s" ] && ! has_pkg gtk4-layer-shell \

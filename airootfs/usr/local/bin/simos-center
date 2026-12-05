@@ -445,10 +445,34 @@ class Window(Adw.ApplicationWindow):
             if app:
                 self.confirm_end(app, app.name)
             return
+        if cmd[:1] == ["pkexec"]:
+            self.run_admin(cmd, label)
+            return
         try:
             subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as e:
             self.toast(f"Could not run “{label}”: {e.strerror}")
+
+    # pkexec: 126 = the password dialog was dismissed, 127 = not authorised.
+    # simos-admin: 1 = the command failed, 2 = refused, 3 = a tool is missing.
+    ADMIN_RESULT = {0: "{label}: done", 126: "{label}: cancelled", 127: "{label}: not authorised",
+                    1: "{label} did not work; see journalctl -t simos-admin",
+                    2: "{label} was refused (the situation may have changed)",
+                    3: "{label}: a tool it needs is not installed"}
+
+    def run_admin(self, cmd, label):
+        """An administrator action: polkit asks for the password; report the outcome."""
+        def work():
+            try:
+                rc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL).returncode
+            except OSError as e:
+                GLib.idle_add(self.toast, f"Could not run “{label}”: {e.strerror}")
+                return
+            text = self.ADMIN_RESULT.get(rc, "{label} ended with status %d" % rc).format(label=label)
+            GLib.idle_add(self.toast, text)
+            GLib.idle_add(lambda: self.refresh(force_units=True) and False)
+        threading.Thread(target=work, daemon=True).start()
 
     def confirm_end(self, app, name):
         if app is None:

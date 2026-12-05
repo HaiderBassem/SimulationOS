@@ -8,7 +8,10 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
 /usr/lib/simulationos/simos/   the package
     system.py                  CPU, memory + pressure, disks, power, temperature, GPUs, traffic, apps
     diagnose.py                health checks → findings with evidence
+    admin.py                   the root verbs and their argument rules
 /usr/local/bin/simos           the command
+/usr/local/bin/simos-admin     the root helper, run through pkexec
+/usr/share/polkit-1/actions/org.simulationos.admin.policy
 /usr/local/bin/simos-center    the command center (first client)
 tests/                         unit tests (python3 -m unittest, in tests/)
 ```
@@ -17,7 +20,7 @@ tests/                         unit tests (python3 -m unittest, in tests/)
 
 1. **Read, never change.** A module returns dataclasses. Changing the
    system is done by commands, with the user's consent, through argv lists
-   (never a shell string). Root goes through `simos-admin` (#26) only.
+   (never a shell string). Root goes through `simos-admin` only.
 2. **Never wake hardware to measure it.** A runtime-suspended GPU is
    reported as asleep. Anything with a cost (a subprocess, a disk walk) is
    skipped by `Sampler.sample(slow=False)`.
@@ -108,6 +111,54 @@ Checks and their thresholds are named constants at the top of
 temperature against the chip's own limit, battery wear, failed system and
 user units.
 
+## Privilege: `simos-admin`
+
+The desktop never runs as root. When it must change the system, it runs
+`pkexec /usr/local/bin/simos-admin VERB ARGS` (`simos.admin.command()`):
+
+| Verb | Does | Arguments |
+|---|---|---|
+| `restart-unit UNIT` | `systemctl restart -- UNIT` | a unit name (`[A-Za-z0-9][A-Za-z0-9:_.@-]*` + `.service/.socket/.timer/.path/.mount`) that **has failed**; a running unit is refused |
+| `clean-package-cache KEEP` | `paccache -r -k KEEP` | one digit, 1-5 |
+| `enable-trim` | `systemctl enable --now fstrim.timer` | none |
+| `enable-time-sync` | `timedatectl set-ntp true` | none |
+
+How the boundary holds:
+
+- **One polkit action per verb.** pkexec picks the action whose
+  `org.freedesktop.policykit.exec.argv1` annotation equals the verb
+  ([pkexec(1)](https://man.archlinux.org/man/pkexec.1)), so the password
+  dialog says what will happen ("Restart a system service that stopped
+  working"). All actions are `auth_admin_keep` for the active session and
+  `no` otherwise. An unknown verb falls back to the generic pkexec action and
+  is then refused by the helper.
+- **Allow-list and validation before anything runs.** `simos/admin.py`
+  turns argv into a plan or raises `Refused`; the plan is a list of argv
+  lists with absolute paths, run with `subprocess` without a shell, with
+  `PATH=/usr/bin`, `cwd=/` and no stdin.
+- **No environment influence.** The helper starts with
+  `#!/usr/bin/python3 -I` (isolated: no `PYTHON*` variables, no user site,
+  not the script's directory) and imports Simulation Core only from the
+  fixed, root-owned `/usr/lib/simulationos`. The validator enforces the
+  interpreter line.
+- **Logged.** Every call goes to the journal (`journalctl -t simos-admin`)
+  with the verb, the validated arguments and the calling uid. Refused input
+  is not written to the log (an unknown verb is logged as `?`).
+- **Exit status:** 0 done, 1 the command failed, 2 refused, 3 a tool is not
+  installed; pkexec itself returns 126 (dialog dismissed) or 127 (not
+  authorised).
+
+Tests (`tests/test_admin.py`) feed the planner shell metacharacters,
+options disguised as units, paths, Unicode look-alikes, wrong counts and
+unknown verbs, and check that nothing ran; they also check that every verb
+has exactly one polkit action. Weakening any rule (the unit pattern, the
+"has failed" check, the KEEP range, `--` before the unit) makes them fail.
+
+Adding a verb: a planner in `admin.py`, its entry in `VERBS`, an action in
+the policy with the verb as `exec.argv1`, refusal tests, and a row in this
+table. A verb does one specific thing; "run this command as root" is never a
+verb.
+
 ## Adding a module
 
 1. `simos/<area>.py`: dataclasses and functions taking `root` (and `run`
@@ -116,7 +167,7 @@ user units.
    lacks the hardware or tool (it must report "not available", not crash).
 3. A verb in `/usr/local/bin/simos` with `--json`, and its fields in this
    page.
-4. If it needs root: a verb in `simos-admin` (#26), never `sudo` from code.
+4. If it needs root: a verb in `simos-admin` (above), never `sudo` from code.
 
 ## Costs (reference laptop, 2026-12-05)
 

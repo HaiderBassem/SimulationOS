@@ -74,6 +74,7 @@ file_permissions=(
   ["/usr/local/bin/simos-search"]="0:0:755"
   ["/usr/local/bin/simos"]="0:0:755"
   ["/usr/local/bin/simos-center"]="0:0:755"
+  ["/usr/local/bin/simos-admin"]="0:0:755"
   ["/usr/local/bin/simos-settings"]="0:0:755"
   ["/usr/local/bin/simos-osd"]="0:0:755"
   ["/usr/local/bin/simos-powermenu"]="0:0:755"
