@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Themes can be undone**: Settings → Appearance → *Undo* puts the
+  previous colours back (the last 5 changes are kept). A theme is now
+  checked before it is used: if any recoloured file would be broken,
+  nothing changes.
 - **The island in the bar no longer wakes up when nothing changes** (it
   checked four things every second; now it waits for them to change). It
   updates the moment a recording, focus session or song starts.

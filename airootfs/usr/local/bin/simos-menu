@@ -15,6 +15,7 @@ actions() {
     cat <<'EOF'
 󰒓  Settings	simos-settings	Appearance	Theme, desktop, displays, keyboard, power and more
 󰏘  Theme	simos-theme pick	Appearance	Colours that match the wallpaper, or your own
+󰕌  Undo a theme change	simos-theme undo	Appearance	Put the previous colours back (the last 5 changes)
 󰸉  Wallpaper	simos-wallpaper pick	Appearance	Pick a picture for the desktop
 󰕮  Desktop mode	simos-mode pick	Appearance	Cosy, focus, game or glass
 󰄬  Animations	simos-anim	Appearance	Their speed, or edit them
