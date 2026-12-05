@@ -92,7 +92,7 @@ wait_for() { # pattern, seconds
     local deadline=$(( $(date +%s) + $2 ))
     while [ "$(date +%s)" -lt "$deadline" ]; do
         kill -0 "$QPID" 2>/dev/null || return 2
-        clean_log | grep -aqE "$1" && return 0
+        grep -aqE "$1" < <(clean_log) && return 0
         sleep 3
     done
     return 1
@@ -202,7 +202,7 @@ printf '\n== live system acceptance\n'
 ERRORS=0
 sect() { clean_log | sed -n "/^##BEGIN $1\$/,/^##END $1\$/p" 2>/dev/null; }
 assert() { # label, section, pattern
-    if sect "$2" | grep -aqE "$3"; then green "  ok      $1"; else red "  FAILED  $1"; ERRORS=$((ERRORS+1)); fi
+    if grep -aqE "$3" < <(sect "$2"); then green "  ok      $1"; else red "  FAILED  $1"; ERRORS=$((ERRORS+1)); fi
 }
 report() { printf '  ----- %s\n' "$1"; sect "$1" | sed '1d;$d' | sed 's/^/        /' | head -25; }
 
