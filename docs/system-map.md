@@ -56,10 +56,24 @@ Measured on the reference laptop (`systemd-analyze`, one boot): firmware
 6.4 s, loader 28.1 s, kernel 1.2 s, initrd 1.3 s, userspace to
 `graphical.target` 2.8 s.
 
-**Open finding:** 28.1 s in the boot loader with a 3 s menu timeout. Not yet
-explained: it may be time a person spent in the menu on that boot, or time
-GRUB spends loading the theme, kernel and initramfs. Needs measurements over
-several untouched boots before anything is changed (roadmap: boot time).
+**Open finding (#39):** 28.1 s in the boot loader with a 3 s menu timeout.
+`simos boot` shows every boot the journal has:
+
+| Boot | loader | Note |
+|---|---|---|
+| Fri 4 Dec 01:38 | 4.1 s | |
+| Fri 4 Dec 20:21 | 6.5 s | |
+| Sat 5 Dec 22:27 | **28.1 s** | first boot after the NVIDIA kernel module was installed (4 Dec 22:50); the initramfs was rebuilt on 5 Dec 16:10 and is **133.5 MiB** |
+
+With GRUB, systemd's "loader" figure comes from the firmware's ACPI
+performance table: from the start of the boot loader until the kernel
+takes over, so it includes the menu countdown, any time the menu waited for
+a key, and reading the kernel and initramfs through the firmware. Two
+explanations remain: a key was pressed in the menu on that boot, or GRUB
+reads the much larger initramfs slowly. What is inside the initramfs needs
+root to list (`sudo lsinitcpio -a /boot/initramfs-linux-cachyos.img`), and
+the next untouched boots will tell the two apart. Nothing is changed until
+then: the initramfs decides whether the system boots.
 
 ## 3. How the parts talk
 

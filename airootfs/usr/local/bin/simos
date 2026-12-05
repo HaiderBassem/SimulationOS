@@ -9,6 +9,8 @@
                                         address, router, DNS, internet, portal
     simos history [--days=N] [--json]   what changed: packages, SimulationOS
                                         updates, failed services (30 days)
+    simos boot [--json]                 how long the last boots took: firmware,
+                                        boot loader, kernel, initrd, userspace
     simos config check [--json]         is your simos.conf valid?
     simos config get KEY                one setting as commands see it
     simos config list [--json]          every setting: value, default, range
@@ -26,7 +28,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
 
 from simos import API, OK, PROBLEM_FOUND, USAGE  # noqa: E402
-from simos import config, diagnose, history, network, system  # noqa: E402
+from simos import boot, config, diagnose, history, network, system  # noqa: E402
 
 
 def gib(n):
@@ -201,6 +203,29 @@ def main(argv):
                               "not_tracked": history.NOT_TRACKED}, indent=1))
         else:
             print_history(found, days)
+        return OK
+    if area == "boot":
+        found = boot.boots()
+        menu = boot.grub_timeout()
+        images = boot.boot_images()
+        notes = boot.explain(found[-1], menu, images) if found else []
+        if as_json:
+            print(json.dumps({"boots": [b.to_dict() for b in found], "grub_timeout": menu,
+                              "images": images, "notes": notes}, indent=1))
+            return OK
+        if not found:
+            print("No boot timings in the journal.")
+            return OK
+        import time as _t
+        print(f"{'boot':<16}" + "".join(f"{p:>11}" for p in boot.PHASES) + f"{'total':>9}")
+        for b in found:
+            when = _t.strftime("%a %d %b %H:%M", _t.localtime(b.time))
+            print(f"{when:<16}" + "".join(f"{b.seconds[p]:>10.1f}s" if p in b.seconds else f"{'-':>11}"
+                                          for p in boot.PHASES) + f"{b.total:>8.1f}s")
+        for i in images:
+            print(f"  {i['file']}: {i['mib']:g} MiB")
+        for n_ in notes:
+            print("  " + n_)
         return OK
     if area == "config":
         return config_cmd(args[1:], as_json)

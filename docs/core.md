@@ -12,6 +12,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     config.py                  the simos.conf schema: type, default, range of every key
     history.py                 what changed: pacman's log, SimulationOS backups, failed units
     network.py                 network radar: where the connection breaks
+    boot.py                    boot timings, phase by phase
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -167,6 +168,20 @@ on, reconnect, open the sign-in page, check again). The Command Center shows
 it under *Connection*, checked when it opens, when NetworkManager reports a
 change (`nmcli monitor`, so no polling) and on Ctrl+R; `simos-center
 --network` opens it expanded (search: "Why doesn't the internet work").
+
+## Boot time: `simos boot`
+
+```
+simos boot [--json]
+```
+
+Each boot the journal has, phase by phase (firmware, boot loader, kernel,
+initrd, userspace), from systemd's own record of it (the "Startup finished"
+message), the menu countdown (`GRUB_TIMEOUT`), and the size of the kernel
+and initramfs images the boot loader reads. When the boot loader phase took
+more than 5 s beyond the countdown, it says the two likely reasons (a key
+press in the menu, or slow reading of a large initramfs) without picking
+one. Read-only.
 
 ## What changed: `simos history`
 
