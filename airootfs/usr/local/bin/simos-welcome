@@ -87,7 +87,7 @@ EOF
 step_prayer() {
     local c
     c="$(ask "$(title "Prayer times and Hijri date")" \
-        "󱠧  Turn them on (a reminder before each prayer; Super+A → Prayer times)" "󰈉  No thanks")" || return 0
+        "󱠧  Turn them on (a reminder before each prayer; Super+S → Prayer times)" "󰈉  No thanks")" || return 0
     if [[ "$c" == *Show* ]]; then
         simos_set PRAYER_TIMES 1
         simos-prayer pick   # method, Asr, location, reminder
@@ -161,9 +161,9 @@ setup() {
         [[ "${c:-}" == *"Restart now"* ]] && systemctl reboot
     fi
     notify-send -a SimulationOS -i simulationos -t 15000 "SimulationOS is ready" \
-        "Super+D  apps  ·  Super+A  settings, = maths, ? web
+        "Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web
 Super+/  every shortcut  ·  Super+T  theme
-Run this setup again any time: Super+A > Welcome & setup"
+Run this setup again any time: Settings > Advanced > Welcome & setup"
 }
 
 first_login() {

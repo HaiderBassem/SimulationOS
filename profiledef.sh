@@ -68,6 +68,7 @@ file_permissions=(
   ["/usr/local/bin/simos-nightlight"]="0:0:755"
   ["/usr/local/bin/simos-notifications"]="0:0:755"
   ["/usr/local/bin/simos-quick"]="0:0:755"
+  ["/usr/local/bin/simos-settings"]="0:0:755"
   ["/usr/local/bin/simos-osd"]="0:0:755"
   ["/usr/local/bin/simos-powermenu"]="0:0:755"
   ["/usr/local/bin/simos-prayer"]="0:0:755"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SimulationOS Settings (Super+S, "Settings" in the app launcher or Super+A).
+#
+#   simos-settings            open (or bring forward) Settings
+#   simos-settings PAGE       open a page: appearance desktop displays input
+#                             notifications nightlight power sound prayer
+#                             advanced about
+#
+# The app lives in /usr/lib/simulationos/settings; pages.py lists every
+# setting, one line each.
+dir="${SIMOS_SETTINGS_DIR:-/usr/lib/simulationos/settings}"
+exec python3 "$dir/app.py" "$@"

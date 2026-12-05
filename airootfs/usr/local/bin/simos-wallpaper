@@ -6,7 +6,7 @@
 #   simos-wallpaper pick        choose one from a menu          (Super+Shift+W)
 #   simos-wallpaper random
 #   simos-wallpaper <name|file> e.g. cabin, singularity, ~/Pictures/x.jpg
-#   simos-wallpaper list | current
+#   simos-wallpaper list [--paths] | current
 #
 # Wallpapers are collected from (first match of a name wins):
 #   ~/.local/share/backgrounds   ~/Pictures/Wallpapers   (yours)
@@ -61,7 +61,8 @@ index_of_current() {
 }
 
 case "${1:-next}" in
-    list)    printf '%s\n' "${ALL[@]%%$'\t'*}"; exit 0 ;;
+    list)    if [ "${2:-}" = --paths ]; then printf '%s\n' "${ALL[@]}"   # name<TAB>file
+             else printf '%s\n' "${ALL[@]%%$'\t'*}"; fi; exit 0 ;;
     current) printf '%s\t%s\n' "$current" "$cur_path"; exit 0 ;;
     start)   want="$cur_path" ;;
     next|prev)

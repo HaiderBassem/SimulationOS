@@ -6,6 +6,10 @@
     simos-theme wallpaper    colours taken from the current wallpaper
     simos-theme auto on|off  follow every wallpaper change automatically
     simos-theme set NAME     classic | aurora | ember | rose | grape | sand | mono
+    simos-theme custom ACCENT [ACCENT2]
+                             your own colours, e.g. custom '#ff8800' '#ffcc00';
+                             the rest of the palette is derived, readable
+    simos-theme palettes     every theme's colours as JSON (for Settings)
     simos-theme appearance [light|dark|toggle|state]
                              light or dark, for every theme (quick settings)
     simos-theme list
@@ -294,7 +298,27 @@ def set_setting(key, value):
     os.replace(SIMOS_CONF + ".tmp", SIMOS_CONF)
 
 
+def hue_chroma(hexcolour):
+    h, l, s = colorsys.rgb_to_hls(*rgb(hexcolour.lstrip("#").lower()))
+    return h * 360, max(0.3, min(1.0, s * 1.1))
+
+
+def custom_palette(accent, accent2=None):
+    a_hue, chroma = hue_chroma(accent)
+    b_hue = hue_chroma(accent2)[0] if accent2 else (a_hue + 40) % 360
+    return build(a_hue, b_hue, a_hue, chroma)
+
+
+def valid_hex(v):
+    return bool(re.fullmatch(r"#?[0-9a-fA-F]{6}", v or ""))
+
+
 def palette_for(name):
+    if name == "custom":
+        parts = [p for p in get_setting("THEME_CUSTOM", "").split(",") if valid_hex(p)]
+        if not parts:
+            raise KeyError(name)
+        return custom_palette(*parts[:2])
     if name == "classic":
         if appearance() == "light":
             return build(*CLASSIC_HUES, mode="light")
@@ -355,6 +379,21 @@ def main():
                 sys.exit(f"simos-theme: unknown theme {name!r} (try: simos-theme list)")
     elif cmd == "wallpaper":
         print(theme_wallpaper())
+    elif cmd == "custom" and len(sys.argv) > 2:
+        cols = sys.argv[2:4]
+        if not all(valid_hex(c) for c in cols):
+            sys.exit("simos-theme: colours are hex, like '#ff8800'")
+        set_setting("THEME_CUSTOM", ",".join(c.lstrip("#").lower() for c in cols))
+        set_setting("THEME_FOLLOW_WALLPAPER", "0")
+        apply("custom", palette_for("custom"))
+    elif cmd == "palettes":
+        out = {"current": load_current()["name"], "appearance": appearance(), "themes": {}}
+        for n in ["classic", *PRESETS] + (["custom"] if get_setting("THEME_CUSTOM", "") else []):
+            try:
+                out["themes"][n] = palette_for(n)
+            except KeyError:
+                pass
+        print(json.dumps(out))
     elif cmd == "appearance":
         want = sys.argv[2] if len(sys.argv) > 2 else "toggle"
         if want == "state":  # for the quick settings toggle: light is "on"

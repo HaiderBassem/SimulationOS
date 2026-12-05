@@ -393,6 +393,52 @@ if [ -f "$SN" ]; then
 fi
 ok
 
+# Settings (simos-settings): the app parses, every command it runs ships,
+# and every simos.conf KEY it or hyprland.lua reads has a default.
+SET=airootfs/usr/lib/simulationos/settings
+if [ -d "$SET" ]; then
+    for pkg in python-gobject gtk4 libadwaita; do
+        has_pkg "$pkg" || err "Settings needs $pkg, which is not in packages.x86_64"
+    done
+    [ -f airootfs/usr/share/applications/simulationos-settings.desktop ] \
+        || err "Settings has no desktop entry (airootfs/usr/share/applications/simulationos-settings.desktop)"
+    if command -v python3 >/dev/null 2>&1; then
+        out="$(python3 - "$SET" <<'PY'
+import ast, glob, os, re, sys
+d = sys.argv[1]
+conf = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", open("airootfs/etc/xdg/simulationos/simos.conf").read(), re.M))
+known = {"hyprctl", "hyprsunset", "swaync-client", "kitty", "pavucontrol", "xdg-open", "pkill", "bash", "sh"}
+for f in sorted(glob.glob(os.path.join(d, "*.py"))):
+    try:
+        tree = ast.parse(open(f).read(), f)
+    except SyntaxError as e:
+        print(f"Python syntax error in {f}: {e}"); continue
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Constant)
+                and isinstance(n.args[0].value, str)):
+            continue
+        name = getattr(n.func, "id", getattr(n.func, "attr", ""))
+        arg = n.args[0].value
+        if name in ("run", "spawn", "output") and not os.access(f"airootfs/usr/local/bin/{arg}", os.X_OK) \
+                and arg not in known:
+            print(f"{os.path.basename(f)}:{n.lineno} runs '{arg}', which is neither a shipped helper nor a known binary")
+        if name in ("conf_bool", "conf_num", "conf_str", "desktop_bool", "desktop_num", "conf_get", "conf_set") \
+                and re.fullmatch(r"[A-Z_][A-Z0-9_]*", arg) and arg not in conf:
+            print(f"{os.path.basename(f)}:{n.lineno} uses {arg}, which has no default in /etc/xdg/simulationos/simos.conf")
+lua = open("airootfs/etc/skel/.config/hypr/hyprland.lua").read()
+m = re.search(r"SimOS\.OPTIONS = \{(.*?)\n\}", lua, re.S)
+for key in re.findall(r"^\s*([A-Z_][A-Z0-9_]*)\s*=", m.group(1) if m else "", re.M):
+    if key not in conf:
+        print(f"hyprland.lua SimOS.OPTIONS has {key}, which has no default in simos.conf")
+PY
+)"
+        [ -z "$out" ] || while IFS= read -r line; do err "Settings: $line"; done <<<"$out"
+    else
+        warn "python3 not installed; skipping the Settings checks"
+    fi
+fi
+ok
+
 # ---------------------------------------------------------------------------
 section "shell, NVIDIA and boot menu"
 # ---------------------------------------------------------------------------

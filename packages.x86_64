@@ -117,6 +117,10 @@ thunar
 thunar-volman
 gvfs
 swaync
+# Settings (simos-settings)
+python-gobject
+gtk4
+libadwaita
 libnotify
 grim
 slurp

@@ -14,6 +14,7 @@ set -u
 # label<TAB>command. Icons are Nerd Font glyphs.
 actions() {
     cat <<'EOF'
+󰒓  Settings	simos-settings
 󰏘  Theme: colours and wallpaper match	simos-theme pick
 󰸉  Wallpaper	simos-wallpaper pick
 󰕮  Desktop mode: cosy, focus, game, glass	simos-mode pick

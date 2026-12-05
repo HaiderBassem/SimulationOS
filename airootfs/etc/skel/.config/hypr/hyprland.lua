@@ -14,6 +14,7 @@
 -- │ Loaded after this file, in order:                                        │
 -- │   theme.lua       colours, written by simos-theme (Super+T)              │
 -- │   animations.lua  speed and curves, yours to edit (simos-anim)           │
+-- │   monitors.lua    displays, written by Settings (Super+S)                │
 -- │   simos-setup.lua choices from the welcome (keyboard languages)          │
 -- │   user.lua        yours: anything set there wins                         │
 -- │ Check this file with:  Hyprland --verify-config                          │
@@ -79,9 +80,8 @@ end
 -- ────────────────────────────────────────────────────────────────── appearance
 hl.config({
     general = {
-        gaps_in     = 4,
-        gaps_out    = 8,
-        border_size = 2,
+        -- gaps_in, gaps_out, border_size, and below rounding, blur, pointer
+        -- and touchpad options: Settings (Super+S), see "Settings app" below.
         -- The "classic" theme; theme.lua (simos-theme) replaces these.
         col = {
             active_border   = { colors = { "rgba(7fdcffdd)", "rgba(b4befedd)" }, angle = 45 },
@@ -92,9 +92,7 @@ hl.config({
     },
 
     decoration = {
-        rounding = 18,   -- matches the Waybar islands
         blur = {
-            enabled = true,
             size    = 3,
             passes  = 1,
         },
@@ -147,11 +145,7 @@ hl.config({
         kb_variant   = keyboard.variant,
         kb_model     = keyboard.model,
         kb_options   = keyboard.options,
-        follow_mouse = 1,
-        sensitivity  = 0,
         touchpad = {
-            natural_scroll          = true,
-            tap_to_click            = true,
             tap_and_drag            = true,   -- tap, then slide to drag
             disable_while_typing    = true,
             -- Click with two fingers = right click, three = middle click,
@@ -247,7 +241,8 @@ bind(S .. "X",      run("simos-powermenu"),        "Power menu")
 bind(SS .. "E",     hl.dsp.exit(),                 "Log out immediately")
 bind(S .. "R",      hl.dsp.reload_config(),        "Reload configuration")
 bind(SS .. "N",     run("simos-wifi"),             "Wi-Fi networks")
-bind(S .. "A",      run("simos-menu"),             "Menu: settings & actions, = math, ? web search")
+bind(S .. "S",      run("simos-settings"),         "Settings")
+bind(S .. "A",      run("simos-menu"),             "Menu: quick actions, = math, ? web search")
 bind(S .. "B",      run("simos-bluetooth"),        "Bluetooth devices")
 bind(S .. "T",      run("simos-theme pick"),       "Theme: colours, match the wallpaper")
 bind(S .. "I",      run("simos-notifications"),    "Notification center: notifications, quick settings")
@@ -324,6 +319,15 @@ for _, class in ipairs({ "com.gabm.satty", "satty", "org.gnome.Calculator", "xdg
     })
 end
 
+-- Settings (Super+S): a floating window in the middle, like a dialog.
+hl.window_rule({
+    name   = "settings",
+    match  = { class = "^(os\\.simulation\\.Settings)$" },
+    float  = true,
+    center = true,
+    size   = { 1040, 740 },
+})
+
 -- Clipboard history (CopyQ, Super+C): a floating panel, not a tiled window.
 hl.window_rule({
     name   = "clipboard",
@@ -348,6 +352,73 @@ hl.window_rule({
     size   = { 1100, 720 },
 })
 
+-- ──────────────────────────────────────────────────── Settings app (simos.conf)
+-- Desktop options chosen in Settings (Super+S) live in simos.conf like every
+-- other SimulationOS setting: /etc/xdg/simulationos/simos.conf has the
+-- defaults, ~/.config/simulationos/simos.conf your changes. Settings calls
+-- SimOS.apply_settings() through hyprctl, so changes show at once.
+-- To add one: a line in OPTIONS here, a row in settings/pages.py.
+SimOS = SimOS or {}
+
+-- KEY in simos.conf -> where it goes in hl.config, its type, and the value
+-- used when simos.conf does not set it.
+SimOS.OPTIONS = {
+    GAPS_IN             = { "general", "gaps_in", "int", 4 },
+    GAPS_OUT            = { "general", "gaps_out", "int", 8 },
+    BORDER_SIZE         = { "general", "border_size", "int", 2 },
+    ROUNDING            = { "decoration", "rounding", "int", 18 },
+    BLUR                = { "decoration", "blur.enabled", "bool", true },
+    DIM_INACTIVE        = { "decoration", "dim_inactive", "bool", false },
+    FOCUS_FOLLOWS_MOUSE = { "input", "follow_mouse", "int", 1 },
+    POINTER_SPEED       = { "input", "sensitivity", "float", 0 },
+    NATURAL_SCROLL      = { "input", "touchpad.natural_scroll", "bool", true },
+    TAP_TO_CLICK        = { "input", "touchpad.tap_to_click", "bool", true },
+    REPEAT_RATE         = { "input", "repeat_rate", "int", 25 },
+    REPEAT_DELAY        = { "input", "repeat_delay", "int", 600 },
+}
+
+function SimOS.read_conf()
+    local conf = {}
+    local home = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+    for _, path in ipairs({ "/etc/xdg/simulationos/simos.conf", home .. "/simulationos/simos.conf" }) do
+        local f = io.open(path, "r")
+        if f then
+            for line in f:lines() do
+                local k, v = line:match("^([A-Z_][A-Z0-9_]*)=(.*)$")
+                if k then conf[k] = v:gsub('^"(.*)"$', "%1") end
+            end
+            f:close()
+        end
+    end
+    return conf
+end
+
+function SimOS.apply_settings()
+    local conf, cfg = SimOS.read_conf(), {}
+    for key, spec in pairs(SimOS.OPTIONS) do
+        local section, path, kind, value = spec[1], spec[2], spec[3], spec[4]
+        local raw = conf[key]
+        if raw ~= nil and raw ~= "" then
+            local parsed
+            if kind == "bool" then parsed = (raw == "1" or raw == "true")
+            elseif kind == "int" then parsed = tonumber(raw) and math.floor(tonumber(raw))
+            else parsed = tonumber(raw) end
+            if parsed ~= nil then value = parsed end   -- not a number: the default stays
+        end
+        cfg[section] = cfg[section] or {}
+        local node, parts = cfg[section], {}
+        for part in path:gmatch("[^.]+") do parts[#parts + 1] = part end
+        for i = 1, #parts - 1 do
+            node[parts[i]] = node[parts[i]] or {}
+            node = node[parts[i]]
+        end
+        node[parts[#parts]] = value
+    end
+    hl.config(cfg)
+end
+
+SimOS.apply_settings()
+
 -- ───────────────────────────────────────────────────────── user overrides last
 -- dofile (not require): require caches the module, so a reload would skip it.
 -- pcall: a broken user.lua must never take the session down - but it must not
@@ -357,7 +428,7 @@ hl.window_rule({
 -- comes last, so your settings always win.
 do
     local dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/"
-    for _, name in ipairs({ "theme.lua", "animations.lua", "simos-setup.lua", "user.lua" }) do
+    for _, name in ipairs({ "theme.lua", "animations.lua", "monitors.lua", "simos-setup.lua", "user.lua" }) do
         local file = dir .. name
         local probe = io.open(file, "r")
         if probe then
