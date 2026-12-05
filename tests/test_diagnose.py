@@ -25,7 +25,8 @@ BIG = s.App("firefox", 42, [42, 43], 6 * 1024 ** 3, percent=80.0)
 
 class Memory(unittest.TestCase):
     def test_calm_machine_has_no_findings(self):
-        self.assertEqual(d.findings(snapshot(apps=[BIG]), units=False), [])
+        found = [f for f in d.findings(snapshot(apps=[BIG]), units=False) if not f.id.startswith("gpu-")]  # host-dependent
+        self.assertEqual(found, [])
         self.assertEqual(d.verdict([])[0], "ok")
 
     def test_pressure_warns_and_names_the_largest_app_as_likely_only(self):
@@ -170,7 +171,8 @@ class GpuDriver(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         for dev, cls, vendor, drv in (("0000:00:02.0", "0x030000", "0x8086", "i915"),
                                       ("0000:01:00.0", "0x030200", "0x10de", nvidia_driver),
-                                      ("0000:00:1f.3", "0x040380", "0x8086", None)):       # audio, no driver: ignored
+                                      ("0000:00:1f.3", "0x040380", "0x8086", None),        # audio, no driver: ignored
+                                      ("0000:00:03.0", "0x030000", "0x1d0f", None)):       # a cloud VM's display: ignored
             p = os.path.join(root, "sys", "bus", "pci", "devices", dev)
             os.makedirs(p)
             for name, value in (("class", cls), ("vendor", vendor)):

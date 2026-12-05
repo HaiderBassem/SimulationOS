@@ -291,7 +291,11 @@ def check_gpu_driver(root="/") -> List[Finding]:
             continue
         if not cls.startswith("0x03") or os.path.lexists(os.path.join(path, "driver")):   # the link = bound
             continue
-        name = vendors.get(vendor, f"vendor {vendor}")
+        # Only real GPUs: virtual machines' basic display devices (QEMU,
+        # VirtualBox, cloud VMs) normally run without a PCI driver.
+        name = vendors.get(vendor)
+        if not name:
+            continue
         actions = []
         if vendor == "0x10de":
             actions.append(Action("Set up the NVIDIA driver", ["simos-welcome"],
