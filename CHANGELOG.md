@@ -16,6 +16,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   desktop and your background services are listed but never offered for
   ending. Updates only while you can see it; a sleeping NVIDIA GPU is never
   woken to measure it.
+- **Search does more** (Super+D): every action has a category and a
+  one-line description you can search ("undo", "record", "internet"), and
+  the SSH hosts in your `~/.ssh/config` open in a terminal. Results take
+  under a millisecond per keystroke.
 - **More health checks** in the Command Center, `simos health` and
   `simos-doctor`: programs that keep crashing (with the crash report one
   click away), critical messages since boot, a graphics card with no

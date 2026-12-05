@@ -10,6 +10,7 @@ Type and press Enter. It finds, in this order:
     open windows            go to it
     actions                 the same list as Super+A: theme, Wi-Fi, updates...
     settings                every row of Settings, by name
+    SSH hosts               from ~/.ssh/config ("ssh" lists them all)
     files                   in your home folder (and recently used ones)
     :smile, :heart          emoji (Enter copies it)
     the web                 always last; ? at the start searches only the web
@@ -45,12 +46,14 @@ except (ValueError, ImportError):
 from gi.repository import Gdk, Gio, GioUnix, GLib, Gtk, Pango  # noqa: E402
 
 from calc import calc  # noqa: E402
+from simos import palette as command_palette  # noqa: E402
+from simos.palette import match  # noqa: E402
 
 STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "simulationos")
 USAGE = os.path.join(STATE_DIR, "search-usage.json")   # how often each result was opened
 HOME = os.path.expanduser("~")
-SHOW = {"calc": 1, "app": 6, "window": 3, "action": 4, "setting": 4, "file": 5, "emoji": 10, "web": 1}
-HEADINGS = {"app": "Apps", "window": "Open windows", "action": "Actions", "setting": "Settings",
+SHOW = {"calc": 1, "app": 6, "window": 3, "action": 4, "setting": 4, "ssh": 4, "file": 5, "emoji": 10, "web": 1}
+HEADINGS = {"app": "Apps", "window": "Open windows", "action": "Actions", "setting": "Settings", "ssh": "SSH hosts",
             "file": "Files", "emoji": "Emoji"}
 
 
@@ -60,34 +63,6 @@ class Result:
     def __init__(self, kind, title, subtitle="", icon=None, gicon=None, key="", run=None, alt=None, score=0):
         self.kind, self.title, self.subtitle = kind, title, subtitle
         self.icon, self.gicon, self.key, self.run, self.alt, self.score = icon, gicon, key, run, alt, score
-
-
-def match(query, *fields):
-    """A score above 0 when every word of the query is in the fields; whole
-    names and word starts count most."""
-    words = query.lower().split()
-    if not words:
-        return 0
-    text = " ".join(f for f in fields if f).lower()
-    text += " " + text.replace("-", "")          # "wifi" finds Wi-Fi
-    name = (fields[0] or "").lower()
-    if "-" in name and "-" not in query:
-        name = name.replace("-", "")
-    if not all(w in text for w in words):
-        return 0
-    score = 1
-    q = " ".join(words)
-    if name == q:
-        score += 100
-    elif name.startswith(q):
-        score += 60
-    elif any(part.startswith(words[0]) for part in name.replace("-", " ").split()):
-        score += 35
-    elif q in name:
-        score += 20
-    elif any(part.startswith(words[0]) for part in text.replace("-", " ").split()):
-        score += 10                  # a keyword or description word starts with it
-    return score
 
 
 def spawn(argv=None, shell=None):
@@ -111,6 +86,7 @@ class Sources:
         self.usage = self._load_usage()
         self.apps = [a for a in Gio.AppInfo.get_all() if a.should_show()]
         self._actions = None
+        self._ssh = None
         self._settings = None
         self._windows = None
         self._emoji = None
@@ -179,21 +155,34 @@ class Sources:
                 out = subprocess.run([menu, "--actions"], capture_output=True, text=True, timeout=3).stdout
             except (OSError, subprocess.TimeoutExpired):
                 out = ""
-            for line in out.splitlines():
-                if "\t" not in line:
-                    continue
-                label, cmd = line.split("\t", 1)
-                glyph, _, name = label.partition("  ")
-                self._actions.append((name.strip() or label, glyph.strip(), cmd))
+            self._actions = command_palette.parse_actions(out)
         return self._actions
 
     def find_actions(self, q):
         out = []
-        for name, glyph, cmd in self.actions():
-            s = match(q, name, cmd)
+        for a in self.actions():
+            s = match(q, a.title, a.description, a.category, a.command)
             if s:
-                out.append(Result("action", name, cmd.split()[0], icon=glyph, key="action:" + cmd,
-                                  run=lambda c=cmd: spawn(shell=c), score=s + self.boost("action:" + cmd)))
+                sub = " · ".join(x for x in (a.category, a.description) if x) or a.command.split()[0]
+                out.append(Result("action", a.title, sub, icon=a.glyph, key="action:" + a.command,
+                                  run=lambda c=a.command: spawn(shell=c), score=s + self.boost("action:" + a.command)))
+        return out
+
+    # SSH hosts from ~/.ssh/config (aliases only; wildcards are skipped)
+    def find_ssh(self, q):
+        if self._ssh is None:
+            self._ssh = command_palette.ssh_hosts()
+        words = q.lower().split()
+        if not self._ssh or not words:
+            return []
+        out = []
+        for h in self._ssh:
+            target = f"{h.user + '@' if h.user else ''}{h.hostname or h.alias}"
+            s = match(q, h.alias, h.hostname, "ssh")
+            if s:
+                out.append(Result("ssh", h.alias, f"ssh {target}", icon="utilities-terminal-symbolic",
+                                  key="ssh:" + h.alias, run=lambda h=h: spawn(command_palette.ssh_command(h)),
+                                  score=s + self.boost("ssh:" + h.alias)))
         return out
 
     # settings: every row of every page of Settings
@@ -474,7 +463,8 @@ class Search(Gtk.Application):
             # first (typing "night" puts the Night light setting above apps).
             sections = []
             for kind, finder in (("app", self.src.find_apps), ("window", self.src.find_windows),
-                                 ("action", self.src.find_actions), ("setting", self.src.find_settings)):
+                                 ("action", self.src.find_actions), ("setting", self.src.find_settings),
+                                 ("ssh", self.src.find_ssh)):
                 found = top(finder(q), SHOW[kind])
                 if found:
                     sections.append(found)

@@ -11,6 +11,12 @@ import os
 import signal
 import sys
 
+
+def _read(path, mode="r"):
+    with open(path, mode) as f:
+        return f.read()
+
+
 LAYER_LIB = "/usr/lib/libgtk4-layer-shell.so"
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
 THEME = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
@@ -40,8 +46,8 @@ def toggle(name):
     os.makedirs(RUNTIME, exist_ok=True)
     path = pidfile(name)
     try:
-        pid = int(open(path).read())
-        if f"simos-{name}".encode() in open(f"/proc/{pid}/cmdline", "rb").read():
+        pid = int(_read(path))
+        if f"simos-{name}".encode() in _read(f"/proc/{pid}/cmdline", "rb"):
             os.kill(pid, signal.SIGTERM)
             return True
     except (OSError, ValueError):
@@ -53,7 +59,7 @@ def toggle(name):
 
 def forget(name):
     try:
-        if int(open(pidfile(name)).read()) == os.getpid():
+        if int(_read(pidfile(name))) == os.getpid():
             os.unlink(pidfile(name))
     except (OSError, ValueError):
         pass

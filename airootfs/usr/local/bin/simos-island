@@ -23,6 +23,12 @@ import subprocess
 import sys
 import time
 
+
+def _read(path, mode="r"):
+    with open(path, mode) as f:
+        return f.read()
+
+
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
 STATE = os.path.join(RUNTIME, "island")       # what is shown, for clicks
 MAX_TITLE = 42
@@ -48,7 +54,7 @@ def short(text, n=MAX_TITLE):
 # ── sources ─────────────────────────────────────────────────────────────────
 def recording():
     try:
-        pid = int(open(os.path.join(RUNTIME, "record.pid")).read().strip())
+        pid = int(_read(os.path.join(RUNTIME, "record.pid")).strip())
         os.kill(pid, 0)
         started = os.stat(os.path.join(RUNTIME, "record.pid")).st_mtime
     except (OSError, ValueError):
@@ -59,7 +65,7 @@ def recording():
 
 def focus():
     try:
-        end, total, *_ = open(os.path.join(RUNTIME, "focus")).read().split()
+        end, total, *_ = _read(os.path.join(RUNTIME, "focus")).split()
         left = int(end) - time.time()
     except (OSError, ValueError):
         return None
@@ -149,7 +155,7 @@ def run():
 
 def act(what):
     try:
-        kind = open(STATE).read().strip()
+        kind = _read(STATE).strip()
     except OSError:
         kind = "idle"
     actions = {
