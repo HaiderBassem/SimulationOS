@@ -158,6 +158,8 @@ SimulationOS/
 │   ├── make-sbom.py              SBOM (SPDX 2.3) of the built image; spdx-ids.txt pins the licence list
 │   ├── release-assets.sh         ISO -> release files (split, verify, SHA256SUMS)
 │   ├── release-notes.sh          the release notes
+│   ├── mirror-sourceforge.sh     upload the single-file ISO to SourceForge
+│   ├── replace-notes-section.py  add the mirror link to published notes
 │   └── make-branding.py          regenerate the logos and the fastfetch logo
 │
 ├── .github/
@@ -167,6 +169,7 @@ SimulationOS/
 │   │   ├── boot.yml              L4 QEMU boot, UEFI and BIOS
 │   │   ├── acceptance.yml        L4b/L5 live health + full install test
 │   │   ├── release.yml           tag -> tested, signed, published release
+│   │   ├── mirror.yml            single-file ISO on SourceForge
 │   │   ├── weekly.yml            the full pipeline on main every Monday
 │   │   ├── codeql.yml            security analysis (Python, workflows)
 │   │   └── labeler.yml           PR labels by changed area
@@ -391,16 +394,33 @@ theme on real firmware, Wi-Fi/Bluetooth/suspend on real hardware.
      commands for Linux, macOS and Windows, plus the merged pull requests;
    then downloads what it published and compares it with what it built.
 
-   The asset and notes logic lives in `scripts/release-assets.sh` and
-   `scripts/release-notes.sh`, so it is shellchecked and rehearsed on every
+   The asset, notes and mirror logic lives in `scripts/release-assets.sh`,
+   `scripts/release-notes.sh` and `scripts/mirror-sourceforge.sh`, so it is
+   shellchecked and rehearsed on every
    pull request.
 
 **Single-file downloads.** The ISO is larger than GitHub's per-file limit.
-Like most distributions, SimulationOS can also publish it as one file on a
-mirror: create a SourceForge project and set the repository variables
-`SOURCEFORGE_PROJECT` and `SOURCEFORGE_USER` and the `release` environment
-secret `SOURCEFORGE_SSH_KEY` (see the header of `release.yml`). The release
-notes then lead with the single-file link.
+Like most distributions, SimulationOS also publishes it as one file on
+SourceForge. After each release `mirror.yml` downloads the published parts,
+joins them, checks the result against `SHA256SUMS`, uploads it over rsync+ssh
+(SourceForge's host keys are pinned in `.github/sourceforge_known_hosts`), and
+adds the single-file link to the top of the release's Download section. Run it
+for an existing release with `gh workflow run mirror.yml -f tag=v2026.12.05`.
+
+Set up once:
+
+1. Create a SourceForge account and a project; note its *unix name* (the
+   `example` in `sourceforge.net/projects/example`).
+2. Generate a key pair just for this: `ssh-keygen -t ed25519 -N '' -C simulationos-mirror -f sf_mirror`.
+3. Add `sf_mirror.pub` to the account: SourceForge → Account Settings →
+   SSH Settings.
+4. Store the private key in the `sourceforge` environment (deployments from
+   `main` and `v*` tags only), then delete it locally:
+   `gh secret set SOURCEFORGE_SSH_KEY --env sourceforge < sf_mirror && rm sf_mirror`.
+5. Set the variables: `gh variable set SOURCEFORGE_PROJECT --body <unix name>`
+   and `gh variable set SOURCEFORGE_USER --body <user name>`.
+
+Without `SOURCEFORGE_PROJECT` the mirror is skipped.
 
 Tags with a suffix (`v2026.12.05-rc1`) become pre-releases. Release tags are
 protected and cannot be moved or deleted.

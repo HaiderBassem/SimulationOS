@@ -13,22 +13,14 @@
 # 3. publish  (environment "release", v* tags only): verify the checksum and
 #             the name, sign build provenance for the ISO and attest its SBOM
 #             (Sigstore, via GitHub), split the ISO below GitHub's 2 GiB asset
-#             limit and prove the parts join back to the same SHA-256, mirror
-#             the single file to SourceForge if configured, write SHA256SUMS
-#             for every asset, create the release with per-platform notes, and
-#             check what was published.
+#             limit and prove the parts join back to the same SHA-256, write
+#             SHA256SUMS for every asset, create the release with per-platform
+#             notes, and check what was published.
+# 4. mirror   (optional, mirror.yml) the single-file ISO on SourceForge, linked
+#             from the release notes; skipped until SOURCEFORGE_PROJECT is set.
 #
 # To retry a failed release, re-run the failed jobs of its run: an existing
 # release is updated in place, never duplicated.
-#
-# Optional single-file mirror (how most distributions host ISOs larger than
-# GitHub's asset limit): create a SourceForge project, then set
-#   repository variable SOURCEFORGE_PROJECT   (the project's unix name)
-#   repository variable SOURCEFORGE_USER      (your SourceForge user name)
-#   environment secret  SOURCEFORGE_SSH_KEY   ("release" environment; a private
-#                                              key whose public half is in
-#                                              your SourceForge account)
-# Without them the mirror step is skipped.
 name: release
 
 on:
@@ -134,35 +126,12 @@ jobs:
           ISO: ${{ steps.iso.outputs.iso }}
         run: ./scripts/release-assets.sh "out/$ISO" release
 
-      - name: Mirror the single-file ISO to SourceForge
-        id: mirror
-        if: vars.SOURCEFORGE_PROJECT != ''
-        env:
-          ISO: ${{ steps.iso.outputs.iso }}
-          SF_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
-          SF_USER: ${{ vars.SOURCEFORGE_USER }}
-          SF_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "$SF_USER" ] || [ -z "$SF_KEY" ]; then
-            echo "::error::SOURCEFORGE_USER and the SOURCEFORGE_SSH_KEY secret must be set too"; exit 1
-          fi
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SF_KEY" > ~/.ssh/sourceforge && chmod 600 ~/.ssh/sourceforge
-          ssh-keyscan -t ed25519,rsa frs.sourceforge.net >> ~/.ssh/known_hosts 2>/dev/null
-          rsync -e "ssh -i $HOME/.ssh/sourceforge" --mkpath -t \
-            "out/$ISO" release/SHA256SUMS "out/$ISO.spdx.json" \
-            "$SF_USER@frs.sourceforge.net:/home/frs/project/$SF_PROJECT/$VERSION/"
-          rm -f ~/.ssh/sourceforge
-          echo "url=https://sourceforge.net/projects/$SF_PROJECT/files/$VERSION/$ISO/download" >> "$GITHUB_OUTPUT"
-
       - name: Write the release notes
         env:
           ISO: ${{ steps.iso.outputs.iso }}
           PARTS: ${{ steps.assets.outputs.parts }}
           SHA256: ${{ steps.assets.outputs.sha256 }}
           SIZE: ${{ steps.assets.outputs.size }}
-          MIRROR: ${{ steps.mirror.outputs.url }}
           REPO: ${{ github.repository }}
         run: ./scripts/release-notes.sh > notes.md && cat notes.md
 
@@ -196,3 +165,14 @@ jobs:
             diff <(echo "$expected") <(echo "$published"); exit 1
           fi
           echo "Release $TAG: $(echo "$published" | wc -l) assets, as built."
+
+  mirror:
+    name: Mirror
+    needs: publish
+    if: vars.SOURCEFORGE_PROJECT != ''
+    uses: ./.github/workflows/mirror.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+    permissions:
+      contents: write
