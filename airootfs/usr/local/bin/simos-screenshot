@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # SimulationOS screenshot helper.
 # Requires: grim, slurp, wl-clipboard (all in packages.x86_64).
+#
+#   simos-screenshot [full|area|window]  capture the screen (default: full)
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -euo pipefail
 
 mode="${1:-full}"

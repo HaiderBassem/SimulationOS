@@ -12,6 +12,10 @@
 # Modes are runtime-only: "cosy" simply reloads your config, so nothing a mode
 # does can ever be left behind in a file. The last mode is re-applied at the
 # next login (REMEMBER_MODE=1 in simos.conf).
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -u
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

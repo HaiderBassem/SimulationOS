@@ -3,6 +3,12 @@
 #
 # Suspend and hibernate lock the screen first (hypridle does it on
 # "before_sleep"); hibernate is only offered when swap can hold the RAM.
+#
+#   simos-powermenu             show power and session actions
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -euo pipefail
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

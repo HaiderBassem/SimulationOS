@@ -424,8 +424,10 @@ def pick(cfg):
 
 
 def main():
-    cfg, hijri = Config(), Hijri()
     cmd = sys.argv[1] if len(sys.argv) > 1 else "today"
+    if cmd in ("-h", "--help"):
+        return print(__doc__)
+    cfg, hijri = Config(), Hijri()
     if cmd == "waybar":
         waybar(cfg, hijri)
     elif cmd == "pick":
@@ -441,8 +443,6 @@ def main():
         notify("Prayer times", buf.getvalue().strip())
     elif cmd in ("today", "status"):
         print_today(cfg, hijri)
-    elif cmd in ("-h", "--help"):
-        print(__doc__)
     else:
         sys.exit("usage: simos-prayer [today|waybar|pick|next|show]")
 

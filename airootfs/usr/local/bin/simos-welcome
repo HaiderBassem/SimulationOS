@@ -7,6 +7,10 @@
 #
 #   simos-welcome          first login: greet, then offer the setup
 #   simos-welcome setup    run the setup now
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
@@ -184,6 +188,5 @@ first_login() {
 case "${1:-}" in
     setup) setup ;;
     "") first_login ;;
-    -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-welcome [setup]" >&2; exit 2 ;;
 esac

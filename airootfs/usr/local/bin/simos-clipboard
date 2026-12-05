@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # SimulationOS clipboard history (Super+C): CopyQ - searchable, with pinned
 # items, images and editing. simos-session starts its server at login.
+#
+#   simos-clipboard            open or close clipboard history
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 command -v copyq >/dev/null || { notify-send -a SimulationOS "Clipboard" "CopyQ is not installed (sudo pacman -S copyq)"; exit 1; }
 exec copyq toggle

@@ -2,6 +2,12 @@
 # SimulationOS Bluetooth picker (Super+B, or the Bluetooth icon in the bar).
 # Connect / disconnect your devices in one click; "Add a device" scans,
 # pairs, trusts and connects. Battery level is shown when the device tells.
+#
+#   simos-bluetooth            open the Bluetooth picker
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 

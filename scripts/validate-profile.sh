@@ -675,6 +675,25 @@ for s in $SCRIPTS; do
 done
 ok
 
+# Check the early help dispatch statically: executing a command without it
+# could start a desktop action on the machine running this validator.
+for s in airootfs/usr/local/bin/simos-*; do
+    head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue
+    if ! awk '
+        NR == 1 || /^#/ || !NF { next }
+        {
+            if ($0 != "case \"\${1:-}\" in") exit 1
+            if (getline != 1 || $0 !~ /^[[:space:]]*-h[|]--help\) exec sed /) exit 1
+            found = 1
+            exit
+        }
+        END { if (!found) exit 1 }
+    ' "$s"; then
+        err "$s must handle -h and --help immediately after its header"
+    fi
+done
+ok
+
 if command -v shellcheck >/dev/null 2>&1; then
     for s in $SCRIPTS; do
         head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue

@@ -73,6 +73,10 @@ the second one. Some icons only appear when they have something to say.
 | Files | **Super+E** |
 | A terminal that drops down | **Super+`** |
 
+Run any `simos-*` command with `--help` (or `-h`) to see what it does and
+which arguments it accepts. For example, `simos-screenshot --help` lists
+the capture modes without taking a screenshot.
+
 ## Installing apps
 
 SimulationOS is Arch Linux underneath, so the full Arch repositories are

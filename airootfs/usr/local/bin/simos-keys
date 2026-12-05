@@ -5,6 +5,12 @@
 # bind that has a description - stock ones and those you add in user.lua with
 #   hl.bind("SUPER + B", hl.dsp.exec_cmd("firefox"), { description = "Browser" })
 # - is listed, followed by the touchpad gestures. Type to search.
+#
+#   simos-keys                 show the keyboard cheat sheet
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -euo pipefail
 
 hyprctl binds -j | jq -r '

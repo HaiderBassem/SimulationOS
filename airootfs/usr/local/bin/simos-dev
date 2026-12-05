@@ -13,6 +13,10 @@
 # (shop-db, shop-web -> "shop"). One project at a time:
 #   simos-dev stop shop      simos-dev resume shop
 # Containers listed in DEV_KEEP (simos.conf) are never touched.
+case "${1:-}" in
+    -h|--help) exec sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
+esac
+
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
@@ -130,6 +134,5 @@ case "${1:-status}" in
     pause)  hold pause "${2:-}" ;;
     resume) resume "${2:-}" ;;
     waybar) waybar ;;
-    -h|--help) sed -n '2,18s/^# \{0,1\}//p' "$0" ;;
     *) echo "usage: simos-dev [status|pick|stop|pause|resume] [project]" >&2; exit 2 ;;
 esac
