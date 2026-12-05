@@ -1,9 +1,15 @@
 # Label pull requests by the areas they touch (.github/labeler.yml); release
 # notes are grouped by these labels.
+#
+# Trigger: pull_request, not pull_request_target. GitHub blocks
+# pull_request_target in public repositories by default since December 2026
+# (every run ended in startup_failure). On pull_request a fork's token is
+# read-only and cannot add labels, so the job only runs for branches of this
+# repository; maintainers label fork pull requests by hand.
 name: labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -13,6 +19,7 @@ permissions:
 jobs:
   label:
     name: Label by changed files
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
