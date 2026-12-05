@@ -26,16 +26,15 @@ window#waybar {
 
 /* islands */
 #workspaces,
-#window,
 #submap,
+#window,
 #clock,
 #tray,
 #language,
 #system,
 #status,
-#toggles,
 #custom-mode,
-#mpris,
+#custom-notifications,
 #custom-power {
   background: @island;
   border: 1px solid @edge;
@@ -43,12 +42,12 @@ window#waybar {
   padding: 0 12px;
 }
 
-window#waybar.empty #window {
-  background: transparent;
-  border-color: transparent;
-}
-
 #workspaces { padding: 0 6px; }
+
+/* The focused window's icon and title; no island on an empty desktop. */
+#window { color: #9fb0c9; font-weight: 600; padding: 0 14px 0 10px; }
+#window image { margin-right: 8px; }
+window#waybar.empty #window { background: transparent; border-color: transparent; }
 
 #workspaces button {
   color: @muted;
@@ -74,8 +73,6 @@ window#waybar.empty #window {
   background: rgba(180, 190, 254, 0.18);
 }
 
-#window { color: #9fb0c9; }
-
 #language     { color: @sky; }
 #language.ara { color: @mint; }
 
@@ -93,7 +90,6 @@ window#waybar.empty #window {
 #memory      { color: @sky; }
 #temperature { color: @mint; }
 #pulseaudio  { color: @peach; }
-#backlight   { color: @peach; padding: 0 7px; }
 #network     { color: @sky; }
 #battery     { color: @mint; }
 
@@ -136,28 +132,33 @@ tooltip label { color: @text; }
 #custom-mode.game   { color: @rose; }
 #custom-mode.glass  { color: @sky; }
 
-#idle_inhibitor, #custom-nightlight, #power-profiles-daemon, #bluetooth { padding: 0 7px; }
-#idle_inhibitor           { color: @muted; }
-#idle_inhibitor.activated { color: @peach; }
+#custom-nightlight, #bluetooth { padding: 0 7px; }
 #custom-gpu               { color: #76b900; padding: 0 7px; }
 #custom-updates           { color: @sky; padding: 0 7px; }
 #custom-dev               { color: @peach; padding: 0 7px; }
 #custom-updates.kernel,
 #custom-updates.reboot    { color: @peach; }
-#custom-prayer            { color: @lavender; padding: 0 10px; }
-#custom-prayer.soon       { color: @peach; }
-#custom-prayer.now        { color: @mint; font-weight: bold; }
-#custom-nightlight        { color: @muted; }
-#custom-nightlight.on     { color: @peach; }
-#power-profiles-daemon             { color: @sky; }
-#power-profiles-daemon.performance { color: @rose; }
-#power-profiles-daemon.power-saver { color: @mint; }
+#custom-nightlight        { color: @peach; }
 #bluetooth                { color: @sky; }
 
-#mpris         { color: @mint; }
-#mpris.paused  { color: @muted; }
+/* The bell: the notification center. */
+#custom-notifications                    { color: @text; padding: 0 13px; }
+#custom-notifications.notification       { color: @sky; }
+#custom-notifications.dnd-none,
+#custom-notifications.dnd-notification,
+#custom-notifications.dnd-inhibited-none,
+#custom-notifications.dnd-inhibited-notification { color: @rose; }
 
-#custom-dnd    { color: @rose; padding: 0 8px; }
+/* Everything clickable answers the pointer. */
+#custom-mode:hover, #clock:hover, #language:hover, #system:hover,
+#custom-notifications:hover, #custom-updates:hover {
+  background: rgba(180, 190, 254, 0.18);
+}
+#pulseaudio:hover, #bluetooth:hover, #network:hover, #battery:hover,
+#cpu:hover, #memory:hover, #temperature:hover, #custom-nightlight:hover {
+  background: rgba(127, 220, 255, 0.12);
+  border-radius: 14px;
+}
 
 @keyframes rec-pulse { to { background: rgba(243, 139, 168, 0.25); } }
 #custom-record.recording {

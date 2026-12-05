@@ -1,0 +1,61 @@
+{
+  "$schema": "/etc/xdg/swaync/configSchema.json",
+  "positionX": "right",
+  "positionY": "top",
+  "layer": "overlay",
+  "control-center-layer": "top",
+  "layer-shell": true,
+  "cssPriority": "user",
+
+  "control-center-margin-top": 6,
+  "control-center-margin-right": 12,
+  "control-center-margin-bottom": 12,
+  "control-center-width": 420,
+  "fit-to-screen": true,
+  "control-center-exclusive-zone": true,
+
+  "notification-window-width": 380,
+  "notification-body-image-height": 100,
+  "notification-body-image-width": 200,
+  "image-visibility": "when-available",
+  "notification-2fa-action": true,
+  "notification-grouping": true,
+  "relative-timestamps": true,
+  "timeout": 6,
+  "timeout-low": 4,
+  "timeout-critical": 0,
+  "transition-time": 200,
+  "keyboard-shortcuts": true,
+  "hide-on-clear": false,
+  "hide-on-action": true,
+  "script-fail-notify": false,
+  "text-empty": "You're all caught up",
+
+  "notification-visibility": {
+    "on-screen-display": { "app-name": "^SimulationOS-OSD$", "state": "transient" }
+  },
+
+  "widgets": ["buttons-grid", "volume", "backlight", "mpris", "title", "dnd", "notifications"],
+
+  "widget-config": {
+    "title": { "text": "Notifications", "clear-all-button": true, "button-text": "Clear all" },
+    "dnd": { "text": "Do Not Disturb" },
+    "mpris": { "show-album-art": "when-available", "autohide": true },
+    "volume": { "label": "󰕾", "show-per-app": true, "show-per-app-icon": true, "expand-per-app": false },
+    "backlight": { "label": "󰃠", "device": "intel_backlight", "subsystem": "backlight", "min": 1 },
+    "buttons-grid": {
+      "buttons-per-row": 3,
+      "actions": [
+        { "label": "󰖩\nWi-Fi", "type": "toggle", "command": "simos-quick wifi",       "update-command": "simos-quick wifi state" },
+        { "label": "󰂯\nBluetooth", "type": "toggle", "command": "simos-quick bluetooth",  "update-command": "simos-quick bluetooth state" },
+        { "label": "󰖨\nLight mode", "type": "toggle", "command": "simos-quick light",     "update-command": "simos-quick light state" },
+        { "label": "󰖔\nNight light", "type": "toggle", "command": "simos-quick nightlight", "update-command": "simos-quick nightlight state" },
+        { "label": "󰅶\nStay awake", "type": "toggle", "command": "simos-quick awake",      "update-command": "simos-quick awake state" },
+        { "label": "󰌪\nPower saver", "type": "toggle", "command": "simos-quick saver",      "update-command": "simos-quick saver state" },
+        { "label": "󰄀\nScreenshot", "command": "swaync-client -cp; sleep 0.3; simos-screenshot area" },
+        { "label": "󰕧\nRecord", "command": "swaync-client -cp; simos-capture record" },
+        { "label": "󰒓\nSettings", "command": "swaync-client -cp; simos-menu" }
+      ]
+    }
+  }
+}

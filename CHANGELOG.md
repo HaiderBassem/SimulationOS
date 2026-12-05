@@ -6,6 +6,38 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [2026.12.06]
+
+A notification center, light mode, and a tidier bar.
+
+### The desktop
+- **Notification center** — the bell in the bar (or Super+I) opens one panel
+  with every notification you have not dismissed (dismiss one, or *Clear
+  all*), Do Not Disturb, quick settings (Wi-Fi, Bluetooth, night light, stay
+  awake, power saver, screenshot, record), volume and brightness sliders and
+  the music playing. Super+Shift+I dismisses everything. Replaces mako.
+- **A tidier bar** — media, brightness and the separate toggles moved into
+  the notification center; one place for each function. The focused window
+  shows its app icon and title, like the macOS menu bar. CPU, memory and
+  temperature open the system monitor. Prayer times left the bar: they are
+  in Super+A, and their reminders keep coming.
+- **Animations you can tune** — a bit faster by default, and one small file,
+  `~/.config/hypr/animations.lua`: a single `SPEED` knob plus each
+  animation's duration, curve and style. Super+A → *Animations* has presets
+  (snappy, fast, normal, relaxed, off), opens the file in your editor and
+  applies it when you close it; mistakes are reported by name.
+- **Light mode** — every theme now comes in light and dark: one tile in the
+  notification center (or Super+T → Appearance) recolours the bar, panel,
+  menus, terminal and lock screen, and switches GTK/Qt apps too.
+
+### Fixed
+- **Night light could not be switched** after turning it off once:
+  hyprsunset keeps reporting the warm temperature, so the toggle always
+  tried to turn it off again.
+- **Brightness slider** now follows the brightness keys live.
+- **Light mode terminal colours** — deeper colours on white, so coloured
+  output stays readable.
+
 ## [2026.12.05]
 
 The first SimulationOS release: the complete desktop, NVIDIA support, and
@@ -73,5 +105,6 @@ one name from the boot menu to the desktop.
 - The full pipeline runs every week on `main` and opens an issue on failure.
 - `scripts/apply-to-system.sh` updates an installed machine from a checkout.
 
-[Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...HEAD
+[Unreleased]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.06...HEAD
+[2026.12.06]: https://github.com/HaiderBassem/SimulationOS/compare/v2026.12.05...v2026.12.06
 [2026.12.05]: https://github.com/HaiderBassem/SimulationOS/releases/tag/v2026.12.05

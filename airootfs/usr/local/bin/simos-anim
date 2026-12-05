@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# SimulationOS animations: ~/.config/hypr/animations.lua, made easy.
+#
+#   simos-anim               menu: speed presets, edit, reset (Super+A → Animations)
+#   simos-anim speed N       1 = normal, 2 = twice as fast, 0 = off
+#   simos-anim speed NAME    off | snappy | fast | normal | relaxed
+#   simos-anim edit          open the file in your editor, apply when you close it
+#   simos-anim reload        apply the file now (after editing it yourself)
+#   simos-anim reset         back to the SimulationOS defaults (keeps a backup)
+#   simos-anim status        the current speed
+#
+# Changes apply live, without reloading Hyprland.
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+file="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/animations.lua"
+default=/etc/skel/.config/hypr/animations.lua
+
+ensure() {
+    [ -f "$file" ] && return
+    install -Dm644 "$default" "$file" 2>/dev/null || { echo "simos-anim: $default is missing" >&2; exit 1; }
+}
+
+current() { sed -n 's/^local SPEED *= *\([0-9.]*\).*/\1/p' "$file" | head -1; }
+
+name_of() {
+    case "$1" in
+        0) echo "off" ;; 2.2) echo "snappy" ;; 1.4) echo "fast" ;;
+        1|1.0) echo "normal" ;; 0.7) echo "relaxed" ;; *) echo "custom ×$1" ;;
+    esac
+}
+
+reload() {
+    # The file runs inside Hyprland; any error comes back as text.
+    local out
+    out="$(hyprctl eval "dofile('$file')" 2>&1)"
+    case "$out" in
+        ""|ok) return 0 ;;
+        *) simos_notify -u critical -i dialog-error "Animations: error in animations.lua" "$out"
+           echo "$out" >&2; return 1 ;;
+    esac
+}
+
+set_speed() {
+    local v="$1"
+    case "$v" in
+        off) v=0 ;; snappy) v=2.2 ;; fast) v=1.4 ;; normal) v=1 ;; relaxed) v=0.7 ;;
+    esac
+    [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "simos-anim: speed must be a number or off|snappy|fast|normal|relaxed" >&2; exit 2; }
+    ensure
+    sed -i "s/^local SPEED *= *[0-9.]*/local SPEED = $v/" "$file"
+    reload && simos_osd anim preferences-desktop-effects "Animations  ·  $(name_of "$v")"
+}
+
+edit() {
+    ensure
+    local ed="${VISUAL:-${EDITOR:-nvim}}"
+    if [ -t 0 ]; then
+        "$ed" "$file"; reload && echo "Animations applied."
+    else
+        # From a menu or key: a terminal with the editor; applied on close.
+        setsid -f kitty --class simos-edit --title "Animations" \
+            bash -c '"$0" "$1"; exec simos-anim reload' "$ed" "$file" >/dev/null 2>&1
+    fi
+}
+
+reset() {
+    ensure
+    cp -a "$file" "$file.bak"
+    install -m644 "$default" "$file"
+    reload && simos_osd anim preferences-desktop-effects "Animations reset  ·  previous in animations.lua.bak"
+}
+
+pick() {
+    ensure
+    local cur; cur="$(current)"
+    local items=(
+        "󰑮  Snappy        quick, a tiny bounce"
+        "󰓅  Fast          the default"
+        "󰾅  Normal        Hyprland's own pace"
+        "󰾆  Relaxed       slow and smooth"
+        "󰜺  Off           no animations"
+        "󰏫  Edit the file…  every animation, curve and style"
+        "󰑓  Reset to defaults"
+    )
+    local c
+    c="$(printf '%s\n' "${items[@]}" | wofi --dmenu --prompt "Animations: $(name_of "$cur")" \
+            --width 460 --lines 8 --cache-file /dev/null)" || exit 0
+    case "$c" in
+        *Snappy*) set_speed snappy ;; *Fast*) set_speed fast ;; *Normal*) set_speed normal ;;
+        *Relaxed*) set_speed relaxed ;; *Off*) set_speed off ;;
+        *Edit*) edit ;; *Reset*) reset ;;
+    esac
+}
+
+case "${1:-pick}" in
+    pick)   pick ;;
+    speed)  [ -n "${2:-}" ] || { echo "usage: simos-anim speed N|off|snappy|fast|normal|relaxed" >&2; exit 2; }
+            set_speed "$2" ;;
+    edit)   edit ;;
+    reload) ensure; reload ;;
+    reset)  reset ;;
+    status) ensure; v="$(current)"; echo "speed $v ($(name_of "$v"))  ·  $file" ;;
+    -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0" ;;
+    *) sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

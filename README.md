@@ -96,7 +96,7 @@ personal settings.
 
 | | |
 |---|---|
-| **Desktop** | Hyprland, Waybar, wofi, mako, SDDM, hyprlock, hypridle, hyprsunset |
+| **Desktop** | Hyprland, Waybar, wofi, swaync (notification center), SDDM, hyprlock, hypridle, hyprsunset |
 | **Apps** | Firefox, kitty, Thunar, CopyQ, btop, Neovim, yazi, fastfetch |
 | **Shell** | fish with starship, zoxide, fzf, atuin, bat, eza, ripgrep, fd |
 | **Developers** | Git, GitHub CLI, lazygit, Docker + Compose, lazydocker, base-devel, direnv, just; optional Go, Node.js, Bun, Python (uv), kubectl, k9s, mise |

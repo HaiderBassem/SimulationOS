@@ -17,10 +17,11 @@ actions() {
 󰏘  Theme: colours and wallpaper match	simos-theme pick
 󰸉  Wallpaper	simos-wallpaper pick
 󰕮  Desktop mode: cosy, focus, game, glass	simos-mode pick
+󰄬  Animations: speed, or edit them	simos-anim
 󰖔  Night light on / off	simos-nightlight toggle
 󰖩  Wi-Fi	simos-wifi
 󰂯  Bluetooth	simos-bluetooth
-󰂚  Notifications: history	simos-notifications
+󰂚  Notifications and quick settings	simos-notifications
 󰚰  Update the system	simos-update
 󰕌  Undo an update	simos-update undo
 󱠧  Prayer times today	simos-prayer show

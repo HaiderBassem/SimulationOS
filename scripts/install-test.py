@@ -694,10 +694,10 @@ def phase_install(args, res, outdir, T):
                        "grep -qE 'no renderer for gl formats|Failed to initialize renderer state' "
                        "/run/user/1000/hypr/*/hyprland.log && echo NO_RENDERER; "
                        "hc layers | grep -oE 'namespace: (waybar|wallpaper)' | sort -u; "
-                       "pgrep -x -u liveuser 'waybar|swaybg|mako|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '")
+                       "pgrep -x -u liveuser 'waybar|swaybg|swaync|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '")
         o = out or ""
         res.set("Live Hyprland", "RUNNING" in o and "NO_RENDERER" not in o and "namespace: waybar" in o
-                and "namespace: wallpaper" in o and all(p in o for p in ("mako", "swaybg", "copyq", "hyprpolkitagen")),
+                and "namespace: wallpaper" in o and all(p in o for p in ("swaync", "swaybg", "copyq", "hyprpolkitagen")),
                 " ".join(lines(o)))
         rc, out = g.sh(hc + "hc configerrors")
         res.set("Live Hyprland config", rc == 0 and not lines(out), "hyprctl configerrors: " + ("none" if not lines(out) else first_line(out)))
@@ -1151,12 +1151,12 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
     hc = "export XDG_RUNTIME_DIR=/run/user/$(id -u); export HYPRLAND_INSTANCE_SIGNATURE=$(command ls -t $XDG_RUNTIME_DIR/hypr | head -1); "
     rc, out = sh(hc + "pgrep -x Hyprland >/dev/null && echo RUNNING; hyprctl configerrors | grep -c .; "
                  "hyprctl layers | grep -oE 'namespace: (waybar|wallpaper)' | sort -u | tr '\\n' ' '; echo; "
-                 "pgrep -x -u $(id -u) 'waybar|swaybg|mako|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '; echo; "
+                 "pgrep -x -u $(id -u) 'waybar|swaybg|swaync|copyq|hyprpolkitagent' -l | awk '{print $2}' | sort -u | tr '\\n' ' '; echo; "
                  "hyprctl getoption input:kb_layout | head -1; grep -rl -E 'liveuser|/mnt/m\\.2' ~/.config 2>/dev/null | head -1")
     ls = lines(out)
     o = out or ""
     res.set("Installed Hyprland", "RUNNING" in ls[:1] and ls[1:2] == ["0"] and "namespace: waybar" in o and "namespace: wallpaper" in o
-            and all(p in o for p in ("mako", "swaybg", "copyq", "hyprpolkitagen")) and "liveuser" not in ls[-1],
+            and all(p in o for p in ("swaync", "swaybg", "copyq", "hyprpolkitagen")) and "liveuser" not in ls[-1],
             f"Hyprland running for {TEST_USER}, 0 config errors, bar + wallpaper drawn; components: {ls[3] if len(ls) > 3 else '?'}")
 
     rc, out = sh("systemctl is-enabled NetworkManager.service; systemctl is-active NetworkManager.service; nmcli -t -f STATE general; "

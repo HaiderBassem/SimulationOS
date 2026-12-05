@@ -36,23 +36,44 @@ Super+left mouse to move a window, Super+right mouse to resize it.
 
 ## The top bar
 
-**Left:** the desktop mode and the workspaces. **Centre:** music, the clock,
-prayer times and the Hijri date (if you turned them on), and the bell.
-**Right:** system load, quick toggles, then sound, brightness, Bluetooth,
-network and battery. **Click** an icon for its main action, **right-click** for
-the second one. Some icons only appear when they have something to say.
+**Left:** the desktop mode, the workspaces, and the focused window's app
+icon and title (a browser shows the current tab). **Centre:** the clock (hover
+for the calendar). Prayer times and the Hijri date, if you turned them on,
+are in Super+A → *Prayer times*, with a reminder before each prayer.
+**Right:** system load, then night light (only while it is on), sound,
+Bluetooth, network and battery, then the bell. **Click** an icon for its main
+action, **right-click** for the second one. Some icons only appear when they
+have something to say.
 
 | Icon | Click | Right-click |
 |---|---|---|
-| Network | Wi-Fi networks | connection settings |
+| CPU, memory, temperature | system monitor (btop) | |
+| Volume | mute (scroll: volume) | sound settings |
 | Bluetooth | devices | Bluetooth manager |
-| Volume | mute | sound settings |
+| Network | Wi-Fi networks | connection settings |
 | Battery | | charge to 100% once (for a trip) |
-| Bell | Do Not Disturb on / off | notification history |
-| Night light | on / off | follow the time of day |
+| Bell | the notification center | Do Not Disturb on / off |
 | Updates (when there are some) | update now | undo the last update |
 | NVIDIA (while the GPU is awake) | run an app on NVIDIA | |
 | Containers (while dev mode holds some) | bring them back | dev mode menu |
+
+### The notification center
+
+The bell (or **Super+I**) opens one panel for everything you would otherwise
+hunt for, like the quick settings of GNOME, macOS or Windows:
+
+- **Quick settings:** Wi-Fi, Bluetooth, light mode, night light, stay awake,
+  power saver, screenshot, screen recording and the settings menu.
+- **Volume** (also per app) and **brightness** sliders, and the music that is
+  playing.
+- **Notifications:** every notification stays here until you dismiss it.
+  Click one to open it, its **×** to dismiss it, **Clear all** to dismiss
+  everything (or **Super+Shift+I** without opening the panel).
+- **Do Not Disturb:** popups stop, except critical ones (such as a low
+  battery); notifications still collect in the panel.
+
+The bell shows how many notifications are waiting, and turns red while Do Not
+Disturb is on.
 
 ## Everyday tasks
 
@@ -66,8 +87,9 @@ the second one. Some icons only appear when they have something to say.
 | Record the screen | **Super+Shift+R** to start and stop. Saved in ~/Videos/Recordings. |
 | Change the wallpaper | **Super+W** (next), **Super+Shift+W** (choose) |
 | Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
+| Light or dark | *Light mode* in the notification center, or Super+T → *Appearance*; every theme has both |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
-| Night light | **Super+N** |
+| Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
 | Close a frozen app | **Ctrl+Shift+Esc** lists apps by memory use |
 | Files | **Super+E** |
@@ -151,6 +173,7 @@ your history, **Ctrl+T** finds files. Prefer bash? `chsh -s /bin/bash`.
 
 | File | For |
 |---|---|
+| `~/.config/hypr/animations.lua` | animation speed (one `SPEED` number), and each animation's duration, curve and style. `simos-anim` (Super+A → *Animations*) sets the speed from a menu, opens the file and applies it when you close it, or resets it. Never overwritten by updates. |
 | `~/.config/hypr/user.lua` | your Hyprland settings: keys, monitors, touchpad, window rules. Loaded last, so it always wins, and SimulationOS updates never touch it. |
 | `~/.config/simulationos/simos.conf` | desktop behaviour: charge limit, low-battery levels, night light temperature, prayer times, idle times. The defaults, with comments, are in `/etc/xdg/simulationos/simos.conf`. |
 | `~/.config/fish/config.fish` | your shell |
@@ -188,7 +211,8 @@ from the configuration itself, so it is always correct.
 | Super+T | theme |
 | Super+W / Super+Shift+W | next / choose wallpaper |
 | Super+N | night light |
-| Super+I | notification history |
+| Super+I | notification center |
+| Super+Shift+I | dismiss every notification |
 | Super+R | reload configuration |
 | Super+Shift+E | log out immediately |
 

@@ -3,7 +3,13 @@
 // Built-in modules plus SimulationOS ones (all helpers ship in
 // airootfs/usr/local/bin). Custom modules refresh instantly on a signal from
 // their script (RTMIN+N), so nothing here polls quickly.
-//   8 battery/charger   9 night light   10 recording   11 desktop mode   12 DND
+//   8 battery/charger   9 night light   10 recording   11 desktop mode
+//
+// One place per function. The bar shows state and the most used action of
+// each icon; everything else (Wi-Fi/Bluetooth radios, night light, stay
+// awake, power saver, brightness, media, Do Not Disturb, notifications) is in
+// the notification center behind the bell (Super+I), like the quick settings
+// of GNOME, macOS and Windows.
 {
   "layer": "top",
   "position": "top",
@@ -14,13 +20,12 @@
   "margin-right": 12,
 
   "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap", "hyprland/window"],
-  "modules-center": ["custom/record", "mpris", "clock", "custom/prayer", "custom/dnd"],
-  "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/toggles", "group/status", "custom/power"],
+  "modules-center": ["custom/record", "clock"],
+  "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/status", "custom/notifications", "custom/power"],
 
   // Each group is drawn as one rounded island.
   "group/system": { "orientation": "horizontal", "modules": ["cpu", "memory", "temperature"] },
-  "group/status": { "orientation": "horizontal", "modules": ["pulseaudio", "backlight", "bluetooth", "network", "battery"] },
-  "group/toggles": { "orientation": "horizontal", "modules": ["idle_inhibitor", "custom/nightlight", "power-profiles-daemon"] },
+  "group/status": { "orientation": "horizontal", "modules": ["custom/nightlight", "pulseaudio", "bluetooth", "network", "battery"] },
 
   // ── SimulationOS ──────────────────────────────────────────────────────
   "custom/mode": {
@@ -28,8 +33,11 @@
     "interval": "once", "signal": 11,
     "on-click": "simos-mode pick", "on-click-right": "simos-mode cosy"
   },
+  // Shown only while the night light is on (click: off). The switch is in
+  // the notification center and on Super+N.
   "custom/nightlight": {
-    "exec": "simos-nightlight status", "return-type": "json",
+    "exec": "simos-nightlight status | jq -c 'if .class == \"on\" then . else {text: \"\"} end'",
+    "return-type": "json",
     "interval": 300, "signal": 9,
     "on-click": "simos-nightlight toggle", "on-click-right": "simos-nightlight auto"
   },
@@ -45,48 +53,29 @@
     "interval": 900, "signal": 13,
     "on-click": "simos-update", "on-click-right": "simos-update undo"
   },
-  // Next prayer and the Hijri date (hover). Hidden outside Muslim-majority
-  // timezones unless PRAYER_TIMES=1. Right click: method, Asr, location.
-  "custom/prayer": {
-    "exec": "simos-prayer waybar", "return-type": "json", "restart-interval": 30,
-    "on-click": "simos-prayer show", "on-click-right": "simos-prayer pick"
-  },
   // Dev mode: shown while Docker containers are stopped/paused by simos-dev.
   "custom/dev": {
     "exec": "simos-dev waybar", "return-type": "json", "interval": 60, "signal": 14,
     "on-click": "simos-dev resume", "on-click-right": "simos-dev pick"
   },
+  // The bell: how many notifications wait, and whether Do Not Disturb is on.
+  // Click: the notification center. Right click: Do Not Disturb.
+  "custom/notifications": {
+    "exec": "simos-notifications waybar", "return-type": "json",
+    "exec-if": "command -v swaync-client",
+    "format": "{icon}{text}",
+    "format-icons": {
+      "notification": "󰂚 ", "none": "󰂜", "dnd-notification": "󰂛 ", "dnd-none": "󰂛",
+      "inhibited-notification": "󰂚 ", "inhibited-none": "󰂜",
+      "dnd-inhibited-notification": "󰂛 ", "dnd-inhibited-none": "󰂛"
+    },
+    "escape": true,
+    "on-click": "simos-notifications", "on-click-right": "simos-notifications dnd"
+  },
   "custom/record": {
     "exec": "simos-capture record-status", "return-type": "json",
     "interval": "once", "signal": 10,
     "on-click": "simos-capture record"
-  },
-  // Do Not Disturb: shown only while it is on; click to turn it off.
-  "custom/dnd": {
-    "exec": "makoctl mode | grep -qx do-not-disturb && echo '{\"text\":\"󰂛\",\"tooltip\":\"Do Not Disturb - click to turn off\"}' || echo '{\"text\":\"\"}'",
-    "return-type": "json", "interval": 30, "signal": 12,
-    "on-click": "makoctl mode -t do-not-disturb >/dev/null; pkill -RTMIN+12 -x waybar",
-    "on-click-right": "simos-notifications"
-  },
-  "idle_inhibitor": {
-    "format": "{icon}",
-    "format-icons": { "activated": "󰅶", "deactivated": "󰾪" },
-    "tooltip-format-activated": "Keeping the screen awake (click to allow sleep)",
-    "tooltip-format-deactivated": "Screen sleeps when idle (click to keep awake)"
-  },
-  "power-profiles-daemon": {
-    "format": "{icon}",
-    "tooltip-format": "Power profile: {profile} (click to change)",
-    "format-icons": { "performance": "󰓅", "balanced": "󰾅", "power-saver": "󰾆", "default": "󰾅" }
-  },
-  "mpris": {
-    "format": "{status_icon} {title}",
-    "format-paused": "{status_icon} {title}",
-    "status-icons": { "playing": "󰏤", "paused": "󰐊", "stopped": "󰓛" },
-    "title-len": 28,
-    "tooltip-format": "{player}: {artist} - {title}",
-    // No scroll actions: a stray touchpad swipe must not skip your song.
-    "on-click": "playerctl play-pause", "on-click-right": "playerctl next", "on-click-middle": "playerctl previous"
   },
   "bluetooth": {
     "format": "",
@@ -111,11 +100,6 @@
     "all-outputs": true
   },
 
-  "hyprland/window": {
-    "format": "{title}",
-    "max-length": 45,
-    "separate-outputs": true
-  },
 
   // Keyboard layout (Super + Space switches; click to switch too).
   "hyprland/language": {
@@ -124,6 +108,22 @@
     "format-ar": "󰌌 AR",
     "tooltip-format": "{long}",
     "on-click": "hyprctl switchxkblayout all next"
+  },
+
+  // The focused window, like the macOS menu bar: its app icon and title (a
+  // browser's current tab, a terminal's command). Hidden on an empty desktop.
+  "hyprland/window": {
+    "format": "{title}",
+    "icon": true,
+    "icon-size": 16,
+    "max-length": 60,
+    "separate-outputs": true,
+    "rewrite": {
+      "(.*) [—-] Mozilla Firefox": "$1",
+      "(.*) [—-] Thunar": "$1",
+      "^$": ""
+    },
+    "tooltip-format": "{class}: {title}"
   },
 
   "tray": {
@@ -146,14 +146,6 @@
     "tooltip-format": "{desc}  ·  {volume}%"
   },
 
-  "backlight": {
-    "format": "{icon} {percent}%",
-    "format-icons": ["󰃞", "󰃟", "󰃠"],
-    "on-scroll-up": "simos-osd brightness up",
-    "on-scroll-down": "simos-osd brightness down",
-    "smooth-scrolling-threshold": 2,
-    "tooltip-format": "Brightness {percent}% - scroll to change"
-  },
 
   "network": {
     "format-wifi": "󰖩 {essid}",
@@ -168,17 +160,20 @@
 
   "cpu": {
     "format": "󰻠 {usage}%",
+    "on-click": "kitty --class btop -e btop",
     "interval": 5
   },
 
   "memory": {
     "format": "󰍛 {percentage}%",
+    "on-click": "kitty --class btop -e btop",
     "interval": 5
   },
 
   "temperature": {
     "critical-threshold": 82,
     "format": "󰔏 {temperatureC}°C",
+    "on-click": "kitty --class btop -e btop",
     "format-icons": ["", "", ""]
   },
 

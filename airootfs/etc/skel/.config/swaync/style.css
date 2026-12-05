@@ -1,0 +1,167 @@
+/* SimulationOS - notification center (swaync), cosy theme to match Waybar.
+ * simos-theme rewrites these colours when you switch theme (Super+T). */
+
+* {
+  font-family: "Fira Sans", "JetBrainsMono Nerd Font", sans-serif;
+  font-size: 13px;
+}
+
+/* ── Popups ─────────────────────────────────────────────────────────── */
+.notification-row { outline: none; background: transparent; }
+.notification-row:focus, .notification-row:hover { background: transparent; }
+
+.notification-background,
+.notification-background.critical,
+.notification-background:hover { padding: 6px 10px; background: transparent; box-shadow: none; }
+
+.notification {
+  background: rgba(13, 22, 38, 0.95);
+  border: 1px solid rgba(127, 220, 255, 0.33);
+  border-radius: 18px;
+  color: #d7e3f4;
+  padding: 0;
+}
+.notification.low      { border-color: rgba(93, 112, 140, 0.5); }
+.notification.critical { border-color: #f38ba8; background: #1a2740; }
+
+.notification-default-action,
+.notification-action > button {
+  background: transparent;
+  border: none;
+  border-radius: 18px;
+  color: #d7e3f4;
+  padding: 10px 12px;
+}
+.notification-default-action:hover,
+.notification-action > button:hover { background: rgba(127, 220, 255, 0.10); }
+
+.notification-action > button {
+  background: #1a2740;
+  border-radius: 12px;
+  margin: 4px;
+  padding: 6px 10px;
+}
+
+.summary   { font-weight: bold; font-size: 14px; color: #d7e3f4; }
+.time      { font-size: 11px; color: #5d708c; margin-right: 26px; }
+.body      { color: #9fb0c9; }
+.app-icon, .image { margin-right: 8px; }
+
+/* The × that dismisses a notification. */
+.close-button {
+  background: #253450;
+  color: #d7e3f4;
+  border-radius: 99px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: 8px;
+  padding: 0;
+}
+.close-button:hover { background: #f38ba8; color: #0d1626; }
+
+progressbar, progressbar trough { min-height: 6px; border-radius: 99px; }
+progressbar trough    { background: #253450; }
+progressbar progress  { background: #7fdcff; border-radius: 99px; }
+
+/* ── The notification center ────────────────────────────────────────── */
+.control-center {
+  background: rgba(13, 22, 38, 0.92);
+  border: 1px solid rgba(127, 220, 255, 0.14);
+  border-radius: 22px;
+  color: #d7e3f4;
+  padding: 8px;
+}
+.control-center .notification-row .notification-background { padding: 4px 2px; }
+.control-center .notification { background: #1a2740; border-color: transparent; }
+.control-center-list-placeholder { color: #5d708c; font-size: 15px; }
+.blank-window { background: transparent; }
+/* No box behind a notification or a group, whatever its urgency. */
+.control-center-list, .control-center-list > row, .notification-group,
+.notification-group.critical, .notification-group:focus, .notification-group:hover,
+.notification-row.critical, .notification-row:focus, .notification-row:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Group headers of notifications from the same app. */
+.notification-group-headers { color: #9fb0c9; font-weight: bold; }
+.notification-group-collapse-button,
+.notification-group-close-all-button {
+  background: #253450; border-radius: 99px; color: #d7e3f4; border: none;
+}
+
+/* Title row: "Notifications" and "Clear all". */
+.widget-title { margin: 10px 8px 4px; }
+.widget-title > label { font-size: 16px; font-weight: bold; color: #d7e3f4; }
+.widget-title > button {
+  background: #1a2740;
+  border: 1px solid #253450;
+  border-radius: 12px;
+  color: #d7e3f4;
+  padding: 4px 12px;
+}
+.widget-title > button:hover { background: #f38ba8; color: #0d1626; }
+
+/* Do Not Disturb row. */
+.widget-dnd { margin: 2px 8px 8px; color: #9fb0c9; }
+.widget-dnd > label { color: #9fb0c9; }
+.widget-dnd > switch {
+  background: #253450;
+  border-radius: 99px;
+  border: none;
+}
+.widget-dnd > switch:checked { background: #f38ba8; }
+.widget-dnd > switch slider { background: #d7e3f4; border-radius: 99px; }
+
+/* Quick settings tiles. */
+.widget-buttons-grid { margin: 6px 4px; padding: 0; }
+.widget-buttons-grid flowboxchild { padding: 4px; }
+.widget-buttons-grid button {
+  background: #1a2740;
+  border: 1px solid #253450;
+  border-radius: 16px;
+  color: #d7e3f4;
+  min-height: 58px;
+  padding: 6px 4px;
+}
+.widget-buttons-grid button label { font-size: 12px; }
+.widget-buttons-grid button:hover { background: #253450; }
+.widget-buttons-grid button.toggle:checked,
+.widget-buttons-grid button:checked {
+  background: #7fdcff;
+  border-color: #7fdcff;
+  color: #0d1626;
+}
+
+/* Volume and brightness sliders. */
+.widget-volume, .widget-slider, .widget-backlight {
+  background: #1a2740;
+  border-radius: 16px;
+  margin: 4px 8px;
+  padding: 6px 12px;
+}
+.widget-volume > box > label, .widget-slider > label, .widget-backlight > label {
+  font-family: "JetBrainsMono Nerd Font";
+  font-size: 16px;
+  color: #fab387;
+  min-width: 26px;
+}
+scale trough { background: #253450; border-radius: 99px; min-height: 6px; }
+scale highlight { background: #7fdcff; border-radius: 99px; }
+scale slider {
+  background: #d7e3f4; border-radius: 99px; min-width: 14px; min-height: 14px;
+  margin: -5px; box-shadow: none; border: none;
+}
+.widget-volume row, .widget-volume list { background: transparent; }
+
+/* Media player. */
+.widget-mpris { margin: 4px 8px; }
+.widget-mpris-player {
+  background: #1a2740;
+  border-radius: 16px;
+  padding: 10px;
+}
+.widget-mpris-title    { font-weight: bold; color: #d7e3f4; }
+.widget-mpris-subtitle { color: #9fb0c9; }
+.widget-mpris button   { background: transparent; border: none; color: #d7e3f4; border-radius: 99px; }
+.widget-mpris button:hover { background: #253450; }

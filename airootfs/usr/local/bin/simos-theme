@@ -6,6 +6,8 @@
     simos-theme wallpaper    colours taken from the current wallpaper
     simos-theme auto on|off  follow every wallpaper change automatically
     simos-theme set NAME     classic | aurora | ember | rose | grape | sand | mono
+    simos-theme appearance [light|dark|toggle|state]
+                             light or dark, for every theme (quick settings)
     simos-theme list
 
 Waybar, notifications, the launcher, the lock screen, window borders and the
@@ -30,18 +32,46 @@ WALL = os.path.join(STATE, "wallpaper")
 SIMOS_CONF = os.path.join(CONF, "simulationos", "simos.conf")
 
 FILES = [
-    "waybar/style.css", "wofi/style.css", "mako/config", "hypr/hyprlock.conf",
+    "waybar/style.css", "wofi/style.css", "swaync/style.css", "hypr/hyprlock.conf",
     "hypr/theme.lua", "kitty/cosy.conf",
 ]
 # The SimulationOS look every theme is measured against.
 CLASSIC = {
     "base": "0d1626", "surface": "1a2740", "border": "253450", "muted": "5d708c",
     "subtext": "9fb0c9", "text": "d7e3f4", "accent": "7fdcff", "accent2": "b4befe",
+    "peach": "fab387", "mint": "a6e3c1", "rose": "f38ba8",
+}
+# Status colours (clock, battery, warnings) for each appearance: pastel on
+# dark, deeper on light so they stay readable.
+STATUS = {
+    "dark":  {"peach": "fab387", "mint": "a6e3c1", "rose": "f38ba8"},
+    "light": {"peach": "b4501a", "mint": "1e7f4f", "rose": "c0294f"},
 }
 # Theme roles as (lightness, saturation) in HLS, matching CLASSIC's feel.
 ROLES = {
     "base": (0.10, 0.48), "surface": (0.18, 0.42), "border": (0.23, 0.37), "muted": (0.46, 0.20),
     "subtext": (0.71, 0.27), "text": (0.90, 0.58), "accent": (0.75, 1.00), "accent2": (0.85, 0.95),
+}
+# The same roles for the light appearance: paper-white surfaces, ink text.
+LIGHT_ROLES = {
+    "base": (0.965, 0.40), "surface": (0.915, 0.36), "border": (0.84, 0.30), "muted": (0.55, 0.16),
+    "subtext": (0.36, 0.22), "text": (0.14, 0.38), "accent": (0.36, 0.95), "accent2": (0.44, 0.70),
+}
+CLASSIC_HUES = (195, 232, 217)  # accent, second accent, surfaces
+# kitty's 16 terminal colours stay the same across themes, but not across
+# appearances: pastels vanish on white. Only colours still at these values
+# are switched, so your own terminal colours are left alone.
+ANSI = {
+    "dark": {
+        0: "253450", 8: "5d708c", 1: "f38ba8", 9: "f5a3ba", 2: "a6e3c1", 10: "bdeed3",
+        3: "f9d79f", 11: "fce5bd", 4: "89b4fa", 12: "a8c7fb", 5: "cba6f7", 13: "dbc1fa",
+        6: "7fdcff", 14: "a8e8ff", 7: "bac8de", 15: "eaf2ff",
+    },
+    "light": {
+        0: "2b3445", 8: "5f6b7d", 1: "c0294f", 9: "d6456b", 2: "1e7f4f", 10: "2a9963",
+        3: "8f5f00", 11: "a87410", 4: "1f5fbf", 12: "3a78d6", 5: "8a3fc7", 13: "a35ad9",
+        6: "04789f", 14: "1690b8", 7: "4a5568", 15: "1b2433",
+    },
 }
 PRESETS = {  # name: (accent hue, second accent hue, surface hue)
     "aurora": (150, 190, 200), "ember": (25, 45, 15), "rose": (340, 290, 320),
@@ -69,17 +99,27 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def build(accent_hue, accent2_hue, tint_hue, chroma=1.0):
+def appearance():
+    return "light" if get_setting("APPEARANCE", "dark") == "light" else "dark"
+
+
+def build(accent_hue, accent2_hue, tint_hue, chroma=1.0, mode=None):
+    mode = mode or appearance()
+    light = mode == "light"
     p = {}
-    for role, (l, s) in ROLES.items():
+    for role, (l, s) in (LIGHT_ROLES if light else ROLES).items():
         hue = accent_hue if role == "accent" else accent2_hue if role == "accent2" else tint_hue
         p[role] = hx(*colorsys.hls_to_rgb(hue / 360, l, s * chroma))
-    # Readability: text and accents must stand out from the background.
-    for role, need in (("text", 10), ("subtext", 6), ("accent", 7), ("accent2", 8)):
+    # Readability: text and accents must stand out from the background
+    # (lighter on dark, darker on light).
+    needs = (("text", 10), ("subtext", 5), ("accent", 4.5), ("accent2", 4)) if light else \
+            (("text", 10), ("subtext", 6), ("accent", 7), ("accent2", 8))
+    for role, need in needs:
         h, l, s = colorsys.rgb_to_hls(*rgb(p[role]))
-        while contrast(p[role], p["base"]) < need and l < 0.97:
-            l += 0.01
+        while contrast(p[role], p["base"]) < need and 0.03 < l < 0.97:
+            l += -0.01 if light else 0.01
             p[role] = hx(*colorsys.hls_to_rgb(h, l, s))
+    p.update(STATUS[mode])
     # Every role a distinct value, so themes can always be swapped back.
     seen = set()
     for role in p:
@@ -124,7 +164,11 @@ def from_wallpaper(path):
 def load_current():
     try:
         with open(CURRENT) as f:
-            return json.load(f)
+            cur = json.load(f)
+        # Saved before status colours were themed: they were the dark ones.
+        for k, v in STATUS["dark"].items():
+            cur["palette"].setdefault(k, v)
+        return cur
     except (OSError, ValueError):
         return {"name": "classic", "palette": CLASSIC}
 
@@ -158,8 +202,18 @@ def swap(text, old, new, kitty=False):
     return "".join(out)
 
 
+def swap_ansi(text, old, new):
+    def one(m):
+        n = int(m.group(2))
+        if m.group(3).lower() == old.get(n):
+            return f"{m.group(1)}#{new[n]}"
+        return m.group(0)
+    return re.sub(r"(?im)^(\s*color(\d+)\s+)#([0-9a-f]{6})\b", one, text)
+
+
 def apply(name, palette, quiet=False):
     cur = load_current()
+    mode = appearance()
     old = cur["palette"]
     backup = os.path.join(STATE, "theme-original")
     changed = []
@@ -170,6 +224,8 @@ def apply(name, palette, quiet=False):
         with open(path) as f:
             text = f.read()
         new_text = swap(text, old, palette, kitty=rel.startswith("kitty/"))
+        if rel.startswith("kitty/") and cur.get("appearance", "dark") != mode:
+            new_text = swap_ansi(new_text, ANSI[cur.get("appearance", "dark")], ANSI[mode])
         if new_text != text:
             keep = os.path.join(backup, rel)
             if not os.path.exists(keep):  # the very first version, once
@@ -183,7 +239,7 @@ def apply(name, palette, quiet=False):
             changed.append(rel)
     os.makedirs(STATE, exist_ok=True)
     with open(CURRENT, "w") as f:
-        json.dump({"name": name, "palette": palette}, f, indent=1)
+        json.dump({"name": name, "palette": palette, "appearance": mode}, f, indent=1)
     reload_live(palette, changed)
     if not quiet:
         osd(f"Theme  ·  {name}")
@@ -197,8 +253,8 @@ def run(*cmd):
 def reload_live(p, changed):
     if "waybar/style.css" in changed:
         run("pkill", "-SIGUSR2", "-x", "waybar")
-    if "mako/config" in changed:
-        run("makoctl", "reload")
+    if "swaync/style.css" in changed:
+        run("swaync-client", "-rs")
     if "kitty/cosy.conf" in changed:
         run("pkill", "-SIGUSR1", "-x", "kitty")  # kitty re-reads its config
     if "hypr/theme.lua" in changed:
@@ -240,11 +296,33 @@ def set_setting(key, value):
 
 def palette_for(name):
     if name == "classic":
+        if appearance() == "light":
+            return build(*CLASSIC_HUES, mode="light")
         return dict(CLASSIC)
     if name in PRESETS:
         a, b, t = PRESETS[name]
         return build(a, b, t, chroma=0.25 if name == "mono" else 1.0)
     raise KeyError(name)
+
+
+def set_appearance(mode):
+    """Light or dark: re-apply the current theme in that appearance, and tell
+    GTK, libadwaita, Qt (through the portal) and Firefox."""
+    set_setting("APPEARANCE", mode)
+    name = load_current()["name"]
+    if name == "wallpaper":
+        theme_wallpaper(quiet=True)
+    else:
+        try:
+            apply(name, palette_for(name), quiet=True)
+        except KeyError:
+            apply("classic", palette_for("classic"), quiet=True)
+    dark = mode == "dark"
+    for key, val in (("color-scheme", "prefer-dark" if dark else "prefer-light"),
+                     ("gtk-theme", "Adwaita-dark" if dark else "Adwaita"),
+                     ("icon-theme", "Papirus-Dark" if dark else "Papirus-Light")):
+        run("gsettings", "set", "org.gnome.desktop.interface", key, val)
+    osd("Dark appearance" if dark else "Light appearance")
 
 
 def theme_wallpaper(quiet=False):
@@ -277,6 +355,16 @@ def main():
                 sys.exit(f"simos-theme: unknown theme {name!r} (try: simos-theme list)")
     elif cmd == "wallpaper":
         print(theme_wallpaper())
+    elif cmd == "appearance":
+        want = sys.argv[2] if len(sys.argv) > 2 else "toggle"
+        if want == "state":  # for the quick settings toggle: light is "on"
+            print("true" if appearance() == "light" else "false")
+            return
+        if want == "toggle":
+            want = "dark" if appearance() == "light" else "light"
+        if want not in ("light", "dark"):
+            sys.exit("usage: simos-theme appearance [light|dark|toggle|state]")
+        set_appearance(want)
     elif cmd == "refresh":  # called by simos-wallpaper after a change
         if get_setting("THEME_FOLLOW_WALLPAPER", "0") == "1":
             theme_wallpaper(quiet=True)
@@ -290,11 +378,14 @@ def main():
     elif cmd == "pick":
         cur = load_current()["name"]
         auto = get_setting("THEME_FOLLOW_WALLPAPER", "0") == "1"
-        items = [("wallpaper", "󰸉  Match the wallpaper"),
+        light = appearance() == "light"
+        items = [("appearance", ("󰖨  Appearance: light   (switch to dark)" if light
+                                 else "󰖔  Appearance: dark   (switch to light)")),
+                 ("wallpaper", "󰸉  Match the wallpaper"),
                  ("auto", "󰑓  Always match the wallpaper: " + ("on" if auto else "off")),
                  ("classic", "󰏘  Classic (SimulationOS blue)")]
         items += [(n, f"󰏘  {n.title()}") for n in PRESETS]
-        lines = [t + ("   ✓" if k == cur and not k == "auto" else "") for k, t in items]
+        lines = [t + ("   ✓" if k == cur and k not in ("auto", "appearance") else "") for k, t in items]
         r = subprocess.run(["wofi", "--dmenu", "--prompt", "Theme", "--lines", str(len(lines) + 1),
                             "--width", "380", "--cache-file", "/dev/null"],
                            input="\n".join(lines), capture_output=True, text=True)
@@ -303,6 +394,9 @@ def main():
         key = next((k for (k, t), l in zip(items, lines) if l == r.stdout.strip()), None)
         if key == "auto":
             sys.argv = ["", "auto", "off" if auto else "on"]
+            return main()
+        if key == "appearance":
+            sys.argv = ["", "appearance", "toggle"]
             return main()
         if key:
             if key != "wallpaper" and auto:

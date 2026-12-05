@@ -29,7 +29,7 @@ desc_of() {
     esac
 }
 
-dnd()  { simos_has makoctl && { [ "$1" = on ] && makoctl mode -a do-not-disturb || makoctl mode -r do-not-disturb; } >/dev/null 2>&1; }
+dnd()  { simos_dnd "$1"; }
 bar()  { # Waybar: SIGUSR1 toggles visibility; track it so we only flip when needed
     local hidden=0; [ -e "$SIMOS_RUNTIME/bar-hidden" ] && hidden=1
     if [ "$1" = hide ] && [ $hidden = 0 ]; then pkill -USR1 -x waybar && : > "$SIMOS_RUNTIME/bar-hidden"; fi

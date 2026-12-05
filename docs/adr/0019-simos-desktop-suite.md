@@ -10,8 +10,8 @@ notifications, settings) and the look have to be supplied by the distribution.
 ## Decision
 Each concern is one command in `/usr/local/bin`, a shell or Python script
 with no dependency beyond packages in `packages.x86_64`:
-battery, bluetooth, capture, clipboard, dev, doctor, gpu, idle, keys, layout,
-lock, memory, menu, mode, nightlight, notifications, osd, powermenu, prayer,
+anim, battery, bluetooth, capture, clipboard, dev, doctor, gpu, idle, keys, layout,
+lock, memory, menu, mode, nightlight, notifications, osd, powermenu, prayer, quick,
 screenshot, session, theme, update, wallpaper, welcome, wifi.
 
 They share `/usr/lib/simulationos/common.sh` and one KEY=value settings file

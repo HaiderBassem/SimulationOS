@@ -8,3 +8,7 @@
 # Installer compatibility libraries staged at build time by
 # scripts/calamares-compat.sh (never committed: they track upstream packages).
 /airootfs/usr/lib/simulationos/calamares-compat/
+
+# Python bytecode
+__pycache__/
+*.pyc

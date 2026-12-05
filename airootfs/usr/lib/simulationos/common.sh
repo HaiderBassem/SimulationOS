@@ -54,16 +54,27 @@ simos_notify() {
 }
 
 # simos_osd TAG ICON TITLE [PERCENT]
-# An on-screen indicator drawn by mako: it REPLACES the previous one with
-# the same TAG instead of stacking, and shows a bar when PERCENT is given.
-# Replacement uses only the x-canonical-private-synchronous hint: combining
-# it with --replace-id crashes mako 1.11 (double free).
+# A short on-screen indicator: it REPLACES the previous one with the same TAG
+# instead of stacking (x-canonical-private-synchronous), shows a bar when
+# PERCENT is given, never lands in the notification center (transient, and
+# the SimulationOS-OSD rule in swaync/config.json), and still shows during
+# Do Not Disturb because it answers a key you just pressed.
 simos_osd() {
     local tag="$1" icon="$2" title="$3" pct="${4-}" args
-    args=(-a SimulationOS-OSD -u low -t 1400 -i "$icon"
-          -h string:x-canonical-private-synchronous:"simos-$tag")
+    args=(-a SimulationOS-OSD -u low -t 1400 -e -i "$icon"
+          -h string:x-canonical-private-synchronous:"simos-$tag"
+          -h int:SWAYNC_BYPASS_DND:1)
     [ -n "$pct" ] && args+=(-h "int:value:$pct")
     notify-send "${args[@]}" "$title" 2>/dev/null || true
+}
+
+# simos_dnd on|off - Do Not Disturb in the notification center.
+simos_dnd() {
+    simos_has swaync-client || return 0
+    case "$1" in
+        on)  swaync-client -dn -sw >/dev/null 2>&1 ;;
+        off) swaync-client -df -sw >/dev/null 2>&1 ;;
+    esac
 }
 
 # Signal Waybar custom modules that use "signal": N to refresh now.

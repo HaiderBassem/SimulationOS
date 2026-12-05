@@ -29,7 +29,7 @@ section "Desktop"
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     e="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
     [ -z "$e" ] && ok "Hyprland config has no errors" || fail "Hyprland config errors: $(head -1 <<<"$e")" "Hyprland --verify-config"
-    for p in waybar mako swaybg hypridle simos-memory simos-layout; do
+    for p in waybar swaync swaybg hypridle simos-memory simos-layout; do
         # Script daemons run as "bash"/"python3": match them by their path.
         if pgrep -u "$(id -u)" -x "$p" >/dev/null || pgrep -u "$(id -u)" -f "/$p( |\$)" >/dev/null; then ok "$p running"
         elif [ "$p" = hypridle ] && ! simos_has hypridle; then warn "No idle daemon: the screen never locks or sleeps by itself"; need_pkg hypridle

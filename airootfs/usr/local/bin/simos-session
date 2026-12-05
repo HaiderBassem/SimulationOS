@@ -19,7 +19,7 @@ dbus-update-activation-environment --systemd \
     WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
 # Units that failed in an earlier session (e.g. after a compositor restart)
 # must be allowed to start again.
-systemctl --user reset-failed mako.service hyprpolkitagent.service 2>/dev/null
+systemctl --user reset-failed swaync.service hyprpolkitagent.service 2>/dev/null
 
 # Dark mode for GTK 3/4, libadwaita, Firefox and (through the portal) Qt.
 # Set once per user, so a later change in an app's settings sticks.
@@ -36,9 +36,26 @@ fi
 start()    { setsid -f "$@" >/dev/null 2>&1; }
 optional() { command -v "$1" >/dev/null 2>&1 && start "$@"; }
 
+# The notification center's brightness slider drives this machine's panel
+# (intel_backlight, amdgpu_bl1, ...): point it at the first real one.
+sc="${XDG_CONFIG_HOME:-$HOME/.config}/swaync/config.json"
+bl=""
+for d in /sys/class/backlight/*; do
+    [ -e "$d" ] || continue
+    case "${d##*/}" in acpi_video*) [ -n "$bl" ] || bl="${d##*/}" ;; *) bl="${d##*/}"; break ;; esac
+done
+if [ -n "$bl" ] && [ -f "$sc" ] && command -v jq >/dev/null \
+   && [ "$(jq -r '."widget-config".backlight.device // empty' "$sc" 2>/dev/null)" != "$bl" ]; then
+    jq --arg d "$bl" '."widget-config".backlight.device = $d' "$sc" > "$sc.tmp" && mv "$sc.tmp" "$sc"
+fi
+
 start simos-wallpaper start
 start waybar
-start mako
+# Notifications and the notification center (the bell, Super+I). Through its
+# systemd unit, never directly: a notification sent early D-Bus-activates the
+# same unit, and a second, directly started copy would make the unit exit
+# (bus name taken), restart five times and end up failed.
+systemctl --user start swaync.service 2>/dev/null || start swaync
 systemctl --user start hyprpolkitagent.service
 # Wi-Fi and Bluetooth live in Waybar (simos-wifi / simos-bluetooth), so no
 # tray icons for them. blueman-applet still runs, without its icon, because
@@ -54,6 +71,7 @@ optional hyprsunset        # night light schedule (~/.config/hypr/hyprsunset.con
 start simos-battery        # charger / low battery / power profile (laptops only)
 start simos-memory         # warns before memory runs out, names the biggest app
 start simos-layout         # each window keeps its own keyboard layout
+start simos-prayer remind  # prayer reminders, when prayer times are on
 start simos-mode restore   # last desktop mode (focus, game, glass)
 # One-shot notices left by updates (e.g. "your session was restarted because").
 notice="${XDG_STATE_HOME:-$HOME/.local/state}/simulationos/notice"
