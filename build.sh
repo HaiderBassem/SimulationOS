@@ -48,6 +48,10 @@ usage: ./build.sh [options]
 
 Environment:
   SIMOS_BUILDER_IMAGE   builder image        (default docker.io/archlinux:latest)
+  SIMOS_MIRRORLIST      a pacman mirrorlist for [core], [extra] and [multilib]
+                        in the builder (default: the image's own). Pass
+                        /etc/pacman.d/mirrorlist on Arch to download from the
+                        mirrors this machine already uses; containerised only
   SIMOS_CONTAINER       container runtime    (default: a runtime that can mount,
                         e.g. "docker" or "sudo podman"; rootless podman cannot)
   SIMOS_WORK_DIR        work directory       (default ./work)
@@ -197,6 +201,21 @@ if [ -f "$REPO/.git" ]; then
     info "Building from a git worktree; mounting $GIT_COMMON read-only"
 fi
 
+# The image's mirrorlist names the global CDN, which can be far slower than a
+# nearby mirror (measured: 0.15 MB/s against 2.5 MB/s on the same line). A
+# list of the builder's own choosing is mounted read-only; packages are
+# still verified against the keyring, so a mirror cannot change what is
+# installed, only how fast it arrives.
+MIRROR_ARGS=()
+if [ -n "${SIMOS_MIRRORLIST:-}" ]; then
+    [ -f "$SIMOS_MIRRORLIST" ] && [ -r "$SIMOS_MIRRORLIST" ] \
+        || die "SIMOS_MIRRORLIST=$SIMOS_MIRRORLIST is not a readable file"
+    grep -qE '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https?://' "$SIMOS_MIRRORLIST" \
+        || die "SIMOS_MIRRORLIST=$SIMOS_MIRRORLIST has no 'Server = http(s)://...' line"
+    MIRROR_ARGS=(-v "$(realpath "$SIMOS_MIRRORLIST"):/etc/pacman.d/mirrorlist:ro")
+    info "Using the mirrors in $SIMOS_MIRRORLIST ($(grep -cE '^[[:space:]]*Server' "$SIMOS_MIRRORLIST") servers)"
+fi
+
 info "Starting ${RUNTIME[*]} builder ($IMAGE, platform linux/amd64)"
 exec "${RUNTIME[@]}" run --rm -i \
     --platform linux/amd64 \
@@ -204,6 +223,7 @@ exec "${RUNTIME[@]}" run --rm -i \
     -v "$REPO:/simulationos" \
     "${CACHE_ARGS[@]}" \
     "${GIT_ARGS[@]}" \
+    "${MIRROR_ARGS[@]}" \
     -w /simulationos \
     -e "SIMOS_VERBOSE=$VERBOSE" \
     -e "SIMOS_EMULATED=$EMULATED" \

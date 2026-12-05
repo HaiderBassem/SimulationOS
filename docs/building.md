@@ -253,6 +253,19 @@ the commit time; a release sets it to the tag's date. To rebuild a release:
 SOURCE_DATE_EPOCH=$(date -u -d "2026-12-05 12:00" +%s) ./build.sh
 ```
 
+**Faster downloads.** A first build downloads about 2 GB of packages. In a
+container the builder uses the Arch image's mirrorlist (the global CDN), which
+can be far slower than a mirror near you. Give it your own list:
+
+```bash
+SIMOS_MIRRORLIST=/etc/pacman.d/mirrorlist ./build.sh    # the mirrors this Arch machine uses
+```
+
+It is mounted read-only for `[core]`, `[extra]` and `[multilib]`; `[cachyos]`
+keeps the servers pinned in `pacman.conf`. Packages are verified against the
+keyring either way, so a mirror changes only the speed. Downloaded packages
+stay in `.cache/pacman` for the next build.
+
 ### Clean
 
 ```bash
