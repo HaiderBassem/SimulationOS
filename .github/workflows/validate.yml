@@ -38,7 +38,7 @@ jobs:
         run: |
           fail=0
           while IFS= read -r f; do
-            [ -f "$f" ] && head -1 "$f" | grep -qE '^#!.*(bash|sh)' || continue
+            head -1 "$f" | grep -qE '^#!.*(bash|sh)' || continue
             bash -n "$f" || { echo "syntax error: $f"; fail=1; }
           done < <(git ls-files | grep -vE '\.(md|png|svg|conf|desc|qml|css|jsonc)$')
           exit $fail
