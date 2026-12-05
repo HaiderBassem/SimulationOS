@@ -436,9 +436,10 @@ def main():
         waybar(cfg, hijri, show=False)
     elif cmd == "pick":
         pick(cfg)
-    elif cmd == "next":
-        r = next(r for r in upcoming(cfg, hijri) if r[0] != "sunrise")
-        print(f"{r[1]} {r[3]:%H:%M}")
+    elif cmd == "next":  # nothing when prayer times are off (lock screen, scripts)
+        if cfg.enabled:
+            r = next(r for r in upcoming(cfg, hijri) if r[0] != "sunrise")
+            print(f"{r[1]} {r[3]:%H:%M}")
     elif cmd == "show":
         import contextlib, io
         buf = io.StringIO()

@@ -48,7 +48,7 @@ jobs:
           # Shell scripts only: some simos-* commands are Python.
           files=()
           for f in airootfs/usr/local/bin/simos-* airootfs/usr/lib/simulationos/*; do
-            head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
+            [ -f "$f" ] && head -1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
           done
           shellcheck -S warning build.sh scripts/*.sh "${files[@]}" \
             airootfs/usr/local/bin/simulationos-install \

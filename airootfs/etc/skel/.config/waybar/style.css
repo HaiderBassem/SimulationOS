@@ -160,12 +160,21 @@ tooltip label { color: @text; }
   border-radius: 14px;
 }
 
-@keyframes rec-pulse { to { background: rgba(243, 139, 168, 0.25); } }
-#custom-record.recording {
-  background: rgba(243, 139, 168, 0.9);
-  color: #0d1626;
-  font-weight: bold;
+/* The island: one pill, its colour says what it is. */
+#custom-island {
   border-radius: 19px;
-  padding: 0 14px;
+  padding: 0 16px;
+  margin: 0 6px;
+  font-weight: bold;
+  transition: all 300ms ease;
+}
+#custom-island.music  { background: rgba(180, 190, 254, 0.18); color: #b4befe; border: 1px solid rgba(180, 190, 254, 0.35); }
+#custom-island.focus  { background: rgba(127, 220, 255, 0.18); color: #7fdcff; border: 1px solid rgba(127, 220, 255, 0.40); }
+#custom-island.prayer { background: rgba(166, 227, 193, 0.18); color: #a6e3c1; border: 1px solid rgba(166, 227, 193, 0.40); }
+@keyframes rec-pulse { to { background: rgba(243, 139, 168, 0.30); } }
+#custom-island.record {
+  background: rgba(243, 139, 168, 0.90);
+  color: #0d1626;
   animation: rec-pulse 0.9s ease-in-out infinite alternate;
 }
+#custom-island:hover { box-shadow: inset 0 0 0 1px rgba(215, 227, 244, 0.35); }

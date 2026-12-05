@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""SimulationOS search (Super+D): one box for everything.
+
+    simos-search            open; again (or Esc, or a click outside) to close
+    simos-search TEXT       open with TEXT typed
+
+Type and press Enter. It finds, in this order:
+    = 12*7+3, 2^10          a sum (Enter copies the answer)
+    apps                    by name, description or keyword
+    open windows            go to it
+    actions                 the same list as Super+A: theme, Wi-Fi, updates...
+    settings                every row of Settings, by name
+    files                   in your home folder (and recently used ones)
+    :smile, :heart          emoji (Enter copies it)
+    the web                 always last; ? at the start searches only the web
+
+Up/Down choose, Enter opens, Ctrl+Enter opens a file's folder. With nothing
+typed it shows the apps you use most.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import unicodedata
+import urllib.parse
+
+LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos")
+sys.path.insert(0, LIB)
+from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
+
+prepare()
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("GioUnix", "2.0")
+try:
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+except (ValueError, ImportError):
+    Layer = None
+from gi.repository import Gdk, Gio, GioUnix, GLib, Gtk, Pango  # noqa: E402
+
+from calc import calc  # noqa: E402
+
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "simulationos")
+USAGE = os.path.join(STATE_DIR, "search-usage.json")   # how often each result was opened
+HOME = os.path.expanduser("~")
+SHOW = {"calc": 1, "app": 6, "window": 3, "action": 4, "setting": 4, "file": 5, "emoji": 10, "web": 1}
+HEADINGS = {"app": "Apps", "window": "Open windows", "action": "Actions", "setting": "Settings",
+            "file": "Files", "emoji": "Emoji"}
+
+
+class Result:
+    __slots__ = ("kind", "title", "subtitle", "icon", "gicon", "key", "run", "alt", "score")
+
+    def __init__(self, kind, title, subtitle="", icon=None, gicon=None, key="", run=None, alt=None, score=0):
+        self.kind, self.title, self.subtitle = kind, title, subtitle
+        self.icon, self.gicon, self.key, self.run, self.alt, self.score = icon, gicon, key, run, alt, score
+
+
+def match(query, *fields):
+    """A score above 0 when every word of the query is in the fields; whole
+    names and word starts count most."""
+    words = query.lower().split()
+    if not words:
+        return 0
+    text = " ".join(f for f in fields if f).lower()
+    text += " " + text.replace("-", "")          # "wifi" finds Wi-Fi
+    name = (fields[0] or "").lower()
+    if "-" in name and "-" not in query:
+        name = name.replace("-", "")
+    if not all(w in text for w in words):
+        return 0
+    score = 1
+    q = " ".join(words)
+    if name == q:
+        score += 100
+    elif name.startswith(q):
+        score += 60
+    elif any(part.startswith(words[0]) for part in name.replace("-", " ").split()):
+        score += 35
+    elif q in name:
+        score += 20
+    elif any(part.startswith(words[0]) for part in text.replace("-", " ").split()):
+        score += 10                  # a keyword or description word starts with it
+    return score
+
+
+def spawn(argv=None, shell=None):
+    cmd = ["bash", "-c", shell] if shell else argv
+    subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     cwd=HOME)
+
+
+def copy(text, what):
+    try:
+        subprocess.run(["wl-copy", "--", text], timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    spawn(["notify-send", "-a", "SimulationOS-OSD", "-t", "1500", "-i", "edit-copy-symbolic",
+           f"{what} copied", text])
+
+
+# ── sources ─────────────────────────────────────────────────────────────────
+class Sources:
+    def __init__(self):
+        self.usage = self._load_usage()
+        self.apps = [a for a in Gio.AppInfo.get_all() if a.should_show()]
+        self._actions = None
+        self._settings = None
+        self._windows = None
+        self._emoji = None
+
+    # usage: what you open often comes first
+    @staticmethod
+    def _load_usage():
+        try:
+            return json.load(open(USAGE))
+        except (OSError, ValueError):
+            return {}
+
+    def used(self, key):
+        if not key:
+            return
+        self.usage[key] = self.usage.get(key, 0) + 1
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = USAGE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.usage, f)
+        os.replace(tmp, USAGE)
+
+    def boost(self, key):
+        return min(30, self.usage.get(key, 0) * 3)
+
+    # apps
+    def app_result(self, app, score=0):
+        return Result("app", app.get_display_name() or app.get_name(),
+                      app.get_description() or "", gicon=app.get_icon(), key="app:" + (app.get_id() or ""),
+                      run=lambda a=app: a.launch([], Gdk.Display.get_default().get_app_launch_context()),
+                      score=score)
+
+    def find_apps(self, q):
+        out = []
+        for app in self.apps:
+            keywords, generic = "", ""
+            if isinstance(app, GioUnix.DesktopAppInfo):
+                keywords, generic = " ".join(app.get_keywords() or []), app.get_generic_name() or ""
+            s = match(q, app.get_display_name() or app.get_name(), generic, keywords,
+                      app.get_executable() or "", app.get_description() or "")
+            if generic:    # "terminal" finds kitty, a "Terminal emulator", almost as well
+                s = max(s, int(match(q, generic, keywords) * 0.8))
+            if s:
+                out.append(self.app_result(app, s + self.boost("app:" + (app.get_id() or ""))))
+        return out
+
+    def favourite_apps(self):
+        ranked = sorted(((n, k) for k, n in self.usage.items() if k.startswith("app:")), reverse=True)
+        by_id = {a.get_id(): a for a in self.apps}
+        out = [self.app_result(by_id[k[4:]]) for _n, k in ranked if k[4:] in by_id]
+        if len(out) < SHOW["app"]:  # a new user: the everyday apps
+            for want in ("firefox.desktop", "kitty.desktop", "thunar.desktop", "simos-settings.desktop",
+                         "org.pulseaudio.pavucontrol.desktop", "simulationos-welcome.desktop"):
+                if want in by_id and all(r.key != "app:" + want for r in out):
+                    out.append(self.app_result(by_id[want]))
+        return out[:SHOW["app"]]
+
+    # actions (simos-menu's list)
+    def actions(self):
+        if self._actions is None:
+            self._actions = []
+            try:
+                # The simos-menu next to this script: the same version, so
+                # --actions never falls through to opening its menu.
+                menu = os.path.join(os.path.dirname(os.path.realpath(__file__)), "simos-menu")
+                out = subprocess.run([menu, "--actions"], capture_output=True, text=True, timeout=3).stdout
+            except (OSError, subprocess.TimeoutExpired):
+                out = ""
+            for line in out.splitlines():
+                if "\t" not in line:
+                    continue
+                label, cmd = line.split("\t", 1)
+                glyph, _, name = label.partition("  ")
+                self._actions.append((name.strip() or label, glyph.strip(), cmd))
+        return self._actions
+
+    def find_actions(self, q):
+        out = []
+        for name, glyph, cmd in self.actions():
+            s = match(q, name, cmd)
+            if s:
+                out.append(Result("action", name, cmd.split()[0], icon=glyph, key="action:" + cmd,
+                                  run=lambda c=cmd: spawn(shell=c), score=s + self.boost("action:" + cmd)))
+        return out
+
+    # settings: every row of every page of Settings
+    def settings(self):
+        if self._settings is None:
+            self._settings = []
+            try:
+                sys.path.insert(0, os.path.join(LIB, "settings"))
+                import pages  # noqa: PLC0415 - only when searched
+                for page in pages.PAGES:
+                    self._settings.append((page.title, page.description or "Settings", page.id, page.title))
+                    for group in page.groups:
+                        for row in getattr(group, "rows", []):
+                            title = getattr(row, "title", "")
+                            if not title:
+                                continue
+                            words = " ".join([getattr(row, "subtitle", ""), getattr(row, "keywords", ""),
+                                              group.title])
+                            where = page.title if group.title in (page.title, "") else f"{page.title} › {group.title}"
+                            self._settings.append((title, where, page.id, words))
+            except Exception:  # noqa: BLE001 - search still works without Settings
+                pass
+        return self._settings
+
+    def find_settings(self, q):
+        out = []
+        for title, where, page_id, words in self.settings():
+            s = match(q, title, words, where)
+            if s:
+                out.append(Result("setting", title, where, icon="preferences-system-symbolic",
+                                  key="setting:" + page_id + ":" + title,
+                                  run=lambda p=page_id: spawn(["simos-settings", p]), score=s))
+        return out
+
+    # open windows
+    def windows(self):
+        if self._windows is None:
+            try:
+                self._windows = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True,
+                                                          text=True, timeout=3).stdout or "[]")
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                self._windows = []
+        return self._windows
+
+    def find_windows(self, q):
+        out = []
+        for c in self.windows():
+            ws = c.get("workspace", {})
+            s = match(q, c.get("title", ""), c.get("class", ""))
+            if s and c.get("mapped", True):
+                where = f"Workspace {ws['id']}" if ws.get("id", 0) > 0 else "Drop-down terminal"
+                out.append(Result("window", c.get("title") or c.get("class"), f"{c.get('class', '')} · {where}",
+                                  icon=icon_for_class(c.get("class", "")), score=s,
+                                  run=lambda a=c["address"]: spawn(
+                                      ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{a}" }})'])))
+        return out
+
+    # emoji
+    def emoji(self):
+        if self._emoji is None:
+            self._emoji = []
+            for lo, hi in ((0x1F300, 0x1F5FF), (0x1F600, 0x1F64F), (0x1F680, 0x1F6FF), (0x1F900, 0x1F9FF),
+                           (0x1FA70, 0x1FAFF), (0x2600, 0x26FF), (0x2700, 0x27BF)):
+                for cp in range(lo, hi + 1):
+                    try:
+                        self._emoji.append((chr(cp), unicodedata.name(chr(cp)).lower()))
+                    except ValueError:
+                        pass
+        return self._emoji
+
+    def find_emoji(self, q):
+        q = q.lstrip(":").strip()
+        if not q:
+            return []
+        out = []
+        for ch, name in self.emoji():
+            s = match(q, name)
+            if s:
+                out.append(Result("emoji", ch, name, key="", run=lambda c=ch: copy(c, "Emoji"), score=s))
+        return out
+
+
+def find_files(q, limit=SHOW["file"]):
+    """Files in your home folder (fd: skips hidden and ignored files) plus
+    recently used ones. Runs off the main thread."""
+    found, seen = [], set()
+    words = q.split()
+    if shutil.which("fd"):
+        try:
+            # fd matches the first word (literally); match() checks the rest.
+            out = subprocess.run(["fd", "--ignore-case", "--fixed-strings", "--max-results", "40",
+                                  "--max-depth", "7", "--", words[0], HOME],
+                                 capture_output=True, text=True, timeout=2).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        for path in out.splitlines():
+            path = path.rstrip("/")
+            s = match(q, os.path.basename(path), path)
+            if s and path not in seen:
+                seen.add(path)
+                s += 15 if os.path.basename(path).lower().startswith(words[0].lower()) else 0
+                s -= path.count("/")         # nearer the home folder first
+                found.append((s, path))
+    found.sort(reverse=True)
+    return [p for _s, p in found[:limit]]
+
+
+def file_result(path, score=0):
+    try:
+        ctype, _ = Gio.content_type_guess(path, None)
+        gicon = Gio.content_type_get_icon("inode/directory" if os.path.isdir(path) else ctype)
+    except Exception:  # noqa: BLE001
+        gicon = None
+    where = os.path.dirname(path).replace(HOME, "~", 1)
+    uri = Gio.File.new_for_path(path).get_uri()
+    folder = Gio.File.new_for_path(os.path.dirname(path)).get_uri()
+    return Result("file", os.path.basename(path), where, gicon=gicon, key="",
+                  run=lambda: Gio.AppInfo.launch_default_for_uri(uri, None),
+                  alt=lambda: Gio.AppInfo.launch_default_for_uri(folder, None), score=score)
+
+
+def recent_files(q):
+    out = []
+    try:
+        for item in Gtk.RecentManager.get_default().get_items():
+            if not item.exists() or not item.get_uri().startswith("file://"):
+                continue
+            path = Gio.File.new_for_uri(item.get_uri()).get_path()
+            s = match(q, os.path.basename(path or ""), path or "")
+            if path and s:
+                out.append((s + 25, path))
+    except Exception:  # noqa: BLE001
+        pass
+    out.sort(reverse=True)
+    return out[:3]
+
+
+_icon_theme = None
+
+
+def icon_for_class(cls):
+    global _icon_theme
+    if _icon_theme is None:
+        _icon_theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+    for cand in (cls, cls.lower(), cls.split(".")[-1].lower()):
+        if cand and _icon_theme.has_icon(cand):
+            return cand
+    try:   # PyGObject raises instead of returning NULL when there is no such app
+        info = GioUnix.DesktopAppInfo.new(cls + ".desktop") if cls else None
+    except TypeError:
+        info = None
+    if info and info.get_icon() and hasattr(info.get_icon(), "get_names"):
+        return info.get_icon().get_names()[0]
+    return "window-new-symbolic"
+
+
+def css(p):
+    return f"""
+    window.search {{ background: rgba(0,0,0,0.18); }}
+    .box {{ background: {rgba(p['base'], 0.96)}; border: 1px solid {rgba(p['border'], 1)};
+            border-radius: 22px; padding: 10px; box-shadow: 0 18px 60px rgba(0,0,0,0.5); }}
+    .entry {{ background: transparent; border: none; box-shadow: none; outline: none;
+              color: #{p['text']}; font-size: 20px; padding: 8px 10px; min-height: 40px; }}
+    .entry image {{ color: #{p['accent']}; -gtk-icon-size: 22px; margin-right: 6px; }}
+    .results {{ background: transparent; margin-top: 6px; }}
+    .results row {{ border-radius: 12px; padding: 6px 10px; background: transparent; color: #{p['text']}; }}
+    .results row:hover {{ background: {rgba(p['surface'], 0.55)}; }}
+    .results row:selected {{ background: {rgba(p['accent'], 0.20)}; box-shadow: inset 3px 0 #{p['accent']}; }}
+    .heading {{ color: #{p['subtext']}; font-size: 11px; font-weight: bold; margin: 8px 10px 2px; }}
+    .title {{ font-weight: 600; }}
+    .sub {{ color: #{p['subtext']}; font-size: 11px; }}
+    .glyph {{ font-family: "JetBrainsMono Nerd Font"; font-size: 18px; color: #{p['accent']}; min-width: 28px; }}
+    .emoji {{ font-size: 24px; min-width: 28px; }}
+    .answer {{ font-size: 26px; font-weight: bold; color: #{p['accent']}; }}
+    .hint {{ color: #{p['subtext']}; font-size: 11px; margin: 8px 10px 2px; }}
+    .key {{ color: #{p['subtext']}; font-size: 11px; }}
+    """
+
+
+class Search(Gtk.Application):
+    def __init__(self, initial=""):
+        super().__init__(application_id="os.simulation.Search", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.initial = initial
+        self.generation = 0
+        self.file_timer = 0
+
+    def do_activate(self):
+        try:
+            self.build()
+        except Exception:  # noqa: BLE001 - never leave an invisible layer holding the keyboard
+            import traceback
+            traceback.print_exc()
+            self.quit()
+
+    def build(self):
+        self.src = Sources()
+        provider = Gtk.CssProvider()
+        provider.load_from_string(css(palette()))
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = Gtk.ApplicationWindow(application=self, css_classes=["search"], title="Search")
+        self.win = win
+        if Layer and Layer.is_supported():
+            Layer.init_for_window(win)
+            Layer.set_namespace(win, "simos-search")
+            Layer.set_layer(win, Layer.Layer.OVERLAY)
+            Layer.set_keyboard_mode(win, Layer.KeyboardMode.EXCLUSIVE)
+            Layer.set_exclusive_zone(win, -1)
+            for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+                Layer.set_anchor(win, edge, True)
+        else:
+            win.set_default_size(720, 560)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                        margin_top=int(self.screen_height() * 0.16))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["box"], width_request=680)
+        outer.append(box)
+        self.box = box
+
+        self.entry = Gtk.SearchEntry(placeholder_text="Search apps, settings, files, = sums, :emoji",
+                                     css_classes=["entry"], hexpand=True)
+        self.entry.connect("search-changed", lambda *_: self.refresh())
+        self.entry.connect("activate", lambda *_: self.open_selected())
+        self.entry.connect("stop-search", lambda *_: self.quit())
+        box.append(self.entry)
+
+        self.list = Gtk.ListBox(css_classes=["results"], selection_mode=Gtk.SelectionMode.BROWSE,
+                                activate_on_single_click=True)
+        self.list.set_header_func(self.header)
+        self.list.connect("row-activated", lambda _l, row: self.open(row.result))
+        self.scroll = Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                         propagate_natural_height=True, max_content_height=520)
+        box.append(self.scroll)
+        self.hint = Gtk.Label(label="", css_classes=["hint"], xalign=0)
+        box.append(self.hint)
+
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key)
+        win.add_controller(keys)
+        click = Gtk.GestureClick()
+        click.connect("released", self.on_click)
+        win.add_controller(click)
+
+        win.set_child(outer)
+        if self.initial:
+            self.entry.set_text(self.initial)
+            self.entry.set_position(-1)
+        self.refresh()
+        win.present()
+        self.entry.grab_focus()
+
+    def screen_height(self):
+        try:
+            mons = Gdk.Display.get_default().get_monitors()
+            return mons.get_item(0).get_geometry().height
+        except Exception:  # noqa: BLE001
+            return 1080
+
+    # ── results ────────────────────────────────────────────────────────────
+    def refresh(self):
+        self.generation += 1
+        q = self.entry.get_text().strip()
+        results = []
+        if not q:
+            results = self.src.favourite_apps()
+            self.hint.set_label("Type to search apps, windows, actions, settings and files  ·  "
+                                "= a sum  ·  :emoji  ·  ? the web")
+        elif q.startswith("?"):
+            results = [self.web(q[1:].strip())]
+        elif q.startswith(":") and len(q) > 1:
+            results = top(self.src.find_emoji(q), SHOW["emoji"]) + [self.web(q[1:])]
+        else:
+            answer = calc(q) if any(ch.isdigit() for ch in q) or q.startswith("=") else None
+            if answer is not None and answer != q.lstrip("="):
+                results.append(Result("calc", answer, f"{q.lstrip('=').strip()} =  ·  Enter copies",
+                                      run=lambda a=answer: copy(a, "Answer")))
+            # Each kind in its own section; the section with the best match
+            # first (typing "night" puts the Night light setting above apps).
+            sections = []
+            for kind, finder in (("app", self.src.find_apps), ("window", self.src.find_windows),
+                                 ("action", self.src.find_actions), ("setting", self.src.find_settings)):
+                found = top(finder(q), SHOW[kind])
+                if found:
+                    sections.append(found)
+            sections.sort(key=lambda sec: -sec[0].score)   # stable: ties keep this order
+            for sec in sections:
+                results += sec
+            results += [file_result(p, s) for s, p in recent_files(q)]
+            results.append(self.web(q))
+            if len(q) >= 3:
+                self.search_files(q, self.generation)
+        self.hint.set_visible(not q)
+        self.show(results)
+
+    def web(self, q):
+        url = "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(q)
+        return Result("web", f"Search the web for “{q}”" if q else "Search the web", "DuckDuckGo",
+                      icon="web-browser-symbolic", run=lambda: Gio.AppInfo.launch_default_for_uri(url, None))
+
+    def search_files(self, q, generation):
+        """fd runs in a thread a moment after typing stops; its results go in
+        above the web search (if the query has not changed meanwhile)."""
+        if self.file_timer:
+            GLib.source_remove(self.file_timer)
+
+        def start():
+            self.file_timer = 0
+            threading.Thread(target=lambda: GLib.idle_add(self.add_files, find_files(q), generation),
+                             daemon=True).start()
+            return False
+        self.file_timer = GLib.timeout_add(140, start)
+
+    def add_files(self, paths, generation):
+        if generation != self.generation or not paths:
+            return False
+        have = {r.subtitle + "/" + r.title for r in self.current if r.kind == "file"}
+        new = [file_result(p) for p in paths
+               if os.path.dirname(p).replace(HOME, "~", 1) + "/" + os.path.basename(p) not in have]
+        files = [r for r in self.current if r.kind == "file"] + new
+        rest = [r for r in self.current if r.kind not in ("file", "web")]
+        web = [r for r in self.current if r.kind == "web"]
+        self.show(rest + files[:SHOW["file"]] + web, keep_selection=True)
+        return False
+
+    def show(self, results, keep_selection=False):
+        selected = self.list.get_selected_row()
+        selected_index = selected.get_index() if (keep_selection and selected) else 0
+        self.current = results
+        self.list.remove_all()
+        for r in results:
+            self.list.append(self.row(r))
+        row = self.list.get_row_at_index(selected_index) or self.list.get_row_at_index(0)
+        if row:
+            self.list.select_row(row)
+        self.scroll.set_visible(bool(results))
+
+    def row(self, r):
+        row = Gtk.ListBoxRow()
+        row.result = r
+        line = Gtk.Box(spacing=12)
+        if r.kind == "calc":
+            line.append(Gtk.Image(icon_name="accessories-calculator-symbolic", pixel_size=22))
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            text.append(Gtk.Label(label=r.title, css_classes=["answer"], xalign=0, selectable=False))
+            text.append(Gtk.Label(label=r.subtitle, css_classes=["sub"], xalign=0))
+            line.append(text)
+            row.set_child(line)
+            return row
+        if r.kind == "emoji":
+            line.append(Gtk.Label(label=r.title, css_classes=["emoji"]))
+            line.append(Gtk.Label(label=r.subtitle.capitalize(), css_classes=["title"], xalign=0, hexpand=True,
+                                  ellipsize=Pango.EllipsizeMode.END))
+            row.set_child(line)
+            return row
+        if r.gicon is not None:
+            line.append(Gtk.Image(gicon=r.gicon, pixel_size=28))
+        elif r.icon and len(r.icon) <= 2:       # a Nerd Font glyph (actions)
+            line.append(Gtk.Label(label=r.icon, css_classes=["glyph"]))
+        else:
+            line.append(Gtk.Image(icon_name=r.icon or "system-search-symbolic", pixel_size=24))
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True)
+        text.append(Gtk.Label(label=r.title, css_classes=["title"], xalign=0, ellipsize=Pango.EllipsizeMode.END))
+        if r.subtitle:
+            text.append(Gtk.Label(label=r.subtitle, css_classes=["sub"], xalign=0,
+                                  ellipsize=Pango.EllipsizeMode.MIDDLE))
+        line.append(text)
+        if r.kind == "file":
+            line.append(Gtk.Label(label="Ctrl+Enter: folder", css_classes=["key"]))
+        row.set_child(line)
+        return row
+
+    def header(self, row, before):
+        kind = row.result.kind
+        if kind in HEADINGS and (before is None or before.result.kind != kind):
+            if kind == "app" and not self.entry.get_text().strip():
+                label = "Your apps"
+            else:
+                label = HEADINGS[kind]
+            row.set_header(Gtk.Label(label=label.upper(), css_classes=["heading"], xalign=0))
+        else:
+            row.set_header(None)
+
+    # ── actions ────────────────────────────────────────────────────────────
+    def open(self, r, alt=False):
+        if r is None:
+            return
+        try:
+            (r.alt if alt and r.alt else r.run)()
+        except GLib.Error as e:
+            spawn(["notify-send", "-a", "SimulationOS", "-i", "dialog-error", "Could not open it", e.message])
+        self.src.used(r.key)
+        self.quit()
+
+    def open_selected(self, alt=False):
+        row = self.list.get_selected_row()
+        if row is not None:
+            self.open(row.result, alt)
+
+    def move(self, step):
+        row = self.list.get_selected_row()
+        i = (row.get_index() if row else -1) + step
+        target = self.list.get_row_at_index(max(0, i))
+        if target is not None:
+            self.list.select_row(target)
+            target_alloc = target.compute_bounds(self.list)
+            if target_alloc[0]:
+                adj = self.scroll.get_vadjustment()
+                b = target_alloc[1]
+                top_y, bottom_y = b.get_y(), b.get_y() + b.get_height()
+                if top_y < adj.get_value():
+                    adj.set_value(top_y)
+                elif bottom_y > adj.get_value() + adj.get_page_size():
+                    adj.set_value(bottom_y - adj.get_page_size())
+
+    def on_key(self, _ctrl, keyval, _code, state):
+        ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if keyval == Gdk.KEY_Escape:
+            self.quit()
+        elif keyval in (Gdk.KEY_Down,) or (ctrl and keyval in (Gdk.KEY_n, Gdk.KEY_j)) or keyval == Gdk.KEY_Tab:
+            self.move(1)
+        elif keyval in (Gdk.KEY_Up,) or (ctrl and keyval in (Gdk.KEY_p, Gdk.KEY_k)) or keyval == Gdk.KEY_ISO_Left_Tab:
+            self.move(-1)
+        elif keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.open_selected(alt=bool(ctrl))
+        else:
+            return False
+        return True
+
+    def on_click(self, _gesture, _n, x, y):
+        """A click outside the box closes."""
+        ok, bounds = self.box.compute_bounds(self.win)
+        if ok and not (bounds.get_x() <= x <= bounds.get_x() + bounds.get_width()
+                       and bounds.get_y() <= y <= bounds.get_y() + bounds.get_height()):
+            self.quit()
+
+    def do_shutdown(self):
+        forget("search")
+        Gtk.Application.do_shutdown(self)
+
+
+def top(results, n):
+    return sorted(results, key=lambda r: -r.score)[:n]
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if toggle("search"):        # open again = close
+        return 0
+    app = Search(" ".join(sys.argv[1:]))
+    on_sigterm(app)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,7 +7,7 @@
 #   simos-quick NAME                swaync's toggle: sets the state it passes
 #                                   in SWAYNC_TOGGLE_STATE (toggles without it)
 #
-# NAME: wifi bluetooth nightlight awake saver light
+# NAME: wifi bluetooth nightlight awake saver light focus
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
@@ -21,6 +21,7 @@ state() {
         awake)      [ -f "$awake_pid" ] && kill -0 "$(cat "$awake_pid")" 2>/dev/null ;;
         saver)      [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ] ;;
         light)      [ "$(simos-theme appearance state 2>/dev/null)" = true ] ;;
+        focus)      simos-focus state ;;
         *)          return 2 ;;
     esac
 }
@@ -58,12 +59,15 @@ set_state() {  # NAME on|off
             # simos-theme recolours the bar, this panel, menus, terminal and
             # lock screen, and tells GTK/Qt apps; it shows its own OSD.
             [ "$want" = on ] && simos-theme appearance light || simos-theme appearance dark ;;
+        focus)
+            # A focus session: Do Not Disturb and a countdown in the bar.
+            [ "$want" = on ] && simos-focus start || simos-focus stop ;;
     esac
 }
 
 name="${1:-}"
 case "$name" in
-    wifi|bluetooth|nightlight|awake|saver|light) ;;
+    wifi|bluetooth|nightlight|awake|saver|light|focus) ;;
     *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
 

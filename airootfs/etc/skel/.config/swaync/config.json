@@ -53,7 +53,7 @@
         { "label": "󰅶\nStay awake", "type": "toggle", "command": "simos-quick awake",      "update-command": "simos-quick awake state" },
         { "label": "󰌪\nPower saver", "type": "toggle", "command": "simos-quick saver",      "update-command": "simos-quick saver state" },
         { "label": "󰄀\nScreenshot", "command": "swaync-client -cp; sleep 0.3; simos-screenshot area" },
-        { "label": "󰕧\nRecord", "command": "swaync-client -cp; simos-capture record" },
+        { "label": "󰔟\nFocus", "type": "toggle", "command": "simos-quick focus", "update-command": "simos-quick focus state" },
         { "label": "󰒓\nSettings", "command": "swaync-client -cp; simos-settings" }
       ]
     }

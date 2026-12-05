@@ -360,6 +360,24 @@ if [ -f "$WB" ]; then
 fi
 ok
 
+# Every module the bar lists has its own section (an edit that loses one
+# leaves Waybar silently falling back to defaults or dropping it).
+if [ -f "$WB" ] && command -v python3 >/dev/null 2>&1; then
+    out="$(python3 - "$WB" <<'PY'
+import json, re, sys
+cfg = json.loads(re.sub(r'^\s*//.*$', '', open(sys.argv[1]).read(), flags=re.M))
+listed = cfg.get("modules-left", []) + cfg.get("modules-center", []) + cfg.get("modules-right", [])
+for g in [m for m in listed if m.startswith("group/")]:
+    listed += cfg.get(g, {}).get("modules", [])
+for m in listed:
+    if m not in cfg:
+        print(m)
+PY
+)"
+    for m in $out; do err "waybar lists '$m' but config.jsonc has no section for it"; done
+fi
+ok
+
 # Stylesheets: a missing brace makes Waybar or swaync refuse the whole file
 # (and the bar disappears), so every { must close in the same rule.
 for css in airootfs/etc/skel/.config/*/style.css; do
@@ -763,6 +781,17 @@ for s in $SCRIPTS; do
         err "shell syntax error in $s"
     fi
     [ -x "$s" ] || err "$s has a shebang but is not executable"
+done
+# Shared Python modules (calc.py, layer_ui.py) are imported, not run.
+for s in airootfs/usr/lib/simulationos/*.py; do
+    [ -f "$s" ] && command -v python3 >/dev/null 2>&1 || continue
+    python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$s" 2>/dev/null \
+        || err "Python syntax error in $s"
+done
+# The overview and search are layers over the desktop.
+for s in simos-overview simos-search; do
+    [ -f "airootfs/usr/local/bin/$s" ] && ! has_pkg gtk4-layer-shell \
+        && err "$s needs gtk4-layer-shell, which is not in packages.x86_64"
 done
 ok
 

@@ -4,7 +4,7 @@ Everything here is also on the desktop: **Super+/** shows every shortcut
 (searchable), and **Super+A** is the menu for settings and actions. *Super* is
 the Windows key.
 
-- [The ten shortcuts to learn first](#the-ten-shortcuts-to-learn-first)
+- [The shortcuts to learn first](#the-shortcuts-to-learn-first)
 - [The top bar](#the-top-bar)
 - [Everyday tasks](#everyday-tasks)
 - [Installing apps](#installing-apps)
@@ -16,12 +16,13 @@ the Windows key.
 - [All shortcuts](#all-shortcuts)
 - [When something is wrong](#when-something-is-wrong)
 
-## The ten shortcuts to learn first
+## The shortcuts to learn first
 
 | Keys | Does |
 |---|---|
 | **Super+Return** | Terminal |
-| **Super+D** | Apps |
+| **Super+D** | Search: apps, settings, files, open windows; `= 2*21` calculates, `:smile` finds emoji |
+| **Super+Tab** | Overview: every workspace and window (or swipe up with three fingers) |
 | **Super+S** | Settings: theme, colours, wallpaper, displays, keyboard, power… |
 | **Super+A** | Menu: quick actions; type `= 2*21` to calculate, `? query` to search the web |
 | **Super+Q** | Close the window |
@@ -38,9 +39,10 @@ Super+left mouse to move a window, Super+right mouse to resize it.
 ## The top bar
 
 **Left:** the desktop mode, the workspaces, and the focused window's app
-icon and title (a browser shows the current tab). **Centre:** the clock (hover
-for the calendar). Prayer times and the Hijri date, if you turned them on,
-are in Super+A → *Prayer times*, with a reminder before each prayer.
+icon and title (a browser shows the current tab). **Centre:** the island and
+the clock (hover for the calendar). Prayer times and the Hijri date, if you
+turned them on, are in Super+A → *Prayer times*, with a reminder before each
+prayer.
 **Right:** system load, then night light (only while it is on), sound,
 Bluetooth, network and battery, then the bell. **Click** an icon for its main
 action, **right-click** for the second one. Some icons only appear when they
@@ -58,13 +60,25 @@ have something to say.
 | NVIDIA (while the GPU is awake) | run an app on NVIDIA | |
 | Containers (while dev mode holds some) | bring them back | dev mode menu |
 
+### The island
+
+The pill beside the clock shows what is happening now, and hides when nothing
+is. Only the most important one shows:
+
+| Shows | Click | Right-click | Scroll |
+|---|---|---|---|
+| **● 01:23** while recording the screen | stop and save | | |
+| **Focus 18:42** during a focus session | stop | 5 more minutes | |
+| **Asr in 8 min** from 15 minutes before a prayer (if prayer times are on) | today's times | | |
+| **The song playing** | pause | next track | next / previous |
+
 ### The notification center
 
 The bell (or **Super+I**) opens one panel for everything you would otherwise
 hunt for, like the quick settings of GNOME, macOS or Windows:
 
 - **Quick settings:** Wi-Fi, Bluetooth, light mode, night light, stay awake,
-  power saver, screenshot, screen recording and the settings menu.
+  power saver, screenshot, a focus session and Settings.
 - **Volume** (also per app) and **brightness** sliders, and the music that is
   playing.
 - **Notifications:** every notification stays here until you dismiss it.
@@ -89,6 +103,10 @@ Disturb is on.
 | Change the wallpaper | **Super+W** (next), **Super+Shift+W** (choose) |
 | Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
 | Light or dark | *Light mode* in the notification center, or Super+T → *Appearance*; every theme has both |
+| Work without interruptions for a while | **Super+Shift+F**: Do Not Disturb for 25 minutes (Settings → Notifications to change it), a countdown in the island, a chime at the end |
+| Find anything | **Super+D** and type: an app, a setting ("night light"), a file, an open window, `= 1200*0.15`... |
+| See every window | **Super+Tab**: click one to go to it, drag it onto another workspace to move it, type to search |
+| Open pictures, PDFs, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, archives in Xarchiver; Thunar's right click → *Extract here* too |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
@@ -225,7 +243,8 @@ from the configuration itself, so it is always correct.
 | Super+V | float / tile |
 | Super+J | flip the split direction |
 | Super+O | pin a floating window on every workspace |
-| Super+Tab | previous window |
+| Super+Tab | overview: every workspace and window |
+| Alt+Tab | previous window |
 | Super+Shift+Arrows | move the window |
 
 | Desktop | |
@@ -235,6 +254,7 @@ from the configuration itself, so it is always correct.
 | Super+T | theme |
 | Super+W / Super+Shift+W | next / choose wallpaper |
 | Super+N | night light |
+| Super+Shift+F | focus session start / stop |
 | Super+I | notification center |
 | Super+Shift+I | dismiss every notification |
 | Super+R | reload configuration |

@@ -3,7 +3,8 @@
 // Built-in modules plus SimulationOS ones (all helpers ship in
 // airootfs/usr/local/bin). Custom modules refresh instantly on a signal from
 // their script (RTMIN+N), so nothing here polls quickly.
-//   8 battery/charger   9 night light   10 recording   11 desktop mode
+//   8 battery/charger   9 night light   11 desktop mode
+// (simos-island, the pill in the middle, checks once a second by itself.)
 //
 // One place per function. The bar shows state and the most used action of
 // each icon; everything else (Wi-Fi/Bluetooth radios, night light, stay
@@ -20,7 +21,7 @@
   "margin-right": 12,
 
   "modules-left":   ["custom/install", "custom/mode", "hyprland/workspaces", "hyprland/submap", "hyprland/window"],
-  "modules-center": ["custom/record", "clock"],
+  "modules-center": ["custom/island", "clock"],
   "modules-right":  ["tray", "custom/dev", "custom/updates", "custom/gpu", "hyprland/language", "group/system", "group/status", "custom/notifications", "custom/power"],
 
   // Each group is drawn as one rounded island.
@@ -72,10 +73,18 @@
     "escape": true,
     "on-click": "simos-notifications", "on-click-right": "simos-notifications dnd"
   },
-  "custom/record": {
-    "exec": "simos-capture record-status", "return-type": "json",
-    "interval": "once", "signal": 10,
-    "on-click": "simos-capture record"
+  // The island: what is happening now (recording, focus timer, prayer,
+  // music), hidden when nothing is. simos-island explains each one.
+  // Shown only inside a submap (a mode of key bindings, e.g. resize).
+  "hyprland/submap": { "format": "󰌌 {}", "tooltip": false },
+
+  "custom/island": {
+    "exec": "simos-island", "return-type": "json",
+    "restart-interval": 5,
+    "on-click": "simos-island click",
+    "on-click-right": "simos-island right",
+    "on-scroll-up": "simos-island up",
+    "on-scroll-down": "simos-island down"
   },
   "bluetooth": {
     "format": "",

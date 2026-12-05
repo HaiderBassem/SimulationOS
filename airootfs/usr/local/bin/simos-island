@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""SimulationOS island: the pill in the middle of the bar that shows what is
+happening right now, and hides when nothing is.
+
+    simos-island            the bar module (one JSON line per change)
+    simos-island click      act on what is shown (stop recording, pause music...)
+    simos-island right      the second action (focus: +5 min; music: next track)
+    simos-island up|down    scroll (music: next / previous track)
+
+Shown, most important first:
+    recording      ● 01:23            click: stop and save
+    focus timer    󰔟 Focus 18:42      click: stop · right click: +5 min
+    prayer         󱠧 Asr in 8 min     (from 15 minutes before until 15 after)
+    music          󰎆 Title · Artist    click: play/pause · scroll: next/previous
+"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
+STATE = os.path.join(RUNTIME, "island")       # what is shown, for clicks
+MAX_TITLE = 42
+
+
+def sh(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def clock(seconds):
+    seconds = max(0, int(seconds))
+    h, rest = divmod(seconds, 3600)
+    return f"{h}:{rest // 60:02d}:{rest % 60:02d}" if h else f"{rest // 60:02d}:{rest % 60:02d}"
+
+
+def short(text, n=MAX_TITLE):
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+# ── sources ─────────────────────────────────────────────────────────────────
+def recording():
+    try:
+        pid = int(open(os.path.join(RUNTIME, "record.pid")).read().strip())
+        os.kill(pid, 0)
+        started = os.stat(os.path.join(RUNTIME, "record.pid")).st_mtime
+    except (OSError, ValueError):
+        return None
+    return {"kind": "record", "text": f"● {clock(time.time() - started)}", "class": "record",
+            "tooltip": "Recording the screen · click to stop and save (Super+Shift+R)"}
+
+
+def focus():
+    try:
+        end, total, *_ = open(os.path.join(RUNTIME, "focus")).read().split()
+        left = int(end) - time.time()
+    except (OSError, ValueError):
+        return None
+    if left <= 0:
+        return None
+    return {"kind": "focus", "text": f"󰔟 Focus {clock(left)}", "class": "focus",
+            "tooltip": f"Focus session · {total} min · Do Not Disturb is on\n"
+                       "Click: stop · right click: +5 min (Super+Shift+F)"}
+
+
+_prayer = {"mod": None, "checked": 0.0, "value": None}
+
+
+def prayer():
+    """Around a prayer time only; recomputed every 20 s (the maths is cheap,
+    importing the module once is not)."""
+    now = time.time()
+    if now - _prayer["checked"] < 20:
+        return _prayer["value"]
+    _prayer["checked"] = now
+    _prayer["value"] = None
+    try:
+        if _prayer["mod"] is None:
+            path = "/usr/local/bin/simos-prayer"
+            loader = importlib.machinery.SourceFileLoader("simos_prayer", path)
+            spec = importlib.util.spec_from_loader("simos_prayer", loader)
+            mod = importlib.util.module_from_spec(spec)
+            loader.exec_module(mod)
+            _prayer["mod"] = mod
+        p = _prayer["mod"]
+        cfg = p.Config()
+        if not cfg.enabled:
+            return None
+        hijri = p.Hijri()
+        t = dt.datetime.now()
+        today = p.compute(t.date(), cfg, hijri)
+        for key, en, _ar in p.PRAYERS:
+            if key == "sunrise" or key not in today:
+                continue
+            delta = (today[key] - t).total_seconds()
+            if 0 < delta <= 15 * 60:
+                _prayer["value"] = {"kind": "prayer", "text": f"󱠧 {en} in {math.ceil(delta / 60)} min",
+                                    "class": "prayer", "tooltip": f"{en} at {today[key]:%H:%M}"}
+            elif -15 * 60 <= delta <= 0:
+                _prayer["value"] = {"kind": "prayer", "text": f"󱠧 {en} now", "class": "prayer",
+                                    "tooltip": f"{en} at {today[key]:%H:%M}"}
+    except Exception:  # noqa: BLE001 - prayer times are optional; never break the bar
+        pass
+    return _prayer["value"]
+
+
+def music():
+    out = sh("playerctl", "metadata", "--format",
+             "{{status}}\t{{title}}\t{{artist}}\t{{playerName}}")
+    if not out:
+        return None
+    status, title, artist, player = (out.split("\t") + ["", "", "", ""])[:4]
+    if status != "Playing" or not title:
+        return None
+    label = f"{title} · {artist}" if artist else title
+    return {"kind": "music", "text": f"󰎆 {short(label)}", "class": "music",
+            "tooltip": f"{title}\n{artist}\n{player.title()} · click: pause · scroll: next / previous"}
+
+
+def current():
+    for source in (recording, focus, prayer, music):
+        item = source()
+        if item:
+            return item
+    return {"kind": "idle", "text": "", "class": "idle", "tooltip": ""}
+
+
+# ── the bar module ──────────────────────────────────────────────────────────
+def run():
+    os.makedirs(RUNTIME, exist_ok=True)
+    last = None
+    while True:
+        item = current()
+        line = json.dumps({k: item[k] for k in ("text", "class", "tooltip")}, ensure_ascii=False)
+        if line != last:
+            print(line, flush=True)
+            with open(STATE, "w") as f:
+                f.write(item["kind"])
+            last = line
+        time.sleep(1)
+
+
+def act(what):
+    try:
+        kind = open(STATE).read().strip()
+    except OSError:
+        kind = "idle"
+    actions = {
+        ("record", "click"): ["simos-capture", "record"],
+        ("focus", "click"): ["simos-focus", "stop"],
+        ("focus", "right"): ["simos-focus", "add", "5"],
+        ("music", "click"): ["playerctl", "play-pause"],
+        ("music", "right"): ["playerctl", "next"],
+        ("music", "up"): ["playerctl", "previous"],
+        ("music", "down"): ["playerctl", "next"],
+        ("prayer", "click"): ["simos-prayer", "show"],
+    }
+    cmd = actions.get((kind, what))
+    if cmd:
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    arg = sys.argv[1] if len(sys.argv) > 1 else "run"
+    try:
+        if arg == "run":
+            run()
+        elif arg in ("click", "right", "up", "down"):
+            act(arg)
+        elif arg in ("-h", "--help"):
+            print(__doc__)
+        else:
+            sys.exit("usage: simos-island [click|right|up|down]")
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass

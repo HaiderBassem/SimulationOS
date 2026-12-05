@@ -42,7 +42,8 @@ SYSTEM_PATHS=(
     usr/local/bin/simos-layout usr/local/bin/simos-lock usr/local/bin/simos-memory
     usr/local/bin/simos-menu usr/local/bin/simos-mode usr/local/bin/simos-nightlight
     usr/local/bin/simos-notifications usr/local/bin/simos-osd usr/local/bin/simos-powermenu
-    usr/local/bin/simos-quick usr/local/bin/simos-settings
+    usr/local/bin/simos-quick usr/local/bin/simos-settings usr/local/bin/simos-focus
+    usr/local/bin/simos-island usr/local/bin/simos-overview usr/local/bin/simos-search
     usr/local/bin/simos-prayer usr/local/bin/simos-screenshot usr/local/bin/simos-session
     usr/local/bin/simos-theme usr/local/bin/simos-update usr/local/bin/simos-wallpaper
     usr/local/bin/simos-welcome usr/local/bin/simos-wifi
@@ -50,6 +51,7 @@ SYSTEM_PATHS=(
     usr/lib/simulationos/common.sh usr/lib/simulationos/setup-root
     usr/lib/simulationos/charge-limit-setup usr/lib/simulationos/gpu-fallback
     usr/lib/simulationos/settings usr/share/applications/simulationos-settings.desktop
+    usr/lib/simulationos/calc.py usr/lib/simulationos/layer_ui.py
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
     usr/share/pixmaps/simulationos.svg
@@ -60,6 +62,7 @@ SYSTEM_PATHS=(
     etc/fish/conf.d/simulationos.fish
     etc/xdg/simulationos/simos.conf
     etc/xdg/fastfetch/config.jsonc
+    etc/xdg/mimeapps.list
     etc/fonts/conf.d/65-simulationos-arabic.conf
     etc/modules-load.d/simulationos-uinput.conf
     etc/modprobe.d/simulationos-nvidia.conf
@@ -251,6 +254,9 @@ user_part() {
     # Yours once installed: only created when missing, never overwritten.
     [ -e "$C/hypr/user.lua" ] || install -Dm644 "$A/etc/skel/.config/hypr/user.lua" "$C/hypr/user.lua"
     [ -e "$C/hypr/animations.lua" ] || install -Dm644 "$A/etc/skel/.config/hypr/animations.lua" "$C/hypr/animations.lua"
+    for f in zathura/zathurarc imv/config; do   # the viewers: only if you have none
+        [ -e "$C/$f" ] || install -Dm644 "$A/etc/skel/.config/$f" "$C/$f"
+    done
     # The new files are in the classic colours: re-apply the theme you had.
     [ -e "$S/theme.json" ] && mv "$S/theme.json" "$bak/"
     [ -e "$S/theme-original" ] && mv "$S/theme-original" "$bak/"

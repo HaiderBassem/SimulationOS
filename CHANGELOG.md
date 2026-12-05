@@ -6,6 +6,29 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+### The desktop
+- **Search** (Super+D) — one box for everything, like Spotlight: apps, open
+  windows, the actions of Super+A, every row of Settings ("night light"),
+  files in your home folder, sums (`= 1200*0.15`, Enter copies the answer),
+  emoji (`:heart`) and the web (`?`). The best section comes first, and the
+  apps you open most rise to the top. Replaces the wofi app list there.
+- **Overview** (Super+Tab, or three fingers up) — every workspace as a live
+  miniature, this workspace's windows large: click one to go to it, drag it
+  onto a workspace to move it (or onto *New*), x to close, type to search
+  every window. Previous window moves to Alt+Tab.
+- **The island** — the pill beside the clock shows what is happening now:
+  recording (click to stop), a focus session's countdown, a prayer from 15
+  minutes before, the song playing (click, scroll). Hidden when nothing is.
+- **Focus sessions** (Super+Shift+F, the *Focus* tile, Settings) — Do Not
+  Disturb for 25 minutes (or your length), put back as it was afterwards,
+  with a chime and a notification at the end. The Focus tile replaces Record
+  in the notification center (Super+Shift+R or the island still record).
+- **Lock screen** — a greeting, the notifications waiting and the next
+  prayer, and play / previous / next under the song.
+- **Pictures, PDFs and archives** open on a double-click: imv (arrows go
+  through the folder), Zathura and Xarchiver, in the theme's colours, plus
+  *Extract here* in Thunar. About 4 MB in all.
+
 ## [2026.12.06]
 
 A Settings app, a notification center, light mode, and a tidier bar.

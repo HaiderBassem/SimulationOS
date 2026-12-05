@@ -116,11 +116,19 @@ wofi
 thunar
 thunar-volman
 gvfs
+# Small everyday viewers, ~4 MB together (defaults: /etc/xdg/mimeapps.list)
+imv
+zathura
+zathura-pdf-poppler
+xarchiver
+thunar-archive-plugin
 swaync
 # Settings (simos-settings)
 python-gobject
 gtk4
 libadwaita
+# The overview (simos-overview) is a layer over the desktop (swaync pulls this in too)
+gtk4-layer-shell
 libnotify
 grim
 slurp
