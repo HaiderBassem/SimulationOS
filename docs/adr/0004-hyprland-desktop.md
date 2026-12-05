@@ -9,7 +9,8 @@ lock, paper) has coupled ABI expectations across releases.
 ## Decision
 Use only official Arch repository packages. No `-git`, no AUR in the base OS.
 One component per job: `hyprland`, `swaybg`, `hyprlock`,
-`hyprpolkitagent`, `waybar`, `wofi`, `kitty`, `thunar`, `mako`.
+`hyprpolkitagent`, `waybar`, `wofi`, `kitty`, `thunar`, `mako` (replaced by
+`swaync`, ADR 0020).
 
 ## Alternatives
 - **`hyprland-git`** — rejected: upstream warns about interlocking ABI

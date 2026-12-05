@@ -329,7 +329,7 @@ ok
 for f in theme.lua user.lua hypridle.conf hyprlock.conf; do
     [ -f "$HYPRDIR/$f" ] || err "$HYPRDIR/$f is missing"
 done
-for f in kitty/kitty.conf kitty/cosy.conf wofi/style.css waybar/style.css mako/config starship.toml; do
+for f in kitty/kitty.conf kitty/cosy.conf wofi/style.css waybar/style.css swaync/config.json swaync/style.css starship.toml; do
     [ -f "airootfs/etc/skel/.config/$f" ] || err "airootfs/etc/skel/.config/$f is missing (simos-theme and the session expect it)"
 done
 ok
@@ -352,11 +352,31 @@ if [ -f "$WB" ]; then
         case "$h" in
             nm-connection-editor|pavucontrol|playerctl) has_pkg "$h" && continue ;;
             hyprctl) has_pkg hyprland && continue ;;
-            makoctl) has_pkg mako && continue ;;
+            kitty) has_pkg kitty && continue ;;
         esac
         [ "$h" = "activate" ] && continue
         err "waybar runs '$h' on click, which is neither a shipped helper nor a known package binary"
     done
+fi
+ok
+
+# The notification center: valid JSON, and its buttons only call what ships.
+SN=airootfs/etc/skel/.config/swaync/config.json
+if [ -f "$SN" ]; then
+    has_pkg swaync || err "swaync/config.json is shipped but swaync is not in packages.x86_64"
+    if ! command -v jq >/dev/null; then
+        warn "jq not installed; skipping the swaync/config.json checks"
+    elif jq -e . "$SN" >/dev/null 2>&1; then
+        for h in $(jq -r '.["widget-config"][] | (.actions // [])[] | .command, (."update-command" // empty)' "$SN" \
+                   | tr ';' '\n' | awk '{print $1}' | sort -u) \
+                 $(jq -r '.["widget-config"][] | .cmd_getter // empty, .cmd_setter // empty' "$SN" | awk '{print $1}' | sort -u); do
+            [ -x "airootfs/usr/local/bin/$h" ] && continue
+            case "$h" in swaync-client) has_pkg swaync && continue ;; sleep) continue ;; esac
+            err "swaync/config.json runs '$h', which is neither a shipped helper nor a known package binary"
+        done
+    else
+        err "$SN is not valid JSON"
+    fi
 fi
 ok
 

@@ -301,7 +301,7 @@ first-login welcome) and a deliberately empty `user.lua` for personal
 overrides, loaded last so it always wins. Every command the session starts maps to a package in
 `packages.x86_64` or to a script in `airootfs/usr/local/bin/`. One wallpaper
 daemon (`swaybg`), one launcher (`wofi`), one terminal (`kitty`), one file
-manager (`thunar`), one notification daemon (`mako`), one polkit agent
+manager (`thunar`), one notification daemon and notification center (`swaync`), one polkit agent
 (`hyprpolkitagent`), one screen locker (`hyprlock`), one clipboard history
 (`copyq`) and one browser (`firefox`). Nothing is offered twice: Wi-Fi and
 Bluetooth are Waybar menus (`simos-wifi`, `simos-bluetooth`), so there is no
@@ -320,7 +320,7 @@ Three things were learned by running the session instead of reading it:
 
 - **Startup order.** Hyprland runs separate exec commands concurrently. The
   session environment must reach D-Bus and the systemd user manager before
-  anything that depends on it, or D-Bus-activated services (mako, the polkit
+  anything that depends on it, or D-Bus-activated services (swaync, the polkit
   agent, portals) start without `WAYLAND_DISPLAY` and fail. The whole
   autostart is therefore one ordered script, `simos-session`.
 - **Wallpaper daemon.** `hyprpaper` >= 0.8 cannot allocate its buffers on
@@ -356,7 +356,7 @@ power-on to the desktop carries the same look and the name SimulationOS.
 
 **The look** ("classic"): navy base `#0d1626`, text `#d7e3f4`, accent
 `#7fdcff` → `#b4befe`, 18 px corners, frosted glass behind the bar, menus and
-notifications. Waybar, wofi, mako, hyprlock, kitty, fish, starship, fzf and
+notifications. Waybar, wofi, swaync, hyprlock, kitty, fish, starship, fzf and
 the GRUB theme share it. `simos-theme` (Super+T) swaps the whole palette at
 once, including palettes derived from the wallpaper.
 

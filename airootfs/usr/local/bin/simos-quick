@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# SimulationOS quick settings: the toggles and the brightness slider of the
+# notification center (swaync, the bell in the bar or Super+I).
+#
+#   simos-quick NAME state          print true or false
+#   simos-quick NAME on|off|toggle
+#   simos-quick NAME                swaync's toggle: sets the state it passes
+#                                   in SWAYNC_TOGGLE_STATE (toggles without it)
+#   simos-quick brightness [PERCENT]  print or set the screen brightness
+#
+# NAME: wifi bluetooth nightlight awake saver
+set -u
+. /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
+
+awake_pid="$SIMOS_RUNTIME/awake.pid"
+
+state() {
+    case "$1" in
+        wifi)       [ "$(nmcli radio wifi 2>/dev/null)" = enabled ] ;;
+        bluetooth)  bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' ;;
+        nightlight) simos-nightlight status 2>/dev/null | grep -q '"class":"on"' ;;
+        awake)      [ -f "$awake_pid" ] && kill -0 "$(cat "$awake_pid")" 2>/dev/null ;;
+        saver)      [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ] ;;
+        *)          return 2 ;;
+    esac
+}
+
+set_state() {  # NAME on|off
+    local name="$1" want="$2"
+    case "$name" in
+        wifi)
+            nmcli radio wifi "$want"
+            [ "$want" = on ] && simos_osd wifi network-wireless "Wi-Fi on" || simos_osd wifi network-wireless-offline "Wi-Fi off" ;;
+        bluetooth)
+            if [ "$want" = on ]; then
+                rfkill unblock bluetooth 2>/dev/null; sleep 0.3
+                bluetoothctl power on >/dev/null
+                simos_osd bluetooth bluetooth-active "Bluetooth on"
+            else
+                bluetoothctl power off >/dev/null
+                simos_osd bluetooth bluetooth-disabled "Bluetooth off"
+            fi ;;
+        nightlight)
+            simos-nightlight "$want"; simos_waybar_refresh 9 ;;
+        awake)
+            if [ "$want" = on ]; then
+                state awake && return 0
+                setsid -f bash -c 'echo $$ > "$0"; exec systemd-inhibit --what=idle:sleep --who=SimulationOS --why="Stay awake (quick settings)" sleep infinity' "$awake_pid"
+                simos_osd awake caffeine-cup-full "Staying awake"
+            else
+                [ -f "$awake_pid" ] && kill "$(cat "$awake_pid")" 2>/dev/null; rm -f "$awake_pid"
+                simos_osd awake caffeine-cup-empty "Sleeps when idle"
+            fi ;;
+        saver)
+            if [ "$want" = on ]; then powerprofilesctl set power-saver; simos_osd saver battery-profile-powersave "Power saver on"
+            else powerprofilesctl set balanced; simos_osd saver battery-profile-balanced "Power saver off"; fi ;;
+    esac
+}
+
+name="${1:-}"
+case "$name" in
+    brightness)
+        if [ -n "${2:-}" ]; then
+            v="${2%%.*}"; [ "$v" -ge 1 ] 2>/dev/null || v=1
+            brightnessctl -q set "$v%"
+        else
+            brightnessctl -m 2>/dev/null | awk -F, '{ gsub(/%/, "", $4); print $4 + 0 }'
+        fi
+        exit 0 ;;
+    wifi|bluetooth|nightlight|awake|saver) ;;
+    *) sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
+
+case "${2:-}" in
+    state)  state "$name" && echo true || echo false ;;
+    on|off) set_state "$name" "$2" ;;
+    toggle) state "$name" && set_state "$name" off || set_state "$name" on ;;
+    "")
+        case "${SWAYNC_TOGGLE_STATE:-}" in
+            true)  set_state "$name" on ;;
+            false) set_state "$name" off ;;
+            *)     state "$name" && set_state "$name" off || set_state "$name" on ;;
+        esac ;;
+    *) echo "usage: simos-quick $name [state|on|off|toggle]" >&2; exit 2 ;;
+esac

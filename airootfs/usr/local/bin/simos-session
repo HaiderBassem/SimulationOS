@@ -19,7 +19,7 @@ dbus-update-activation-environment --systemd \
     WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
 # Units that failed in an earlier session (e.g. after a compositor restart)
 # must be allowed to start again.
-systemctl --user reset-failed mako.service hyprpolkitagent.service 2>/dev/null
+systemctl --user reset-failed swaync.service hyprpolkitagent.service 2>/dev/null
 
 # Dark mode for GTK 3/4, libadwaita, Firefox and (through the portal) Qt.
 # Set once per user, so a later change in an app's settings sticks.
@@ -38,7 +38,8 @@ optional() { command -v "$1" >/dev/null 2>&1 && start "$@"; }
 
 start simos-wallpaper start
 start waybar
-start mako
+# Notifications and the notification center (the bell, Super+I).
+start swaync
 systemctl --user start hyprpolkitagent.service
 # Wi-Fi and Bluetooth live in Waybar (simos-wifi / simos-bluetooth), so no
 # tray icons for them. blueman-applet still runs, without its icon, because

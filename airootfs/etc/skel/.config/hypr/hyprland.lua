@@ -4,7 +4,7 @@
 -- │ Hyprland >= 0.55 is configured in Lua (~/.config/hypr/hyprland.lua).     │
 -- │ Deliberately small and flat so it can be debugged. Every command         │
 -- │ referenced here is provided by a package in packages.x86_64:             │
--- │   kitty wofi thunar waybar mako swaybg hyprlock hyprpolkitagent          │
+-- │   kitty wofi thunar waybar swaync swaybg hyprlock hyprpolkitagent        │
 -- │   grim slurp wl-clipboard copyq brightnessctl pavucontrol blueman        │
 -- │   hypridle hyprsunset hyprpicker playerctl wf-recorder satty tesseract   │
 -- │   simos-* helpers (airootfs/usr/local/bin)                               │
@@ -252,7 +252,8 @@ bind(SS .. "N",     run("simos-wifi"),             "Wi-Fi networks")
 bind(S .. "A",      run("simos-menu"),             "Menu: settings & actions, = math, ? web search")
 bind(S .. "B",      run("simos-bluetooth"),        "Bluetooth devices")
 bind(S .. "T",      run("simos-theme pick"),       "Theme: colours, match the wallpaper")
-bind(S .. "I",      run("simos-notifications"),    "Notification history")
+bind(S .. "I",      run("simos-notifications"),    "Notification center: notifications, quick settings")
+bind(SS .. "I",     run("simos-notifications clear"), "Dismiss every notification")
 bind("CTRL + SHIFT + Escape", run("simos-memory close"), "Close an app (memory used per app)")
 
 -- Capture
@@ -335,7 +336,7 @@ hl.window_rule({
 })
 
 -- Frosted glass behind the bar, menus and notifications.
-for _, ns in ipairs({ "waybar", "wofi", "notifications" }) do
+for _, ns in ipairs({ "waybar", "wofi", "swaync-control-center", "swaync-notification-window" }) do
     hl.layer_rule({ name = "blur-" .. ns, match = { namespace = ns }, blur = true, ignore_alpha = 0.2 })
 end
 

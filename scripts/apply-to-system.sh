@@ -41,6 +41,7 @@ SYSTEM_PATHS=(
     usr/local/bin/simos-layout usr/local/bin/simos-lock usr/local/bin/simos-memory
     usr/local/bin/simos-menu usr/local/bin/simos-mode usr/local/bin/simos-nightlight
     usr/local/bin/simos-notifications usr/local/bin/simos-osd usr/local/bin/simos-powermenu
+    usr/local/bin/simos-quick
     usr/local/bin/simos-prayer usr/local/bin/simos-screenshot usr/local/bin/simos-session
     usr/local/bin/simos-theme usr/local/bin/simos-update usr/local/bin/simos-wallpaper
     usr/local/bin/simos-welcome usr/local/bin/simos-wifi
@@ -76,7 +77,7 @@ SYSTEM_PATHS=(
 # The desktop's own configuration, installed into ~/.config by --user.
 USER_FILES=(
     hypr/hyprland.lua hypr/theme.lua hypr/hyprlock.conf hypr/hypridle.conf hypr/hyprsunset.conf
-    waybar/config.jsonc waybar/style.css mako/config
+    waybar/config.jsonc waybar/style.css swaync/config.json swaync/style.css
     kitty/kitty.conf kitty/cosy.conf wofi/config wofi/style.css starship.toml
     gtk-3.0/settings.ini gtk-4.0/settings.ini
 )
@@ -122,8 +123,8 @@ system_part() {
 
     install_files "$bak"
 
-    # Superseded by CopyQ and the Waybar Wi-Fi/Bluetooth menus.
-    for p in cliphist network-manager-applet; do
+    # Superseded by CopyQ, the Waybar Wi-Fi/Bluetooth menus and swaync.
+    for p in cliphist network-manager-applet mako; do
         pacman -Q "$p" >/dev/null 2>&1 && echo "   no longer used: $p   (remove with: sudo pacman -Rns $p)"
     done
     pacman -Q dolphin >/dev/null 2>&1 && pacman -Q thunar >/dev/null 2>&1 \
@@ -250,7 +251,13 @@ user_part() {
         hyprctl reload config-only >/dev/null
         local errs; errs="$(hyprctl configerrors 2>/dev/null | grep -v '^$' || true)"
         [ -n "$errs" ] && printf '!! Hyprland reports:\n%s\n' "$errs" >&2
-        makoctl reload 2>/dev/null || true
+        # The notification center replaces mako (same D-Bus name: one at a time).
+        if pgrep -u "$(id -u)" -x swaync >/dev/null; then
+            swaync-client -R -sw >/dev/null 2>&1 || true; swaync-client -rs -sw >/dev/null 2>&1 || true
+        elif command -v swaync >/dev/null; then
+            pkill -u "$(id -u)" -x mako 2>/dev/null || true; sleep 0.3
+            hyprctl dispatch 'hl.dsp.exec_cmd("swaync")' >/dev/null
+        fi
         hl_run() { hyprctl dispatch "hl.dsp.exec_cmd(\"$1\")" >/dev/null; }
         pkill -x waybar || true; sleep 0.3; hl_run waybar
         pkill -SIGUSR1 -x kitty 2>/dev/null || true

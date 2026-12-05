@@ -6,8 +6,8 @@
 #   simos-osd brightness up|down
 #   simos-osd media play|next|prev
 #
-# Changes the value AND shows a replacing progress popup (mako), so holding
-# a key does not pile up notifications. No extra daemon is needed.
+# Changes the value AND shows a replacing progress popup (simos_osd), so
+# holding a key does not pile up notifications. No extra daemon is needed.
 set -u
 # Shared helpers: system-wide install, or a per-user one in ~/.local.
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }

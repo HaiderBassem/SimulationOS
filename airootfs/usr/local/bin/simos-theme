@@ -30,7 +30,7 @@ WALL = os.path.join(STATE, "wallpaper")
 SIMOS_CONF = os.path.join(CONF, "simulationos", "simos.conf")
 
 FILES = [
-    "waybar/style.css", "wofi/style.css", "mako/config", "hypr/hyprlock.conf",
+    "waybar/style.css", "wofi/style.css", "swaync/style.css", "hypr/hyprlock.conf",
     "hypr/theme.lua", "kitty/cosy.conf",
 ]
 # The SimulationOS look every theme is measured against.
@@ -197,8 +197,8 @@ def run(*cmd):
 def reload_live(p, changed):
     if "waybar/style.css" in changed:
         run("pkill", "-SIGUSR2", "-x", "waybar")
-    if "mako/config" in changed:
-        run("makoctl", "reload")
+    if "swaync/style.css" in changed:
+        run("swaync-client", "-rs")
     if "kitty/cosy.conf" in changed:
         run("pkill", "-SIGUSR1", "-x", "kitty")  # kitty re-reads its config
     if "hypr/theme.lua" in changed:

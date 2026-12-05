@@ -122,7 +122,7 @@ SimulationOS/
 │   │   ├── sddm.conf.d/                               greeter + live autologin
 │   │   ├── sudoers.d/, polkit-1/rules.d/              live-only privilege policy
 │   │   ├── skel/.config/                              the desktop, via /etc/skel:
-│   │   │     hypr/ waybar/ mako/ kitty/ wofi/ gtk-*/ starship.toml
+│   │   │     hypr/ waybar/ swaync/ kitty/ wofi/ gtk-*/ starship.toml
 │   │   ├── fish/conf.d/simulationos.fish              the shell, for every user
 │   │   ├── xdg/simulationos/simos.conf                desktop settings (defaults)
 │   │   ├── modprobe.d/ udev/ profile.d/               NVIDIA power + hybrid graphics

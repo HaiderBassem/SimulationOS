@@ -27,3 +27,4 @@ Status values: `accepted` · `provisional` (right for now, revisit later) ·
 | [0017](0017-fish-default-shell.md) | fish is the default shell | accepted |
 | [0018](0018-squashfs-zstd.md) | zstd for the live image | accepted |
 | [0019](0019-simos-desktop-suite.md) | The desktop is a set of small `simos-*` commands | accepted |
+| [0020](0020-notification-center.md) | A notification center instead of popups only | accepted |

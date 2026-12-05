@@ -88,7 +88,7 @@ while nap 5; do
     fi
     name="$(pretty "$app")"
     (
-        # mako: left click runs the "default" action, right click dismisses.
+        # Clicking the notification runs its "default" action.
         act="$(notify-send -a SimulationOS -u critical -i dialog-warning \
             -h string:x-canonical-private-synchronous:simos-memory -A default="Choose an app to close" \
             "Memory almost full ($left% left)" \

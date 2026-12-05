@@ -6,6 +6,16 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+### The desktop
+- **Notification center** — the bell in the bar (or Super+I) opens one panel
+  with every notification you have not dismissed (dismiss one, or *Clear
+  all*), Do Not Disturb, quick settings (Wi-Fi, Bluetooth, night light, stay
+  awake, power saver, screenshot, record), volume and brightness sliders and
+  the music playing. Super+Shift+I dismisses everything. Replaces mako.
+- **A tidier bar** — the window title, media, brightness and the separate
+  toggles moved into the notification center; one place for each function.
+  CPU, memory and temperature open the system monitor.
+
 ## [2026.12.05]
 
 The first SimulationOS release: the complete desktop, NVIDIA support, and
