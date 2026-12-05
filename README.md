@@ -1,5 +1,7 @@
 <div align="center">
 
+# FOR FUN
+
 <img src="airootfs/usr/share/pixmaps/simulationos.svg" width="112" alt="SimulationOS logo">
 
 # SimulationOS
