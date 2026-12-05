@@ -158,6 +158,14 @@ class BootErrors(unittest.TestCase):
     def test_a_mistyped_password_is_not_a_system_fault(self):
         self.assertEqual(d.check_boot_errors(runner(self.SUDO + "\n")), [])
 
+    def test_a_crash_is_reported_once_by_the_crash_check(self):
+        dump = '{"PRIORITY":"2","SYSLOG_IDENTIFIER":"systemd-coredump","MESSAGE":"Process 1 (firefox) dumped core.\\n\\nStack trace:\\n#0 ..."}'
+        self.assertEqual(d.check_boot_errors(runner(dump + "\n")), [])
+
+    def test_only_the_first_line_of_a_message(self):
+        multi = '{"PRIORITY":"2","SYSLOG_FACILITY":"0","MESSAGE":"first line\\nsecond line"}'
+        self.assertEqual(d.check_boot_errors(runner(multi + "\n"))[0].evidence, ["kernel: first line"])
+
     def test_critical_kernel_message(self):
         f = d.check_boot_errors(runner(self.SUDO + "\n" + self.KERNEL + "\n"))[0]
         self.assertEqual((f.severity, f.title), (d.WARNING, "1 critical message since this boot"))

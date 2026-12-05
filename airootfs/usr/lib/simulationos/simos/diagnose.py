@@ -257,10 +257,13 @@ def check_boot_errors(run=subprocess.run) -> List[Finding]:
             continue
         if str(e.get("SYSLOG_FACILITY", "")) in AUTH_FACILITIES:
             continue
+        who = e.get("SYSLOG_IDENTIFIER") or e.get("_COMM") or "kernel"
+        if who == "systemd-coredump":       # a crash: check_crashes reports those, once
+            continue
         msg = e.get("MESSAGE")
         if not isinstance(msg, str):
             continue
-        found.append(f"{e.get('SYSLOG_IDENTIFIER') or e.get('_COMM') or 'kernel'}: {msg[:200]}")
+        found.append(f"{who}: {msg.splitlines()[0][:200] if msg.strip() else msg}")
     if not found:
         return []
     return [Finding("boot-critical", WARNING,
