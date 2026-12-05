@@ -27,6 +27,11 @@ case "${1:-toggle}" in
     waybar)
         # One JSON line per change: the count (hidden at 0) and the state
         # class Waybar picks the icon by.
-        swaync-client -swb | jq -c --unbuffered 'if .text == "0" then .text = "" else . end' ;;
+        # When Waybar reloads it stops this script; swaync-client ignores the
+        # closed pipe and would live on, so take both children down with us.
+        trap 'pkill -P $$ 2>/dev/null' EXIT
+        trap 'exit 0' TERM HUP INT
+        swaync-client -swb | jq -c --unbuffered 'if .text == "0" then .text = "" else . end' &
+        wait ;;
     *) sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

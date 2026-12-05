@@ -51,8 +51,11 @@ fi
 
 start simos-wallpaper start
 start waybar
-# Notifications and the notification center (the bell, Super+I).
-start swaync
+# Notifications and the notification center (the bell, Super+I). Through its
+# systemd unit, never directly: a notification sent early D-Bus-activates the
+# same unit, and a second, directly started copy would make the unit exit
+# (bus name taken), restart five times and end up failed.
+systemctl --user start swaync.service 2>/dev/null || start swaync
 systemctl --user start hyprpolkitagent.service
 # Wi-Fi and Bluetooth live in Waybar (simos-wifi / simos-bluetooth), so no
 # tray icons for them. blueman-applet still runs, without its icon, because

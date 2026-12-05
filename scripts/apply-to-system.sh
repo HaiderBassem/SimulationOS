@@ -259,7 +259,8 @@ user_part() {
             swaync-client -R -sw >/dev/null 2>&1 || true; swaync-client -rs -sw >/dev/null 2>&1 || true
         elif command -v swaync >/dev/null; then
             pkill -u "$(id -u)" -x mako 2>/dev/null || true; sleep 0.3
-            hyprctl dispatch 'hl.dsp.exec_cmd("swaync")' >/dev/null
+            systemctl --user reset-failed swaync.service 2>/dev/null
+            systemctl --user start swaync.service 2>/dev/null || hyprctl dispatch 'hl.dsp.exec_cmd("swaync")' >/dev/null
         fi
         hl_run() { hyprctl dispatch "hl.dsp.exec_cmd(\"$1\")" >/dev/null; }
         pkill -x waybar || true; sleep 0.3; hl_run waybar
