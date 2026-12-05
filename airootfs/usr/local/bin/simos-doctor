@@ -72,6 +72,13 @@ pgrep -f xdg-desktop-portal-hyprland >/dev/null && ok "Screen sharing portal run
     || warn "xdg-desktop-portal-hyprland not running: screen sharing will fail" "systemctl --user restart xdg-desktop-portal"
 
 # ─────────────────────────────────────────────────────────────────── services
+# A second notification daemon left from before SimulationOS: both register
+# org.freedesktop.Notifications (D-Bus logs it at every login), and the one
+# that loses may crash when it is activated.
+if pacman -Q mako >/dev/null 2>&1 && simos_has swaync; then
+    warn "mako is still installed next to swaync: two notification daemons claim the same name" "sudo pacman -Rns mako"
+fi
+
 section "Services"
 # (Failed services and critical log messages: see Health above.)
 if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then ok "Clock synchronised"
