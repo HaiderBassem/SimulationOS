@@ -70,6 +70,7 @@ file_permissions=(
   ["/usr/local/bin/simos-quick"]="0:0:755"
   ["/usr/local/bin/simos-focus"]="0:0:755"
   ["/usr/local/bin/simos-island"]="0:0:755"
+  ["/usr/local/bin/simos-overview"]="0:0:755"
   ["/usr/local/bin/simos-settings"]="0:0:755"
   ["/usr/local/bin/simos-osd"]="0:0:755"
   ["/usr/local/bin/simos-powermenu"]="0:0:755"

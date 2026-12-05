@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""SimulationOS overview: every workspace and window at a glance.
+
+    simos-overview      open (Super+Tab, three fingers up); again to close
+
+Top: your workspaces as miniatures - click one to go there, drop a window on
+one to move it there (the last, "+", is a new workspace). Middle: this
+workspace's windows - click to focus, x to close. Type to search every
+window on every workspace. Arrows and Enter work too; Esc closes.
+
+Live previews come from grim (one capture per window, ~0.1 s for all), so
+nothing runs while the overview is closed.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+# GTK's GPU renderer wakes the graphics card first (1.2 s on a hybrid laptop);
+# drawing this overlay in software takes milliseconds.
+os.environ.setdefault("GSK_RENDERER", "cairo")
+LAYER_LIB = "/usr/lib/libgtk4-layer-shell.so"
+# gtk4-layer-shell must load before libwayland-client: restart with it preloaded.
+if os.path.exists(LAYER_LIB) and LAYER_LIB not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = (LAYER_LIB + " " + os.environ.get("LD_PRELOAD", "")).strip()
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+try:
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+except (ValueError, ImportError):
+    Layer = None
+gi.require_version("Graphene", "1.0")
+gi.require_version("Gsk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
+
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos")
+PIDFILE = os.path.join(RUNTIME, "overview.pid")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+                     "simulationos", "theme.json")
+TILE_W, TILE_H = 360, 220          # a window in the middle
+MINI_W = 196                       # a workspace in the strip
+
+
+def hypr(*args):
+    try:
+        return json.loads(subprocess.run(["hyprctl", *args, "-j"], capture_output=True, text=True,
+                                         timeout=3).stdout or "null")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def dispatch(lua):
+    subprocess.Popen(["hyprctl", "dispatch", lua], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def palette():
+    try:
+        p = json.load(open(STATE))["palette"]
+    except (OSError, ValueError, KeyError):
+        p = {}
+    base = {"base": "0d1626", "surface": "1a2740", "border": "253450", "subtext": "9fb0c9",
+            "text": "d7e3f4", "accent": "7fdcff", "rose": "f38ba8"}
+    base.update({k: v for k, v in p.items() if isinstance(v, str)})
+    return base
+
+
+def css(p):
+    def rgba(hexcolour, a):
+        r, g, b = (int(hexcolour[i:i + 2], 16) for i in (0, 2, 4))
+        return f"rgba({r},{g},{b},{a})"
+    return f"""
+    window.overview {{ background: {rgba(p['base'], 0.88)}; }}
+    .strip {{ margin-top: 28px; }}
+    .ws {{ background: {rgba(p['surface'], 0.70)}; border: 1px solid {rgba(p['border'], 0.9)};
+           border-radius: 14px; padding: 0; }}
+    .ws:hover {{ border-color: {rgba(p['accent'], 0.6)}; }}
+    .ws.active {{ border: 2px solid #{p['accent']}; }}
+    .ws.drop {{ background: {rgba(p['accent'], 0.25)}; }}
+    .ws-num {{ color: #{p['subtext']}; font-weight: bold; font-size: 12px; margin-top: 6px; }}
+    .ws.active .ws-num, .ws-num.active {{ color: #{p['accent']}; }}
+    .mini {{ border-radius: 3px; background: {rgba(p['border'], 0.9)}; }}
+    .tile {{ background: transparent; border-radius: 16px; padding: 10px; }}
+    .tile:hover, flowboxchild:focus .tile, flowboxchild:selected .tile {{ background: {rgba(p['surface'], 0.85)}; }}
+    flowboxchild {{ background: transparent; border-radius: 16px; padding: 0; outline: none; }}
+    flowboxchild:focus-visible {{ box-shadow: inset 0 0 0 2px #{p['accent']}; }}
+    .thumb {{ border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }}
+    .thumb-empty {{ background: {rgba(p['surface'], 0.9)}; border-radius: 10px; }}
+    .title {{ color: #{p['text']}; font-weight: 600; }}
+    .where {{ color: #{p['subtext']}; font-size: 11px; }}
+    .close {{ background: {rgba(p['base'], 0.85)}; color: #{p['text']}; border-radius: 99px;
+              min-width: 26px; min-height: 26px; padding: 0; }}
+    .close:hover {{ background: #{p['rose']}; color: #{p['base']}; }}
+    .search {{ background: {rgba(p['surface'], 0.9)}; color: #{p['text']}; border-radius: 99px;
+               border: 1px solid {rgba(p['border'], 0.9)}; padding: 6px 16px; min-width: 360px; }}
+    .hint {{ color: #{p['subtext']}; font-size: 12px; margin-bottom: 18px; }}
+    .empty {{ color: #{p['subtext']}; font-size: 15px; }}
+    """
+
+
+class Mini(Gtk.Widget):
+    """A workspace in miniature: each window drawn where it is, from its
+    capture (or a plain card until the capture arrives)."""
+
+    def __init__(self, width, height, rects, textures, fill, edge):
+        super().__init__()
+        self.w, self.h, self.rects, self.textures = width, height, rects, textures
+        self.fill, self.edge = fill, edge
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+
+    def do_measure(self, orientation, _for_size):
+        n = self.w if orientation == Gtk.Orientation.HORIZONTAL else self.h
+        return n, n, -1, -1
+
+    def do_snapshot(self, snap):
+        for sid, (x, y, w, h) in self.rects:
+            rect = Graphene.Rect().init(x, y, w, h)
+            rounded = Gsk.RoundedRect()
+            rounded.init_from_rect(rect, 3)
+            snap.push_rounded_clip(rounded)
+            tex = self.textures.get(sid)
+            if tex is not None:
+                snap.append_texture(tex, rect)
+            else:
+                snap.append_color(self.fill, rect)
+            snap.pop()
+            snap.append_border(rounded, [0.5] * 4, [self.edge] * 4)
+
+
+class Overview(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.simulation.Overview",
+                         flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.captures = {}        # stableId -> Gdk.Texture
+        self.pictures = {}        # stableId -> [Gtk.Picture]
+        self.minis = []           # workspace miniatures, redrawn as captures arrive
+        self.tmp = tempfile.mkdtemp(prefix="simos-overview-", dir=RUNTIME)
+
+    # ── data ───────────────────────────────────────────────────────────────
+    def load(self):
+        self.monitors = hypr("monitors") or []
+        mon = next((m for m in self.monitors if m.get("focused")), self.monitors[0] if self.monitors else None)
+        self.mon = mon
+        self.active_ws = (mon or {}).get("activeWorkspace", {}).get("id")
+        clients = [c for c in (hypr("clients") or [])
+                   if c.get("mapped") and not c.get("hidden") and c.get("workspace", {}).get("id", 0) > 0]
+        self.clients = sorted(clients, key=lambda c: (c["workspace"]["id"], c.get("focusHistoryID", 0)))
+        ids = sorted({c["workspace"]["id"] for c in self.clients}
+                     | {w.get("id", 0) for w in (hypr("workspaces") or []) if w.get("id", 0) > 0})
+        self.workspaces = ids or [1]
+
+    def capture_all(self):
+        def one(c):
+            sid = str(c.get("stableId", ""))
+            if not sid:
+                return
+            scale = min(1.0, (TILE_W * 1.5) / max(1, c["size"][0]))
+            path = os.path.join(self.tmp, sid + ".png")
+            r = subprocess.run(["grim", "-T", sid, "-s", f"{scale:.3f}", "-l", "0", path],
+                               capture_output=True, timeout=5)
+            if r.returncode == 0:
+                GLib.idle_add(self.got_capture, sid, path)
+        threads = [threading.Thread(target=one, args=(c,), daemon=True) for c in self.clients]
+        for t in threads:
+            t.start()
+
+    def got_capture(self, sid, path):
+        try:
+            tex = Gdk.Texture.new_from_filename(path)
+        except GLib.Error:
+            return False
+        self.captures[sid] = tex
+        for mini in self.minis:
+            mini.queue_draw()
+        for pic in self.pictures.get(sid, []):
+            pic.set_paintable(tex)
+            pic.remove_css_class("thumb-empty")
+        return False
+
+    # ── ui ─────────────────────────────────────────────────────────────────
+    def do_activate(self):
+        # Never leave an invisible overlay holding the keyboard: any error
+        # while building closes the overview.
+        try:
+            self.build()
+        except Exception:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            self.quit()
+
+    def build(self):
+        self.load()
+        provider = Gtk.CssProvider()
+        self.pal = palette()
+        provider.load_from_string(css(self.pal))
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = Gtk.ApplicationWindow(application=self, css_classes=["overview"], title="Overview")
+        self.win = win
+        if Layer and Layer.is_supported():
+            Layer.init_for_window(win)
+            Layer.set_namespace(win, "simos-overview")
+            Layer.set_layer(win, Layer.Layer.OVERLAY)
+            Layer.set_keyboard_mode(win, Layer.KeyboardMode.EXCLUSIVE)
+            Layer.set_exclusive_zone(win, -1)
+            for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+                Layer.set_anchor(win, edge, True)
+        else:
+            win.fullscreen()
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.strip = Gtk.Box(spacing=14, halign=Gtk.Align.CENTER, css_classes=["strip"])
+        root.append(self.strip)
+
+        self.search = Gtk.SearchEntry(placeholder_text="Type to search every window", halign=Gtk.Align.CENTER,
+                                      css_classes=["search"])
+        self.search.connect("search-changed", lambda *_: self.fill_windows())
+        self.search.connect("activate", lambda *_: self.activate_first())
+        self.search.connect("stop-search", lambda *_: self.quit())
+        root.append(self.search)
+
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, homogeneous=True,
+                                max_children_per_line=4, min_children_per_line=1,
+                                column_spacing=16, row_spacing=16, valign=Gtk.Align.CENTER,
+                                halign=Gtk.Align.CENTER, activate_on_single_click=True)
+        self.flow.connect("child-activated", lambda _f, child: self.focus_window(child.client))
+        centre = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        centre.append(self.flow)
+        scroll = Gtk.ScrolledWindow(child=centre, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                    propagate_natural_height=False)
+        root.append(scroll)
+        root.append(Gtk.Label(label="Click a window to go to it  ·  drag it onto a workspace to move it  ·  "
+                                    "type to search  ·  Esc closes", css_classes=["hint"]))
+
+        # A click on the empty background closes, like Mission Control.
+        bg = Gtk.GestureClick()
+        bg.connect("released", self.on_background_click)
+        root.add_controller(bg)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        win.add_controller(keys)
+        self.search.set_key_capture_widget(win)
+
+        win.set_child(root)
+        self.fill_strip()
+        self.fill_windows()
+        win.present()
+        first = self.flow.get_child_at_index(0)
+        if first:
+            self.flow.select_child(first)
+            first.grab_focus()
+        self.capture_all()
+
+    def mini_workspace(self, ws_id):
+        """A miniature of one workspace: its windows where they are."""
+        mon = self.mon or {"width": 1920, "height": 1080, "x": 0, "y": 0, "scale": 1}
+        mw, mh = mon["width"] / mon.get("scale", 1), mon["height"] / mon.get("scale", 1)
+        k = MINI_W / mw
+        rects = []
+        for c in self.clients:
+            if c["workspace"]["id"] != ws_id:
+                continue
+            x, y = (c["at"][0] - mon.get("x", 0)) * k, (c["at"][1] - mon.get("y", 0)) * k
+            rects.append((str(c.get("stableId", "")), (max(0, x), max(0, y),
+                                                      max(4, c["size"][0] * k), max(4, c["size"][1] * k))))
+        fill, edge = Gdk.RGBA(), Gdk.RGBA()
+        fill.parse("#" + self.pal["border"])
+        edge.parse("rgba(255,255,255,0.10)")
+        mini = Mini(MINI_W, int(MINI_W * mh / mw), rects, self.captures, fill, edge)
+        self.minis.append(mini)
+        return mini
+
+    def fill_strip(self):
+        self.minis = []
+        while (c := self.strip.get_first_child()) is not None:
+            self.strip.remove(c)
+        new_id = max(self.workspaces) + 1
+        for ws_id in self.workspaces + [new_id]:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            card = Gtk.Button(css_classes=["ws"] + (["active"] if ws_id == self.active_ws else []),
+                              tooltip_text="New workspace" if ws_id == new_id else f"Workspace {ws_id}")
+            if ws_id == new_id:
+                mon = self.mon or {"width": 1920, "height": 1080}
+                plus = Gtk.Label(label="+", width_request=MINI_W,
+                                 height_request=int(MINI_W * mon["height"] / mon["width"]), css_classes=["ws-num"])
+                card.set_child(plus)
+            else:
+                card.set_child(self.mini_workspace(ws_id))
+            card.connect("clicked", lambda _b, i=ws_id: self.go_workspace(i))
+            drop = Gtk.DropTarget.new(str, Gdk.DragAction.MOVE)
+            drop.connect("enter", lambda *_a, c=card: (c.add_css_class("drop"), Gdk.DragAction.MOVE)[1])
+            drop.connect("leave", lambda *_a, c=card: c.remove_css_class("drop"))
+            drop.connect("drop", lambda _t, addr, _x, _y, i=ws_id: self.move_window(addr, i))
+            card.add_controller(drop)
+            box.append(card)
+            box.append(Gtk.Label(label="New" if ws_id == new_id else str(ws_id),
+                                 css_classes=["ws-num"] + (["active"] if ws_id == self.active_ws else [])))
+            self.strip.append(box)
+
+    def register_picture(self, c, pic):
+        sid = str(c.get("stableId", ""))
+        self.pictures.setdefault(sid, []).append(pic)
+        if sid in self.captures:
+            pic.set_paintable(self.captures[sid])
+
+    def fill_windows(self):
+        while (c := self.flow.get_first_child()) is not None:
+            self.flow.remove(c)
+        text = self.search.get_text().strip().lower()
+        if text:
+            shown = [c for c in self.clients
+                     if all(w in f"{c['title']} {c['class']} {c['initialTitle']}".lower() for w in text.split())]
+        else:
+            shown = [c for c in self.clients if c["workspace"]["id"] == self.active_ws]
+        # As many columns as windows (up to 4), so a few windows sit centred.
+        self.flow.set_max_children_per_line(max(1, min(4, len(shown))))
+        self.flow.set_min_children_per_line(max(1, min(4, len(shown))))
+        for c in shown:
+            child = Gtk.FlowBoxChild()
+            child.client = c
+            child.set_child(self.tile(c, show_ws=bool(text)))
+            self.flow.append(child)
+        if not shown:
+            label = "No window matches" if text else "No windows here  ·  pick a workspace above, or type to search"
+            child = Gtk.FlowBoxChild(focusable=False)
+            child.client = None
+            child.set_child(Gtk.Label(label=label, css_classes=["empty"], margin_top=60))
+            self.flow.append(child)
+        first = self.flow.get_child_at_index(0)
+        if first and getattr(first, "client", None):
+            self.flow.select_child(first)
+
+    def tile(self, c, show_ws=False):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=["tile"])
+        overlay = Gtk.Overlay()
+        w, h = c["size"]
+        k = min(TILE_W / max(1, w), TILE_H / max(1, h))
+        pic = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True,
+                          css_classes=["thumb", "thumb-empty"])
+        pic.set_size_request(int(w * k), int(h * k))
+        frame = Gtk.Box(width_request=TILE_W, height_request=TILE_H, halign=Gtk.Align.CENTER,
+                        valign=Gtk.Align.CENTER)
+        pic.set_halign(Gtk.Align.CENTER)
+        pic.set_valign(Gtk.Align.CENTER)
+        pic.set_hexpand(True)
+        frame.append(pic)
+        self.register_picture(c, pic)
+        overlay.set_child(frame)
+        close = Gtk.Button(icon_name="window-close-symbolic", css_classes=["close"], halign=Gtk.Align.END,
+                           valign=Gtk.Align.START, tooltip_text="Close this window", visible=False)
+        close.connect("clicked", lambda _b: self.close_window(c))
+        overlay.add_overlay(close)
+        hover = Gtk.EventControllerMotion()
+        hover.connect("enter", lambda *_a: close.set_visible(True))
+        hover.connect("leave", lambda *_a: close.set_visible(False))
+        box.add_controller(hover)
+        box.append(overlay)
+
+        row = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        row.append(Gtk.Image(icon_name=self.icon_for(c), pixel_size=20))
+        row.append(Gtk.Label(label=c["title"] or c["class"], css_classes=["title"], max_width_chars=34,
+                             ellipsize=Pango.EllipsizeMode.END))
+        box.append(row)
+        if show_ws:
+            box.append(Gtk.Label(label=f"Workspace {c['workspace']['id']}", css_classes=["where"]))
+
+        drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        drag.connect("prepare", lambda *_a: Gdk.ContentProvider.new_for_value(c["address"]))
+        drag.connect("drag-begin", lambda src, _d: src.set_icon(
+            Gtk.WidgetPaintable.new(pic), int(w * k / 2), int(h * k / 2)))
+        box.add_controller(drag)
+        return box
+
+    def icon_for(self, c):
+        theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        for cls in (c.get("class", ""), c.get("initialClass", "")):
+            if not cls:
+                continue
+            for cand in (cls, cls.lower(), cls.split(".")[-1].lower()):
+                if theme.has_icon(cand):
+                    return cand
+            info = Gio.DesktopAppInfo.new(cls + ".desktop") or Gio.DesktopAppInfo.new(cls.lower() + ".desktop")
+            if info and info.get_icon():
+                names = getattr(info.get_icon(), "get_names", lambda: [])()
+                if names:
+                    return names[0]
+        return "application-x-executable"
+
+    # ── actions ────────────────────────────────────────────────────────────
+    def go_workspace(self, ws_id):
+        dispatch(f"hl.dsp.focus({{ workspace = {ws_id} }})")
+        self.quit()
+
+    def focus_window(self, c):
+        if not c:
+            return
+        dispatch(f'hl.dsp.focus({{ window = "address:{c["address"]}" }})')
+        self.quit()
+
+    def activate_first(self):
+        child = (self.flow.get_selected_children() or [self.flow.get_child_at_index(0)])[0]
+        if child is not None:
+            self.focus_window(getattr(child, "client", None))
+
+    def move_window(self, address, ws_id):
+        dispatch(f'hl.dsp.window.move({{ window = "address:{address}", workspace = {ws_id}, follow = false }})')
+        GLib.timeout_add(150, self.refresh)
+        return True
+
+    def close_window(self, c):
+        dispatch(f'hl.dsp.window.close({{ window = "address:{c["address"]}" }})')
+        GLib.timeout_add(250, self.refresh)
+
+    def refresh(self):
+        self.load()
+        self.pictures = {}
+        self.fill_strip()
+        self.fill_windows()
+        return False
+
+    def on_background_click(self, gesture, _n, x, y):
+        picked = self.win.pick(x, y, Gtk.PickFlags.DEFAULT)
+        # Only the bare background: not a window, a workspace or the search.
+        node = picked
+        while node is not None:
+            if isinstance(node, (Gtk.FlowBoxChild, Gtk.Button, Gtk.SearchEntry)):
+                return
+            node = node.get_parent()
+        self.quit()
+
+    def on_key(self, _ctrl, keyval, _code, state):
+        if keyval == Gdk.KEY_Escape:
+            self.quit()
+            return True
+        if keyval == Gdk.KEY_Tab and state & Gdk.ModifierType.SUPER_MASK:
+            self.quit()
+            return True
+        return False
+
+    def do_shutdown(self):
+        for f in os.listdir(self.tmp):
+            try:
+                os.unlink(os.path.join(self.tmp, f))
+            except OSError:
+                pass
+        try:
+            os.rmdir(self.tmp)
+            os.unlink(PIDFILE)
+        except OSError:
+            pass
+        Gtk.Application.do_shutdown(self)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    os.makedirs(RUNTIME, exist_ok=True)
+    # Open again = close (Super+Tab toggles).
+    try:
+        pid = int(open(PIDFILE).read())
+        if b"simos-overview" in open(f"/proc/{pid}/cmdline", "rb").read():
+            os.kill(pid, signal.SIGTERM)
+            return 0
+    except (OSError, ValueError):
+        pass
+    with open(PIDFILE, "w") as f:
+        f.write(str(os.getpid()))
+    app = Overview()
+    try:
+        gi.require_version("GLibUnix", "2.0")
+        from gi.repository import GLibUnix
+        add_signal = GLibUnix.signal_add
+    except (ValueError, ImportError):
+        add_signal = GLib.unix_signal_add
+    add_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (app.quit(), False)[1])
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

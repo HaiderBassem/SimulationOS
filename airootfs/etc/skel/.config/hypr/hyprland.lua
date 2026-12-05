@@ -176,7 +176,7 @@ hl.config({
 local function launch(cmd) return function() hl.dispatch(hl.dsp.exec_cmd(cmd)) end end
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })                -- switch workspace
-hl.gesture({ fingers = 3, direction = "up",   action = launch("pkill -x wofi || wofi --show drun") }) -- apps
+hl.gesture({ fingers = 3, direction = "up",   action = launch("simos-overview") })           -- overview
 hl.gesture({ fingers = 3, direction = "down", action = "special", workspace_name = "dropdown" })     -- terminal
 hl.gesture({ fingers = 3, direction = "pinchout", action = "cursor_zoom", zoom_level = 2, mode = "mult" }) -- magnify
 hl.gesture({ fingers = 3, direction = "pinchin",  action = "cursor_zoom", zoom_level = 0.5, mode = "mult" })
@@ -218,6 +218,7 @@ bind(S .. "F",      hl.dsp.window.fullscreen({ mode = "fullscreen" }), "Fullscre
 bind(S .. "P",      hl.dsp.window.pseudo(),                        "Pseudo-tile window")
 bind(S .. "J",      hl.dsp.layout("togglesplit"),                  "Flip split direction")
 bind(S .. "O",      hl.dsp.window.pin(),                           "Pin floating window on all workspaces")
+bind(S .. "Tab",    run("simos-overview"),                         "Overview: every workspace and window")
 bind("ALT + Tab",   hl.dsp.focus({ urgent_or_last = true }),       "Previous window")
 
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
@@ -345,7 +346,7 @@ hl.window_rule({
 })
 
 -- Frosted glass behind the bar, menus and notifications.
-for _, ns in ipairs({ "waybar", "wofi", "swaync-control-center", "swaync-notification-window" }) do
+for _, ns in ipairs({ "waybar", "wofi", "swaync-control-center", "swaync-notification-window", "simos-overview" }) do
     hl.layer_rule({ name = "blur-" .. ns, match = { namespace = ns }, blur = true, ignore_alpha = 0.2 })
 end
 

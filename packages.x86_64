@@ -121,6 +121,8 @@ swaync
 python-gobject
 gtk4
 libadwaita
+# The overview (simos-overview) is a layer over the desktop (swaync pulls this in too)
+gtk4-layer-shell
 libnotify
 grim
 slurp

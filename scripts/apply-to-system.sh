@@ -42,7 +42,7 @@ SYSTEM_PATHS=(
     usr/local/bin/simos-layout usr/local/bin/simos-lock usr/local/bin/simos-memory
     usr/local/bin/simos-menu usr/local/bin/simos-mode usr/local/bin/simos-nightlight
     usr/local/bin/simos-notifications usr/local/bin/simos-osd usr/local/bin/simos-powermenu
-    usr/local/bin/simos-quick usr/local/bin/simos-settings usr/local/bin/simos-focus usr/local/bin/simos-island
+    usr/local/bin/simos-quick usr/local/bin/simos-settings usr/local/bin/simos-focus usr/local/bin/simos-island usr/local/bin/simos-overview
     usr/local/bin/simos-prayer usr/local/bin/simos-screenshot usr/local/bin/simos-session
     usr/local/bin/simos-theme usr/local/bin/simos-update usr/local/bin/simos-wallpaper
     usr/local/bin/simos-welcome usr/local/bin/simos-wifi
