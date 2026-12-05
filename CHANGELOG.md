@@ -6,6 +6,20 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+### The desktop
+- **Settings** — one app for everything (Super+S, the gear in the
+  notification center, or *Settings* in the app list): light or dark, themes
+  shown as colour swatches, your own accent colours (the rest of the palette
+  is derived and kept readable), wallpapers as thumbnails (add your own),
+  animation speed, gaps, borders, rounded corners and blur, displays
+  (resolution, refresh rate, scale, with a 15-second "keep these settings?"),
+  pointer, touchpad and key repeat, notifications, night light schedule and
+  warmth, battery and power, sound, prayer times, and every configuration
+  file one click away. Changes apply at once; type to search. Everything is
+  still a line in `simos.conf` you can edit by hand, and adding a setting is
+  one line in `pages.py`.
+- `simos-theme custom ACCENT [ACCENT2]` builds a theme from your colours.
+
 ## [2026.12.06]
 
 A notification center, light mode, and a tidier bar.

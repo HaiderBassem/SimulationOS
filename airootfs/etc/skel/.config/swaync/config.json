@@ -54,7 +54,7 @@
         { "label": "󰌪\nPower saver", "type": "toggle", "command": "simos-quick saver",      "update-command": "simos-quick saver state" },
         { "label": "󰄀\nScreenshot", "command": "swaync-client -cp; sleep 0.3; simos-screenshot area" },
         { "label": "󰕧\nRecord", "command": "swaync-client -cp; simos-capture record" },
-        { "label": "󰒓\nSettings", "command": "swaync-client -cp; simos-menu" }
+        { "label": "󰒓\nSettings", "command": "swaync-client -cp; simos-settings" }
       ]
     }
   }

@@ -130,7 +130,8 @@ SimulationOS/
 │   │   └── systemd/{system,user}/                     explicit service enablement
 │   └── usr/
 │       ├── local/bin/            simulationos-install, the simos-* desktop commands
-│       ├── lib/simulationos/     common.sh, setup-root, charge limit, GPU fallback
+│       ├── lib/simulationos/     common.sh, setup-root, charge limit, GPU fallback,
+│       │                         settings/ (the Settings app: pages.py lists every setting)
 │       └── share/
 │           ├── applications/     "Install SimulationOS" launcher
 │           ├── backgrounds/simulationos/   cabin (default), singularity
@@ -292,6 +293,35 @@ blank disk (UEFI + GPT + ext4 + GRUB), power off, **boot the disk without the
 ISO**, log in through SDDM, assert on the running system, reboot, and power
 off. Screenshots of every step, logs and the result matrix land in
 `out/install-test/`. CI runs this for every pull request (`acceptance.yml`).
+
+### Adding a setting
+
+Settings (`simos-settings`) is built from one list,
+`airootfs/usr/lib/simulationos/settings/pages.py`. A new option is one line
+in the right group:
+
+```python
+Switch("Dim inactive windows", "The window you use stands out",
+       **desktop_bool("DIM_INACTIVE", False)),
+```
+
+- `conf_bool` / `conf_num` / `conf_str` save a `KEY` in `simos.conf`, which
+  every `simos-*` command reads with `simos_get`; `desktop_bool` /
+  `desktop_num` also re-apply Hyprland at once.
+- A new Hyprland option also needs its line in `SimOS.OPTIONS` in
+  `hyprland.lua` (where it goes in `hl.config`, its type and default).
+- Anything else: `get=` and `set=` functions; `Choice`, `Spin`, `Button`,
+  `Info`, or `Custom` for a widget of your own (`widgets.py`).
+- Give the `KEY` a default with a comment in
+  `airootfs/etc/xdg/simulationos/simos.conf`.
+
+Search, error toasts and undo-on-failure come for free. The validator checks
+that every `KEY` has a default and every command the app runs ships. Try it
+from the checkout without installing:
+
+```bash
+SIMOS_SETTINGS_DIR=airootfs/usr/lib/simulationos/settings airootfs/usr/local/bin/simos-settings
+```
 
 ## Boot and installation flow
 

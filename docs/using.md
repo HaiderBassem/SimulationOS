@@ -22,7 +22,8 @@ the Windows key.
 |---|---|
 | **Super+Return** | Terminal |
 | **Super+D** | Apps |
-| **Super+A** | Menu: settings and actions; type `= 2*21` to calculate, `? query` to search the web |
+| **Super+S** | Settings: theme, colours, wallpaper, displays, keyboard, power… |
+| **Super+A** | Menu: quick actions; type `= 2*21` to calculate, `? query` to search the web |
 | **Super+Q** | Close the window |
 | **Super+1 … 9** | Go to workspace 1 … 9 (Super+Shift+1 … 9 moves the window there) |
 | **Super+Arrows** | Move between windows |
@@ -171,11 +172,33 @@ your history, **Ctrl+T** finds files. Prefer bash? `chsh -s /bin/bash`.
 
 ## Making it yours
 
+**Settings** (Super+S, the gear in the notification center, or *Settings* in
+the app list) is the easy way. Everything applies the moment you change it:
+
+| Page | What you can change |
+|---|---|
+| Appearance | light or dark; a theme (or your own accent colours, kept readable automatically; or one from the wallpaper); the wallpaper (add your own); animation speed |
+| Desktop | gaps, border, rounded corners, blur, dimming; the desktop mode |
+| Displays | resolution, refresh rate and scale of each screen; kept only if you confirm within 15 seconds |
+| Mouse & keyboard | pointer speed, focus follows mouse, natural scrolling, tap to click, key repeat, keyboard languages |
+| Notifications | Do Not Disturb, how long popups stay |
+| Night light | on now, warmth, when it turns on and off |
+| Power & battery | charge limit, battery warnings, power saver on battery, idle dimming and sleep, memory warning |
+| Sound | maximum volume, volume step, recording sound, the mixer |
+| Prayer times | on/off, calculation method, Asr, reminder |
+| Advanced | open any of your configuration files; health check, updates, setup again |
+
+Type anywhere in Settings to search (for example *dark*, *gaps*, *battery*).
+`simos-settings PAGE` opens a page directly (`simos-settings displays`).
+
+Every choice is a line in a file you own, so you can also edit by hand:
+
 | File | For |
 |---|---|
 | `~/.config/hypr/animations.lua` | animation speed (one `SPEED` number), and each animation's duration, curve and style. `simos-anim` (Super+A → *Animations*) sets the speed from a menu, opens the file and applies it when you close it, or resets it. Never overwritten by updates. |
 | `~/.config/hypr/user.lua` | your Hyprland settings: keys, monitors, touchpad, window rules. Loaded last, so it always wins, and SimulationOS updates never touch it. |
-| `~/.config/simulationos/simos.conf` | desktop behaviour: charge limit, low-battery levels, night light temperature, prayer times, idle times. The defaults, with comments, are in `/etc/xdg/simulationos/simos.conf`. |
+| `~/.config/simulationos/simos.conf` | what Settings saves: desktop look and input, charge limit, low-battery levels, night light, prayer times, idle times. The defaults, with comments, are in `/etc/xdg/simulationos/simos.conf`. |
+| `~/.config/hypr/monitors.lua` | displays, written by Settings → Displays; edit freely |
 | `~/.config/fish/config.fish` | your shell |
 
 Example `user.lua`:
@@ -207,6 +230,7 @@ from the configuration itself, so it is always correct.
 
 | Desktop | |
 |---|---|
+| Super+S | Settings |
 | Super+M | desktop mode (cosy / focus / game / glass) |
 | Super+T | theme |
 | Super+W / Super+Shift+W | next / choose wallpaper |

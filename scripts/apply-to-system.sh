@@ -42,13 +42,14 @@ SYSTEM_PATHS=(
     usr/local/bin/simos-layout usr/local/bin/simos-lock usr/local/bin/simos-memory
     usr/local/bin/simos-menu usr/local/bin/simos-mode usr/local/bin/simos-nightlight
     usr/local/bin/simos-notifications usr/local/bin/simos-osd usr/local/bin/simos-powermenu
-    usr/local/bin/simos-quick
+    usr/local/bin/simos-quick usr/local/bin/simos-settings
     usr/local/bin/simos-prayer usr/local/bin/simos-screenshot usr/local/bin/simos-session
     usr/local/bin/simos-theme usr/local/bin/simos-update usr/local/bin/simos-wallpaper
     usr/local/bin/simos-welcome usr/local/bin/simos-wifi
     # Files, not the directory: a local build stages calamares-compat/ there.
     usr/lib/simulationos/common.sh usr/lib/simulationos/setup-root
     usr/lib/simulationos/charge-limit-setup usr/lib/simulationos/gpu-fallback
+    usr/lib/simulationos/settings usr/share/applications/simulationos-settings.desktop
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
     usr/share/pixmaps/simulationos.svg
@@ -191,7 +192,7 @@ install_files() {
     # Modes as profiledef.sh sets them in the ISO.
     chmod 755 "$r"/usr/local/bin/simos-* "$r"/usr/lib/simulationos/setup-root \
               "$r"/usr/lib/simulationos/charge-limit-setup "$r"/usr/lib/simulationos/gpu-fallback
-    chmod 644 "$r"/usr/lib/simulationos/common.sh
+    chmod 644 "$r"/usr/lib/simulationos/common.sh "$r"/usr/lib/simulationos/settings/*.py
     chmod 600 "$r"/etc/default/useradd
     echo "$bak" > "$r/var/backups/simulationos/latest"
 }
