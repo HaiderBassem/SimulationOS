@@ -121,14 +121,15 @@ user's (never overwritten). Mixed files are a defect.
 
 | Layer | What | Where |
 |---|---|---|
+| Unit | Simulation Core readers and health checks, calculator, island, on generated `/proc` and `/sys` trees | `tests/`; CI *Static validation* |
 | Static | profile, packages, permissions, every bar module has a section, GRUB theme slices, installer and apply script agree, shell and Python syntax, doc links | `scripts/validate-profile.sh`, `scripts/check-doc-links.py`; CI *Static validation* |
 | Build | the ISO builds | CI *Build ISO* |
 | Boot | the ISO boots in QEMU (UEFI) | CI *Boot test* |
 | Live desktop | the session reaches the desktop; no config errors or deprecations; overview and search open and close | `scripts/live-health.sh`; CI *Runtime acceptance* |
 | Install | Calamares installs to a disk and the installed system boots to the desktop | `scripts/install-test.py`; CI *Runtime acceptance* |
 
-What is missing: unit tests for the Python modules, tests of the user-facing
-commands' behaviour, multi-monitor tests, suspend/resume tests, and any
+What is missing: unit tests for search, the overview and Settings (they
+import GTK at load time), tests of the shell commands' behaviour, multi-monitor tests, suspend/resume tests, and any
 hardware beyond the reference laptop and QEMU. See the roadmap.
 
 ## 7. Tested hardware

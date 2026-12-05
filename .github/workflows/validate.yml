@@ -34,6 +34,10 @@ jobs:
       - name: Validate profile
         run: ./scripts/validate-profile.sh
 
+      - name: Unit tests (Simulation Core, calculator, island)
+        # tests/ runs against generated /proc and /sys trees, not this runner.
+        run: cd tests && python3 -W error::ResourceWarning -m unittest -v
+
       - name: Shell syntax
         run: |
           fail=0

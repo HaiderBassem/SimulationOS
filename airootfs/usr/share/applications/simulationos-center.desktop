@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Command Center
+GenericName=System Monitor
+Comment=Is the computer coping? Processor, memory, storage, battery and the apps using them
+Exec=/usr/local/bin/simos-center
+TryExec=/usr/local/bin/simos-center
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;GTK;
+Keywords=task manager;activity monitor;processes;cpu;memory;ram;slow;performance;health;temperature;battery;
+StartupNotify=true
+StartupWMClass=os.simulation.CommandCenter

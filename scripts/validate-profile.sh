@@ -783,7 +783,7 @@ for s in $SCRIPTS; do
     [ -x "$s" ] || err "$s has a shebang but is not executable"
 done
 # Shared Python modules (calc.py, layer_ui.py) are imported, not run.
-for s in airootfs/usr/lib/simulationos/*.py; do
+for s in airootfs/usr/lib/simulationos/*.py airootfs/usr/lib/simulationos/simos/*.py; do
     [ -f "$s" ] && command -v python3 >/dev/null 2>&1 || continue
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$s" 2>/dev/null \
         || err "Python syntax error in $s"

@@ -51,7 +51,8 @@ SYSTEM_PATHS=(
     usr/lib/simulationos/common.sh usr/lib/simulationos/setup-root
     usr/lib/simulationos/charge-limit-setup usr/lib/simulationos/gpu-fallback
     usr/lib/simulationos/settings usr/share/applications/simulationos-settings.desktop
-    usr/lib/simulationos/calc.py usr/lib/simulationos/layer_ui.py
+    usr/lib/simulationos/calc.py usr/lib/simulationos/layer_ui.py usr/lib/simulationos/simos
+    usr/local/bin/simos usr/local/bin/simos-center usr/share/applications/simulationos-center.desktop
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
     usr/share/pixmaps/simulationos.svg
@@ -193,9 +194,10 @@ install_files() {
         fi
     done
     # Modes as profiledef.sh sets them in the ISO.
-    chmod 755 "$r"/usr/local/bin/simos-* "$r"/usr/lib/simulationos/setup-root \
+    chmod 755 "$r"/usr/local/bin/simos "$r"/usr/local/bin/simos-* "$r"/usr/lib/simulationos/setup-root \
               "$r"/usr/lib/simulationos/charge-limit-setup "$r"/usr/lib/simulationos/gpu-fallback
-    chmod 644 "$r"/usr/lib/simulationos/common.sh "$r"/usr/lib/simulationos/settings/*.py
+    chmod 644 "$r"/usr/lib/simulationos/common.sh "$r"/usr/lib/simulationos/settings/*.py \
+              "$r"/usr/lib/simulationos/*.py "$r"/usr/lib/simulationos/simos/*.py
     chmod 600 "$r"/etc/default/useradd
     echo "$bak" > "$r/var/backups/simulationos/latest"
 }

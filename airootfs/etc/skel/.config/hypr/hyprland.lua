@@ -254,7 +254,7 @@ bind(S .. "B",      run("simos-bluetooth"),        "Bluetooth devices")
 bind(S .. "T",      run("simos-theme pick"),       "Theme: colours, match the wallpaper")
 bind(S .. "I",      run("simos-notifications"),    "Notification center: notifications, quick settings")
 bind(SS .. "I",     run("simos-notifications clear"), "Dismiss every notification")
-bind("CTRL + SHIFT + Escape", run("simos-memory close"), "Close an app (memory used per app)")
+bind("CTRL + SHIFT + Escape", run("simos-center"), "Command center: is the computer coping, which apps use it")
 
 -- Capture
 bind("Print",             run("simos-screenshot full"),   "Screenshot: whole screen")
@@ -334,6 +334,15 @@ hl.window_rule({
     float  = true,
     center = true,
     size   = { 1040, 740 },
+})
+
+-- Command center (Ctrl+Shift+Esc): floating, like Settings.
+hl.window_rule({
+    name   = "command-center",
+    match  = { class = "^(os\\.simulation\\.CommandCenter)$" },
+    float  = true,
+    center = true,
+    size   = { 760, 820 },
 })
 
 -- Clipboard history (CopyQ, Super+C): a floating panel, not a tiled window.

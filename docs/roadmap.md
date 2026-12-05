@@ -41,16 +41,16 @@ behaviour).
 | Capability | Phase | Maturity | Issue |
 |---|---|---|---|
 | Discovery: system map, baseline, research | 1 | Done | [system-map.md](system-map.md), [research](research/desktop-features.md) |
-| Simulation Core (`simos` library and CLI) | 2 | Designed | #25 |
+| Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Designed | #26 |
 | `simos.conf` schema | 2 | Designed | #27 |
-| Unit tests in CI | 2 | Designed | #28 |
+| Unit tests in CI | 2 | Integration Tested (32 tests, `validate.yml`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
-| Command center | 3 | Designed | #29 |
+| Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
 | Appearance studio (Settings → Appearance exists) | 3 | Implemented; preview and undo designed | #31 |
 | Workspaces: named, saved, restored | 3 | Designed | #32 |
-| Diagnostics with evidence (`simos-doctor` exists) | 4 | Implemented (doctor); findings model designed | #33 |
+| Diagnostics with evidence (`simos-doctor` exists) | 4 | Findings model implemented (`simos health`: pressure, disk, temperature, battery, failed units); network and crash checks to come | #33 |
 | System snapshots | 4 | Designed, **needs decision** ([ADR 0023](adr/0023-system-snapshots.md)) | #8 |
 | Package undo on any filesystem (`simos-update undo`) | 4 | Production Ready | — |
 | What changed? | 4 | Designed | #34 |

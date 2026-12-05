@@ -20,6 +20,7 @@ people who change SimulationOS. To *use* it, see [install.md](install.md) and
 ```bash
 git clone https://github.com/HaiderBassem/SimulationOS && cd SimulationOS
 ./scripts/validate-profile.sh     # seconds, runs anywhere
+(cd tests && python3 -m unittest) # unit tests, a fraction of a second
 ./build.sh                        # the ISO, natively on Arch or in a container
 ./scripts/test-iso.sh             # boot it in QEMU
 ```
@@ -204,6 +205,18 @@ binaries nobody ships, developer-specific paths, dangling systemd symlinks,
 missing Calamares module configs, a `deloop` script that stopped removing the
 archiso initramfs hook, shell syntax errors, and more.
 
+### Unit tests
+
+```bash
+cd tests && python3 -m unittest -v
+```
+
+`tests/` covers Simulation Core ([docs/core.md](core.md)), the calculator and
+the island. The readers run against generated `/proc` and `/sys` trees (a
+battery of each kind, a sleeping NVIDIA card, a process tree), never the
+machine you run them on, so they pass the same way in CI. A new module comes
+with its tests, including a machine that lacks the hardware or tool.
+
 ### Build
 
 ```bash
@@ -376,11 +389,11 @@ only if it passes again on the tagged commit:
 
 | Level | Workflow | What it proves |
 |---|---|---|
-| L1 | `validate.yml` | The profile is consistent: every command the desktop starts is shipped, boot entries name the shipped kernel, permissions, installer order, no personal paths, shell/Python/YAML/JSON syntax, ShellCheck, actionlint. The validator must also *reject* injected regressions. |
+| L1 | `validate.yml` | Unit tests pass. The profile is consistent: every command the desktop starts is shipped, boot entries name the shipped kernel, permissions, installer order, no personal paths, shell/Python/YAML/JSON syntax, ShellCheck, actionlint. The validator must also *reject* injected regressions. |
 | L2 | `iso.yml` | The ISO builds from scratch in a clean Arch container. |
 | L3 | `iso.yml` | The artefact contains the right kernel, both bootloaders, branded menus and the installer's source image. |
 | L4 | `boot.yml` | The ISO boots in QEMU with UEFI **and** BIOS firmware. |
-| L4b | `acceptance.yml` | The live desktop is healthy (SDDM, Hyprland without config errors, network, sound, portals, installer loads); the image contracts hold (de-live, initramfs, Hyprland verifier). |
+| L4b | `acceptance.yml` | The live desktop is healthy (SDDM, Hyprland without config errors or deprecations, network, sound, portals, installer loads; Simulation Core reports the real machine; search, overview and the command center open); the image contracts hold (de-live, initramfs, Hyprland verifier). |
 | L5 | `acceptance.yml` | The graphical installer is driven like a person would (keyboard, mouse, OCR), installs to a blank disk, and the installed disk then boots **on its own**, twice, to a logged-in desktop. Screenshots of every step are kept as evidence. |
 
 Also on every pull request: CodeQL security analysis of the Python tools and
