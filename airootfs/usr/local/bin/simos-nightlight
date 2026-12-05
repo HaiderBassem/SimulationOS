@@ -19,9 +19,16 @@ ensure() {
     setsid -f hyprsunset >/dev/null 2>&1; sleep 0.4
 }
 
-is_on() {  # current state from the daemon, falling back to our own flag
-    local p; p="$(hyprctl hyprsunset temperature 2>/dev/null)"
-    case "$p" in ''|*[!0-9]*) [ "$(cat "$flag" 2>/dev/null)" = on ] ;; *) [ "$p" -lt 6000 ] ;; esac
+is_on() {
+    # Our own flag once it has been switched by hand: hyprsunset keeps
+    # reporting the last temperature after "identity", so it cannot tell.
+    case "$(cat "$flag" 2>/dev/null)" in on) return 0 ;; off) return 1 ;; esac
+    # On the schedule: the active profile says.
+    local prof; prof="$(hyprctl hyprsunset profile 2>/dev/null)"
+    grep -q '^Identity: true' <<<"$prof" && return 1
+    local t; t="$(sed -n 's/^Temperature: *//p' <<<"$prof")"
+    case "$t" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$t" -lt 6000 ]
 }
 
 on()  { ensure; hyprctl hyprsunset temperature "$temp" >/dev/null; echo on > "$flag"

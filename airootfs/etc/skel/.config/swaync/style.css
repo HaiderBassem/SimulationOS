@@ -10,7 +10,9 @@
 .notification-row { outline: none; background: transparent; }
 .notification-row:focus, .notification-row:hover { background: transparent; }
 
-.notification-background { padding: 6px 10px; }
+.notification-background,
+.notification-background.critical,
+.notification-background:hover { padding: 6px 10px; background: transparent; box-shadow: none; }
 
 .notification {
   background: rgba(13, 22, 38, 0.95);
@@ -20,7 +22,7 @@
   padding: 0;
 }
 .notification.low      { border-color: rgba(93, 112, 140, 0.5); }
-.notification.critical { border-color: #f38ba8; }
+.notification.critical { border-color: #f38ba8; background: #1a2740; }
 
 .notification-default-action,
 .notification-action > button {

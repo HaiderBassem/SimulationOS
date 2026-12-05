@@ -15,6 +15,14 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 - **A tidier bar** — the window title, media, brightness and the separate
   toggles moved into the notification center; one place for each function.
   CPU, memory and temperature open the system monitor.
+- **Light mode** — every theme now comes in light and dark: one tile in the
+  notification center (or Super+T → Appearance) recolours the bar, panel,
+  menus, terminal and lock screen, and switches GTK/Qt apps too.
+
+### Fixed
+- **Night light could not be switched** after turning it off once:
+  hyprsunset keeps reporting the warm temperature, so the toggle always
+  tried to turn it off again.
 
 ## [2026.12.05]
 

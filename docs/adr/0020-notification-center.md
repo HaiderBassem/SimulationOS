@@ -19,8 +19,8 @@ dismissed, Do Not Disturb, the most used toggles and sliders, and media.
 - the bell in the bar shows the count and Do Not Disturb; click (or Super+I)
   opens the panel, Super+Shift+I dismisses everything;
 - the panel holds quick settings (`simos-quick`: Wi-Fi, Bluetooth, night
-  light, stay awake, power saver; screenshot, record, settings), volume (per
-  app) and brightness sliders, media, Do Not Disturb and the notifications;
+  light, light mode, stay awake, power saver; screenshot, record, settings),
+  volume (per app) and brightness sliders, media, Do Not Disturb and the notifications;
 - the bar keeps state plus each icon's main action, and loses the duplicates
   (window title, media, brightness, the three toggles, the separate DND icon);
 - key OSDs (`simos_osd`) stay transient: they replace each other, show during

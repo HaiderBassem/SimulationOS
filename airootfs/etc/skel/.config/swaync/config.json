@@ -35,24 +35,20 @@
     "on-screen-display": { "app-name": "^SimulationOS-OSD$", "state": "transient" }
   },
 
-  "widgets": ["buttons-grid", "volume", "slider#brightness", "mpris", "title", "dnd", "notifications"],
+  "widgets": ["buttons-grid", "volume", "backlight", "mpris", "title", "dnd", "notifications"],
 
   "widget-config": {
     "title": { "text": "Notifications", "clear-all-button": true, "button-text": "Clear all" },
     "dnd": { "text": "Do Not Disturb" },
     "mpris": { "show-album-art": "when-available", "autohide": true },
     "volume": { "label": "󰕾", "show-per-app": true, "show-per-app-icon": true, "expand-per-app": false },
-    "slider#brightness": {
-      "label": "󰃠",
-      "cmd_getter": "simos-quick brightness",
-      "cmd_setter": "simos-quick brightness $value",
-      "min": 0, "max": 100, "min_limit": 1
-    },
+    "backlight": { "label": "󰃠", "device": "intel_backlight", "subsystem": "backlight", "min": 1 },
     "buttons-grid": {
-      "buttons-per-row": 4,
+      "buttons-per-row": 3,
       "actions": [
         { "label": "󰖩\nWi-Fi", "type": "toggle", "command": "simos-quick wifi",       "update-command": "simos-quick wifi state" },
         { "label": "󰂯\nBluetooth", "type": "toggle", "command": "simos-quick bluetooth",  "update-command": "simos-quick bluetooth state" },
+        { "label": "󰖨\nLight mode", "type": "toggle", "command": "simos-quick light",     "update-command": "simos-quick light state" },
         { "label": "󰖔\nNight light", "type": "toggle", "command": "simos-quick nightlight", "update-command": "simos-quick nightlight state" },
         { "label": "󰅶\nStay awake", "type": "toggle", "command": "simos-quick awake",      "update-command": "simos-quick awake state" },
         { "label": "󰌪\nPower saver", "type": "toggle", "command": "simos-quick saver",      "update-command": "simos-quick saver state" },

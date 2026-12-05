@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# SimulationOS quick settings: the toggles and the brightness slider of the
-# notification center (swaync, the bell in the bar or Super+I).
+# SimulationOS quick settings: the toggles of the notification center
+# (swaync, the bell in the bar or Super+I).
 #
 #   simos-quick NAME state          print true or false
 #   simos-quick NAME on|off|toggle
 #   simos-quick NAME                swaync's toggle: sets the state it passes
 #                                   in SWAYNC_TOGGLE_STATE (toggles without it)
-#   simos-quick brightness [PERCENT]  print or set the screen brightness
 #
-# NAME: wifi bluetooth nightlight awake saver
+# NAME: wifi bluetooth nightlight awake saver light
 set -u
 . /usr/lib/simulationos/common.sh || { echo "${0##*/}: /usr/lib/simulationos/common.sh is missing" >&2; exit 1; }
 
@@ -21,6 +20,7 @@ state() {
         nightlight) simos-nightlight status 2>/dev/null | grep -q '"class":"on"' ;;
         awake)      [ -f "$awake_pid" ] && kill -0 "$(cat "$awake_pid")" 2>/dev/null ;;
         saver)      [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ] ;;
+        light)      [ "$(simos-theme appearance state 2>/dev/null)" = true ] ;;
         *)          return 2 ;;
     esac
 }
@@ -54,21 +54,17 @@ set_state() {  # NAME on|off
         saver)
             if [ "$want" = on ]; then powerprofilesctl set power-saver; simos_osd saver battery-profile-powersave "Power saver on"
             else powerprofilesctl set balanced; simos_osd saver battery-profile-balanced "Power saver off"; fi ;;
+        light)
+            # simos-theme recolours the bar, this panel, menus, terminal and
+            # lock screen, and tells GTK/Qt apps; it shows its own OSD.
+            [ "$want" = on ] && simos-theme appearance light || simos-theme appearance dark ;;
     esac
 }
 
 name="${1:-}"
 case "$name" in
-    brightness)
-        if [ -n "${2:-}" ]; then
-            v="${2%%.*}"; [ "$v" -ge 1 ] 2>/dev/null || v=1
-            brightnessctl -q set "$v%"
-        else
-            brightnessctl -m 2>/dev/null | awk -F, '{ gsub(/%/, "", $4); print $4 + 0 }'
-        fi
-        exit 0 ;;
-    wifi|bluetooth|nightlight|awake|saver) ;;
-    *) sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    wifi|bluetooth|nightlight|awake|saver|light) ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
 
 case "${2:-}" in

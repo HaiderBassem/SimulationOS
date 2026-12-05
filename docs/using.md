@@ -60,8 +60,8 @@ have something to say.
 The bell (or **Super+I**) opens one panel for everything you would otherwise
 hunt for, like the quick settings of GNOME, macOS or Windows:
 
-- **Quick settings:** Wi-Fi, Bluetooth, night light, stay awake, power saver,
-  screenshot, screen recording and the settings menu.
+- **Quick settings:** Wi-Fi, Bluetooth, light mode, night light, stay awake,
+  power saver, screenshot, screen recording and the settings menu.
 - **Volume** (also per app) and **brightness** sliders, and the music that is
   playing.
 - **Notifications:** every notification stays here until you dismiss it.
@@ -85,6 +85,7 @@ Disturb is on.
 | Record the screen | **Super+Shift+R** to start and stop. Saved in ~/Videos/Recordings. |
 | Change the wallpaper | **Super+W** (next), **Super+Shift+W** (choose) |
 | Change the colours | **Super+T**; "Match the wallpaper" derives a theme from it |
+| Light or dark | *Light mode* in the notification center, or Super+T → *Appearance*; every theme has both |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
