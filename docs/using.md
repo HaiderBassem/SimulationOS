@@ -4,7 +4,7 @@ Everything here is also on the desktop: **Super+/** shows every shortcut
 (searchable), and **Super+A** is the menu for settings and actions. *Super* is
 the Windows key.
 
-- [The ten shortcuts to learn first](#the-ten-shortcuts-to-learn-first)
+- [The shortcuts to learn first](#the-shortcuts-to-learn-first)
 - [The top bar](#the-top-bar)
 - [Everyday tasks](#everyday-tasks)
 - [Installing apps](#installing-apps)
