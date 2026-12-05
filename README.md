@@ -18,7 +18,7 @@ Arch Linux underneath, Hyprland on top, and every detail in between already set 
 [Discussions](https://github.com/HaiderBassem/SimulationOS/discussions) ·
 [Roadmap](https://github.com/users/HaiderBassem/projects/4)
 
-<!-- SCREENSHOT -->
+<img src="docs/images/screenshot-desktop.png" width="860" alt="The SimulationOS desktop: a dark top bar with workspaces, clock and system status over a night-sky wallpaper">
 
 </div>
 
@@ -42,6 +42,21 @@ Arch Linux underneath, Hyprland on top, and every detail in between already set 
   without their NVIDIA driver, and one-command undo.
 - **Friendly.** A short welcome at first login, every shortcut one keypress
   away (Super+/), and `simos-doctor` to diagnose problems and say how to fix them.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/images/screenshot-launcher.png" alt="The app launcher, searching for the installer"></td>
+<td width="33%"><img src="docs/images/screenshot-installer.png" alt="The installer's partitioning step: erase the disk or partition manually"></td>
+<td width="33%"><img src="docs/images/screenshot-first-login.png" alt="First login on the installed system: a terminal and the welcome dialog offering to set up the desktop"></td>
+</tr>
+<tr>
+<td align="center"><sub>Super+D finds any app</sub></td>
+<td align="center"><sub>A guided installer, from the live desktop</sub></td>
+<td align="center"><sub>First login: a one-minute welcome</sub></td>
+</tr>
+</table>
+
+<sub>Screenshots are taken automatically by CI while it installs SimulationOS in a virtual machine.</sub>
 
 ## Install
 
