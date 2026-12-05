@@ -1,7 +1,7 @@
 """-h and --help on every simos-* command: print what it does, run nothing else.
 
 Each command runs with nothing on PATH but sed (the shell handlers need it),
-no display, no D-Bus and an unreadable HOME, so any command that does more
+no display, no D-Bus, no GTK and an unreadable HOME, so any command that does more
 than print its help fails here instead of acting on someone's desktop.
 """
 import glob
@@ -27,13 +27,18 @@ class Help(unittest.TestCase):
     def setUpClass(cls):
         cls.path = tempfile.mkdtemp(prefix="simos-help-test-")
         os.symlink(shutil.which("sed"), os.path.join(cls.path, "sed"))
+        # A gi that cannot be imported: help must not need GTK, so a machine
+        # with GTK installed tests the same thing as CI, which has none.
+        os.makedirs(os.path.join(cls.path, "nogtk", "gi"))
+        with open(os.path.join(cls.path, "nogtk", "gi", "__init__.py"), "w") as f:
+            f.write('raise ImportError("help must not import GTK")\n')
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.path, True)
 
     def run_help(self, cmd, flag):
-        env = {"PATH": self.path, "HOME": "/nonexistent", "PYTHONPATH": LIB, "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {"PATH": self.path, "HOME": "/nonexistent", "PYTHONPATH": os.path.join(self.path, "nogtk") + os.pathsep + LIB, "PYTHONDONTWRITEBYTECODE": "1"}
         return subprocess.run([interpreter(cmd), cmd, flag], env=env, capture_output=True, text=True, timeout=20)
 
     def test_every_command_explains_itself_and_does_nothing_else(self):

@@ -27,6 +27,12 @@ import threading
 import unicodedata
 import urllib.parse
 
+# Before prepare() (which may re-exec with layer-shell preloaded) and before
+# GTK: asking for help must not need a display or restart the process.
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    sys.exit(0)
+
 LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos")
 sys.path.insert(0, LIB)
 from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
@@ -629,9 +635,6 @@ def top(results, n):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
-        print(__doc__)
-        return 0
     if toggle("search"):        # open again = close
         return 0
     app = Search(" ".join(sys.argv[1:]))
