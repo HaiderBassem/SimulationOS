@@ -55,10 +55,10 @@ f="$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}
 n="$(journalctl -b -p err --no-pager -q 2>/dev/null | wc -l)"
 [ "$n" -lt 100 ] && ok "$n errors in this boot's log" || warn "$n errors in this boot's log" "journalctl -b -p err"
 if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then ok "Clock synchronised"
-else warn "Clock is not synchronised" "sudo timedatectl set-ntp true"; fi
+else warn "Clock is not synchronised" "pkexec simos-admin enable-time-sync"; fi
 if [ "$(lsblk -dno ROTA 2>/dev/null | grep -c 0)" -gt 0 ]; then
     systemctl is-enabled fstrim.timer >/dev/null 2>&1 && ok "SSD trim scheduled" \
-        || warn "SSD trim (fstrim.timer) is off: SSD slows down over time" "sudo systemctl enable --now fstrim.timer"
+        || warn "SSD trim (fstrim.timer) is off: SSD slows down over time" "pkexec simos-admin enable-trim"
 fi
 
 # ─────────────────────────────────────────────────────────────────── audio
@@ -157,7 +157,7 @@ done < <(df --output=pcent,target -x tmpfs -x devtmpfs -x efivarfs -x overlay 2>
 [ "$(awk 'NR > 1' /proc/swaps | wc -l)" -gt 0 ] && ok "Swap/zram active" \
     || warn "No swap or zram: the system can freeze when memory runs out" "sudo pacman -S zram-generator  # then see /usr/share/doc/zram-generator"
 c="$(du -sm /var/cache/pacman/pkg 2>/dev/null | cut -f1)"
-[ "${c:-0}" -lt 3000 ] && ok "Package cache ${c:-0} MB" || warn "Package cache is ${c} MB" "sudo paccache -rk3   # keeps 3 versions for simos-update undo"
+[ "${c:-0}" -lt 3000 ] && ok "Package cache ${c:-0} MB" || warn "Package cache is ${c} MB" "pkexec simos-admin clean-package-cache 3   # keeps 3 versions for simos-update undo"
 o="$(pacman -Qdtq 2>/dev/null | wc -l)"
 [ "$o" -eq 0 ] && ok "No orphaned packages" || info "$o orphaned packages (review: pacman -Qdt)"
 

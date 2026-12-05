@@ -14,6 +14,7 @@ import subprocess
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
+from . import admin
 from .system import Snapshot
 
 # Confidence
@@ -127,7 +128,7 @@ def check_disks(s: Snapshot) -> List[Finding]:
         actions = [Action("See what uses the space", ["kitty", "--hold", "-e", "dust", "-x", d.mount],
                           "only shows sizes; you choose what to delete")]
         if d.mount == "/":
-            actions.append(Action("Clear old package downloads", ["kitty", "-e", "sudo", "paccache", "-rk1"],
+            actions.append(Action("Clear old package downloads", admin.command("clean-package-cache", "1"),
                                   "keeps one previous version of each package (enough for one undo)",
                                   needs_admin=True))
         out.append(Finding(f"disk-full:{d.mount}", sev, title,
@@ -179,8 +180,7 @@ def failed_units(run=subprocess.run) -> List[Finding]:
                                                                 "-n", "50", "--no-pager"], "only shows the log"),
                                         Action("Restart it",
                                                ["systemctl", "--user", "restart", name] if scope else
-                                               # root, in a visible terminal, until simos-admin (#26)
-                                               ["kitty", "--hold", "-e", "sudo", "systemctl", "restart", name],
+                                               admin.command("restart-unit", name),
                                                "starts the service again", needs_admin=not scope)]))
     return out
 

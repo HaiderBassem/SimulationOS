@@ -1,0 +1,70 @@
+#!/usr/bin/python3 -I
+"""simos-admin VERB [ARGS] - the one way the SimulationOS desktop acts as root.
+
+Run it through pkexec (the desktop does: simos.admin.command()). Each verb has
+its own polkit action, so the password dialog says what will happen. Verbs and
+their argument rules live in /usr/lib/simulationos/simos/admin.py; this file
+only checks who is calling, logs, and runs the validated plan without a shell.
+
+Verbs:
+  restart-unit UNIT            restart a system service that has failed
+  clean-package-cache KEEP     paccache -r -k KEEP (1-5)
+  enable-trim                  systemctl enable --now fstrim.timer
+  enable-time-sync             timedatectl set-ntp true
+
+Exit status: 0 done, 1 the command failed, 2 refused, 3 not available.
+Every call is logged to the journal as simos-admin.
+"""
+import os
+import subprocess
+import sys
+import syslog
+
+# A fixed, root-owned location; never a path derived from the environment.
+sys.path.insert(0, "/usr/lib/simulationos")
+from simos import admin  # noqa: E402
+
+SAFE_ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8"}
+
+
+def caller():
+    for var in ("PKEXEC_UID", "SUDO_UID"):
+        if os.environ.get(var, "").isdigit():
+            return f"uid {os.environ[var]}"
+    return "uid 0"
+
+
+def main(argv):
+    syslog.openlog("simos-admin", 0, syslog.LOG_AUTHPRIV)
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if os.geteuid() != 0:
+        print("simos-admin runs as root: pkexec simos-admin " + " ".join(argv), file=sys.stderr)
+        return 2
+    who = caller()
+    try:
+        p = admin.plan(argv)
+    except admin.Refused as e:
+        # The verb is logged only if it is a known one: arbitrary input is not
+        # written to the journal.
+        verb = argv[0] if argv and argv[0] in admin.VERBS else "?"
+        syslog.syslog(syslog.LOG_WARNING, f"refused {verb} for {who}: {e}")
+        print(f"simos-admin: refused: {e}", file=sys.stderr)
+        return 2
+    syslog.syslog(syslog.LOG_NOTICE, f"{p.verb} {' '.join(p.args)} for {who}: {p.summary}".replace("  ", " "))
+    for cmd in p.commands:
+        if not os.access(cmd[0], os.X_OK):
+            syslog.syslog(syslog.LOG_WARNING, f"{p.verb}: {cmd[0]} is not installed")
+            print(f"simos-admin: {cmd[0]} is not installed", file=sys.stderr)
+            return 3
+        r = subprocess.run(cmd, env=SAFE_ENV, cwd="/", stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            syslog.syslog(syslog.LOG_ERR, f"{p.verb} failed: {os.path.basename(cmd[0])} exited {r.returncode}")
+            return 1
+    syslog.syslog(syslog.LOG_NOTICE, f"{p.verb} done")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

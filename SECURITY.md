@@ -45,6 +45,16 @@ please report where you got it.
 - The live medium leaking into the installed system (autologin, passwordless
   sudo or root, permissive polkit).
 
+## The root boundary
+
+The desktop runs as you. The one way it acts as root is `simos-admin`,
+through polkit: an allow-list of verbs, each with its own polkit action and
+password dialog, every argument validated before anything runs, no shell,
+every call in the journal (`journalctl -t simos-admin`). Details and the
+list of verbs: [docs/core.md](docs/core.md#privilege-simos-admin). A way to
+make `simos-admin` do anything its verb does not describe is a vulnerability;
+please report it as above.
+
 ## Out of scope
 
 Vulnerabilities in upstream packages (the kernel, Hyprland, Firefox, ...)
