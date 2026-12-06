@@ -80,6 +80,10 @@ linux-cachyos
 linux-cachyos-nvidia-open
 linux-firmware
 linux-firmware-marvell
+# Firmware updates (BIOS/UEFI, SSDs, docks) from the LVFS, offered by
+# simos-update. passim, its local-network cache, is masked
+# (/etc/systemd/system/passim.service -> /dev/null): nothing is shared.
+fwupd
 sof-firmware
 amd-ucode
 intel-ucode

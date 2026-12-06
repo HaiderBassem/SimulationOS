@@ -84,6 +84,7 @@ SYSTEM_PATHS=(
     etc/systemd/zram-generator.conf
     etc/systemd/system/simulationos-charge-limit.service
     etc/systemd/system/simulationos-gpu-fallback.service
+    etc/systemd/system/passim.service
     etc/systemd/system/nvidia-suspend.service.d
     etc/systemd/system/nvidia-resume.service.d
     etc/systemd/system/nvidia-hibernate.service.d
@@ -215,7 +216,9 @@ install_files() {
             cp -R --no-preserve=ownership "$A/$p/." "$r/$p/"
         else
             # --remove-destination: /etc/os-release may be a symlink into /usr/lib.
-            cp --no-preserve=ownership --remove-destination "$A/$p" "$r/$p"
+            # -P: a symlink is copied as a symlink (a unit masked with -> /dev/null
+            # must stay a mask, not become an empty file).
+            cp -P --no-preserve=ownership --remove-destination "$A/$p" "$r/$p"
         fi
     done
     # Modes as profiledef.sh sets them in the ISO.

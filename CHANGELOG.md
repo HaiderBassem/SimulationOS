@@ -33,6 +33,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   checks the damage is gone and `/home` intact. ext4 stays available and
   existing installs are not converted. Snapshots are not a backup: they are
   on the same disk.
+- **Firmware updates in the same step as the system's**: `simos-update`
+  (the bar's update icon) checks the BIOS/UEFI, SSD and dock firmware their
+  makers publish on the LVFS, shows what it found and installs it only after
+  you say yes. fwupd's local-network sharing (passim) is masked. After an
+  update on a Btrfs install it names the snapshot taken before it.
 - **Super+Shift+B** (or the keyboard's browser key) opens the web browser:
   your default, Firefox to start with. Before, the only way to start it
   was to type its name in Search.

@@ -153,6 +153,12 @@ The bar shows an icon when updates are waiting; click it (or run
 - shows Arch news first when an update needs a manual step;
 - refuses to update the kernel without its NVIDIA driver (which would leave you
   without graphics after the restart);
+- on a Btrfs install, names the snapshot taken just before the packages
+  changed, so going back is one command (`simos snapshots restore N`);
+- then checks the firmware (BIOS/UEFI, SSD, dock, ... published on the
+  [LVFS](https://fwupd.org) by their makers) and installs an update only after
+  you say yes. Nothing about your machine is sent, and nothing is shared on
+  your network;
 - tells you when a restart is needed.
 
 Something broke after an update? `simos-update undo` puts the previous package
