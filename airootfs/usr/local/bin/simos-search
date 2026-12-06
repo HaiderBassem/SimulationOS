@@ -35,7 +35,7 @@ if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
 
 LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos")
 sys.path.insert(0, LIB)
-from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
+from layer_ui import forget, on_sigterm, palette, prepare, release, rgba, toggle  # noqa: E402
 
 prepare()
 
@@ -438,6 +438,7 @@ class Search(Gtk.Application):
             self.entry.set_position(-1)
         self.refresh()
         win.present()
+        release(win)
         self.entry.grab_focus()
 
     def screen_height(self):

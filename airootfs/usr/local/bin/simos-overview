@@ -26,7 +26,7 @@ if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
 
 # /usr/local/bin/../../lib = /usr/lib (and the same inside the repo)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
-from layer_ui import forget, on_sigterm, palette, prepare, rgba, toggle  # noqa: E402
+from layer_ui import forget, on_sigterm, palette, prepare, release, rgba, toggle  # noqa: E402
 
 prepare()
 
@@ -249,6 +249,7 @@ class Overview(Gtk.Application):
         self.fill_strip()
         self.fill_windows()
         win.present()
+        release(win)
         first = self.flow.get_child_at_index(0)
         if first:
             self.flow.select_child(first)
