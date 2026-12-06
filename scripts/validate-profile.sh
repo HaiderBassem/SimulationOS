@@ -182,6 +182,15 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# simulationos-deloop refuses an install whose mkinitcpio configuration still
+# mentions archiso; only the live medium's own drop-in may (deloop deletes it).
+for f in airootfs/etc/mkinitcpio.conf.d/*.conf; do
+    [ -f "$f" ] && [ "${f##*/}" != archiso.conf ] || continue
+    if grep -q archiso "$f"; then
+        err "${f#airootfs} mentions 'archiso': simulationos-deloop would fail every installation"
+    else ok; fi
+done
+
 section "packages.x86_64"
 # ---------------------------------------------------------------------------
 DUPES="$(printf '%s\n' "$PKGLIST" | sort | uniq -d)"
