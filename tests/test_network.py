@@ -52,7 +52,9 @@ class FakeNet:
         elif cmd[0] == "ping":
             rc, out = (0, "64 bytes from 192.168.0.1: icmp_seq=1 ttl=64 time=3.42 ms\n") if self.ping else (1, "")
         elif cmd[0] == "getent":
-            rc, out = (0, "95.217.163.246  STREAM archlinux.org\n") if self.lookup else (2, "")
+            ok = self.lookup is True or (isinstance(self.lookup, int) and self.lookup is not False
+                                         and sum(c[0] == "getent" for c in self.calls) > self.lookup)
+            rc, out = (0, "95.217.163.246  STREAM archlinux.org\n") if ok else (2, "")
         elif "connectivity" in cmd:
             out = self.conn + "\n"
         elif cmd[0] == "busctl":
@@ -104,6 +106,11 @@ class Chain(unittest.TestCase):
         self.assertEqual(r.broken, "dns")
         self.assertIn("192.168.0.1", " ".join(r.steps[3].evidence))
         self.assertEqual(n.radar(FakeNet(), NO_DNS).broken, "dns")         # no nameserver at all
+
+    def test_one_dropped_dns_answer_is_not_a_broken_network(self):
+        r = radar(lookup=1)                     # the first lookup fails, the second answers
+        self.assertIsNone(r.broken)
+        self.assertIn("first lookup got no answer", " ".join(r.steps[3].evidence))
 
     def test_captive_portal(self):
         r = radar(conn="portal")

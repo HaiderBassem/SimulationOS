@@ -105,6 +105,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- `simos-doctor` no longer reports a working network as broken when the
+  router drops one DNS answer: the lookup is tried twice before saying so.
+- `simos-doctor` no longer tells you to log out to let the NVIDIA GPU power
+  off when the desktop already runs on the integrated GPU (logging out did
+  not help). Apps opening the NVIDIA GPU at start is a known problem, #76.
+  "Powers off when idle" now says whether it is off right now.
 - Builds that are not releases carry their commit in the name
   (`simulationos-2026.12.06+g1a2b3c4-x86_64.iso`). Before, a build of `main`
   could have exactly the name of a published release with other contents.
