@@ -58,8 +58,37 @@ check "no archiso mkinitcpio configuration" \
     sh -c '! grep -rqs archiso /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d /etc/mkinitcpio.d'
 
 # ----------------------------------------------------------------------- fstab
-check "fstab has a root entry"            grep -Eq '^UUID=[^[:space:]]+[[:space:]]+/[[:space:]]' /etc/fstab
+# Root by UUID, or (encrypted) by the mapper name /etc/crypttab defines.
+check "fstab has a root entry"            grep -Eq '^(UUID=|/dev/mapper/)[^[:space:]]+[[:space:]]+/[[:space:]]' /etc/fstab
 check "fstab is free of live mounts"      sh -c '! grep -Eq "archiso|airootfs|/run/|cowspace|loop" /etc/fstab'
+root_map="$(awk '$2 == "/" && $1 ~ "^/dev/mapper/" { sub("^/dev/mapper/", "", $1); print $1 }' /etc/fstab)"
+# These values reach sh -c below: only names and paths of plain characters.
+if [ -n "$root_map" ] && ! [[ "$root_map" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    bad "fstab names root /dev/mapper/$root_map: not a plain mapper name"; root_map=""
+fi
+[ -z "$root_map" ] || check "encrypted root $root_map is in crypttab" \
+    sh -c "awk '!/^#/ { print \$1 }' /etc/crypttab | grep -qx '$root_map'"
+
+# ------------------------------------------------------------------ encryption
+# An encrypted root: GRUB must unlock it (/boot is inside it), the initramfs
+# must open it, and a key file the kernel is told to use must be in the
+# initramfs, or the passphrase is asked a second time.
+if [ -n "$root_map" ]; then
+    initrd=/boot/initramfs-linux-cachyos.img
+    check "GRUB may unlock encrypted disks"   grep -Eq '^GRUB_ENABLE_CRYPTODISK=y' /etc/default/grub
+    check "grub.cfg unlocks the root"         grep -q 'cryptomount -u' /boot/grub/grub.cfg
+    check "initramfs can open the root"       sh -c "lsinitcpio '$initrd' | grep -Eq '(^|/)(systemd-cryptsetup|cryptsetup)\$'"
+    key="$(sed -n "s/.*rd\.luks\.key=\([^ '\"]*\).*/\1/p" /etc/default/grub | head -1)"
+    if [ -n "$key" ] && ! [[ "$key" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+        bad "rd.luks.key=$key: not a plain absolute path"; key=""
+    fi
+    if [ -n "$key" ]; then
+        check "key file $key is in the initramfs (one passphrase prompt)" \
+            sh -c "lsinitcpio '$initrd' | grep -Eqx '(\./)?${key#/}'"
+        check "the initramfs, holding the key file, is root's only" sh -c "[ \"\$(stat -c %a '$initrd')\" = 600 ]"
+        check "key file $key is root's only"  sh -c "[ \"\$(stat -c %a '$key')\" = 600 ] || [ \"\$(stat -c %a '$key')\" = 400 ]"
+    fi
+fi
 
 # -------------------------------------------------------------------- security
 check "liveuser account absent"           sh -c '! getent passwd liveuser'

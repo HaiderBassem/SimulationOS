@@ -63,7 +63,7 @@ behaviour).
 | Printing (CUPS, driverless, Avahi) | 6 | Integration Tested in a lab (a virtual IPP printer found and printed to); not yet a real printer | #81 |
 | Wi-Fi country from the time zone | 6 | Integration Tested (unit tests; installer step); measured on the reference laptop (Iraq: world domain, no boot error) | #73 |
 | Updates in one step (packages, firmware, the snapshot to go back to) | 6 | Integration Tested (the real script against fakes); firmware not yet on real hardware | #87 |
-| Disk encryption in the installer | 6 | Under Investigation: offered by the installer, never tested; an encrypted VM install test is being added | #59, #7 |
+| Disk encryption in the installer | 6 | Integration Tested in a VM on every CI run (*Erase disk* + Btrfs + UEFI: install, one passphrase prompt in GRUB, restore a snapshot, reboot); not yet on real hardware, nor with *Install alongside* or manual partitioning | #59, #7 |
 | Backups to a USB drive | 6 | Designed, **needs decision** (encryption) | #83 |
 | Event-driven island | 6 | Integration Tested (0 wake-ups at rest, measured; was 4/s) | #40 |
 | Multi-monitor | 6 | Integration Tested in a VM on every CI run (two displays: bar, wallpaper, search, overview, Settings); hot-plug, the lid and mixed scales need real hardware ([checklist](system-map.md#two-displays)) | #41 |

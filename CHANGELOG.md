@@ -147,6 +147,14 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- **"Encrypt system" now installs, and asks for the passphrase once**
+  (#59). The installer offered it, but no encrypted installation had ever
+  been tested: it failed at the last step (the final check expected the
+  root by UUID, while an encrypted root is named by its unlocked device),
+  and the key file that spares the second passphrase prompt was never
+  created. Now: one prompt, in GRUB, before the menu. CI installs and boots
+  an encrypted system on every run. The passphrase is read with a US
+  keyboard layout (see the install guide).
 - **"Turn them on" turned prayer times off** in the first-login setup
   (since v2026.12.06): the step looked for its old wording. Every setup
   question now acts on what was chosen, not on the words shown, and typed

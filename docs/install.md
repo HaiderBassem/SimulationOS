@@ -116,6 +116,14 @@ installer asks, in order:
 4. **Partitions:** where to install.
    - **Erase disk:** use the whole disk for SimulationOS. Everything on it is
      deleted.
+     - **Encrypt system** (optional): the whole system and your files are
+       encrypted with a passphrase you choose. You type it once, when the
+       computer starts, before the boot menu; unlocking takes several
+       seconds. Without the passphrase nobody can read the disk, **you
+       included**: there is no way to recover it, so keep it somewhere safe.
+       The passphrase is read with an **English (US) keyboard layout** at
+       that point, whatever layout you choose: use letters, digits and
+       symbols you can type on a US layout.
    - **Install alongside:** keep Windows (or another system) and give
      SimulationOS part of the disk. See [dual boot](#keeping-windows-dual-boot).
    - **Manual partitioning:** for experts.

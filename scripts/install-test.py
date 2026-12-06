@@ -51,6 +51,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TEST_USER = "simulationtest"
 TEST_PASS = "Sim0S-install-test"
+# SIMOS_TEST_ENCRYPT=1: tick "Encrypt system" in Erase disk mode, and type
+# this passphrase at each prompt of the installed system's boot (#59).
+ENCRYPT = os.environ.get("SIMOS_TEST_ENCRYPT") == "1"
+LUKS_PASS = "Sim0S-disk-test"
 TEST_HOST = "simos-test"
 
 OVMF_CODE = [
@@ -71,7 +75,7 @@ STATUSES = ("VERIFIED", "FAILED", "BLOCKED", "NOT TESTED", "NOT APPLICABLE")
 # The acceptance matrix, in report order. Every key starts as NOT TESTED.
 MATRIX = [
     "Live ISO UEFI boot", "Live graphical.target", "Live SDDM", "Live autologin", "Live Hyprland",
-    "Live Hyprland config", "Installer launcher", "Calamares UI", "Partition", "Mount", "unpackfs",
+    "Live Hyprland config", "Installer launcher", "Calamares UI", "Partition", "Disk encryption", "Mount", "unpackfs",
     "Machine ID", "fstab", "Locale", "Keyboard", "Timezone", "User creation", "removeuser",
     "simulationos-deloop", "Normal mkinitcpio", "GRUB install", "GRUB branding", "NetworkManager enablement",
     "SDDM enablement", "Calamares completion", "Shutdown", "ISO detached", "Installed GRUB boot",
@@ -763,6 +767,15 @@ def phase_install(args, res, outdir, T):
         if not sc.click_text("Erase disk", "installer-partition-click"):
             raise Fail("could not select 'Erase disk'")
         page(["After:", "EFI system"], "installer-partition-erase")
+        if ENCRYPT:
+            if not sc.click_text("Encrypt system", "installer-encrypt-click"):
+                raise Fail("could not tick 'Encrypt system'")
+            time.sleep(1)
+            # From the checkbox, Tab reaches the passphrase, then its confirmation.
+            sc.key("tab"); sc.type(LUKS_PASS)
+            sc.key("tab"); sc.type(LUKS_PASS)
+            time.sleep(2)
+            sc.shot("installer-encrypt-filled")
         layout = sc.text("installer-partition-layout")
         sc.key("alt+n")
         page("What is your name", "installer-users")
@@ -836,18 +849,38 @@ def phase_install(args, res, outdir, T):
 def inspect_target(g, res, T):
     """Mount the freshly installed disk read-only and check each installer job's result."""
     sh = g.sh
+    root = "/dev/vda2"
     rc, out = sh("lsblk -rno FSTYPE /dev/vda2")
+    part_fs = first_line(out) or "?"
+    if part_fs == "crypto_LUKS":
+        # Calamares leaves the volume open after its umount job: use it, or open it.
+        rc, out = sh(f"M=$(lsblk -rno NAME,TYPE /dev/vda2 | awk '$2 == \"crypt\" {{ print $1; exit }}'); "
+                     f"if [ -n \"$M\" ]; then ln -sf \"/dev/mapper/$M\" /dev/mapper/simostest && echo OPENED; else "
+                     f"printf %s '{LUKS_PASS}' | cryptsetup open --key-file - /dev/vda2 simostest && echo OPENED; fi; "
+                     "cryptsetup luksDump /dev/vda2 | grep -E '^(Version|Cipher|PBKDF|Memory):' | sort -u | tr -s ' \t' ' '", T.cmd)
+        if "OPENED" not in (out or ""):
+            res.set("Disk encryption", False, "/dev/vda2 is LUKS but the test passphrase does not open it: " + (out or "")[-200:])
+            res.set("Mount", False, "the encrypted root could not be opened")
+            return
+        root = "/dev/mapper/simostest"
+        luks = " ".join(ln for ln in lines(out) if ln != "OPENED")
+        res.set("Disk encryption", "NOT TESTED", f"installed: /dev/vda2 is LUKS ({luks}); unlocking at boot is checked in the boot phase")
+    elif ENCRYPT:
+        res.set("Disk encryption", False, f"'Encrypt system' was ticked, but /dev/vda2 is {part_fs}, not LUKS")
+    else:
+        res.set("Disk encryption", "NOT APPLICABLE", "not chosen (SIMOS_TEST_ENCRYPT=1 tests it)")
+    rc, out = sh(f"lsblk -rno FSTYPE {root}")
     fs = first_line(out) or "?"
     root_opt = "ro,subvol=@" if fs == "btrfs" else "ro"
     # On Btrfs, /home is its own subvolume: mount it too, or the user's home looks missing.
-    home = " && mount -o ro,subvol=@home /dev/vda2 /mnt/t/home" if fs == "btrfs" else ""
-    rc, out = sh(f"mkdir -p /mnt/t && mount -o {root_opt} /dev/vda2 /mnt/t && mount -o ro /dev/vda1 /mnt/t/boot/efi{home} && echo MOUNTED")
+    home = f" && mount -o ro,subvol=@home {root} /mnt/t/home" if fs == "btrfs" else ""
+    rc, out = sh(f"mkdir -p /mnt/t && mount -o {root_opt} {root} /mnt/t && mount -o ro /dev/vda1 /mnt/t/boot/efi{home} && echo MOUNTED")
     if "MOUNTED" not in (out or ""):
-        res.set("Mount", False, "could not mount /dev/vda2 and /dev/vda1: " + (out or "")[-200:])
+        res.set("Mount", False, f"could not mount {root} and /dev/vda1: " + (out or "")[-200:])
         return
     rc, out = sh("lsblk -rno NAME,FSTYPE,PARTTYPENAME /dev/vda; blkid -o value -s PTTYPE /dev/vda")
     o = out or ""
-    res.set("Partition", "vda1 vfat EFI" in o.replace("\\x20", " ") and f"vda2 {fs}" in o and fs in ("ext4", "btrfs")
+    res.set("Partition", "vda1 vfat EFI" in o.replace("\\x20", " ") and f"vda2 {part_fs}" in o and fs in ("ext4", "btrfs")
             and "gpt" in o, " | ".join(lines(o)))
     rc, out = sh("findmnt -rno TARGET,SOURCE,FSTYPE /mnt/t; findmnt -rno TARGET,SOURCE,FSTYPE /mnt/t/boot/efi")
     res.set("Mount", len(lines(out)) == 2, " | ".join(lines(out)))   # /mnt/t/home is a separate line, not asked for
@@ -859,7 +892,7 @@ def inspect_target(g, res, T):
     ls = lines(out)
     res.set("Machine ID", len(ls) == 2 and re.fullmatch(r"[0-9a-f]{32}", ls[0]) is not None and ls[0] != ls[1],
             f"target {ls[0] if ls else '?'} differs from the live medium")
-    rc, out = sh("grep -v '^#' /mnt/t/etc/fstab | grep -v '^$'; echo ---; blkid -o value -s UUID /dev/vda1 /dev/vda2")
+    rc, out = sh(f"grep -v '^#' /mnt/t/etc/fstab | grep -v '^$'; echo ---; blkid -o value -s UUID /dev/vda1 {root}")
     body, _, uuids = (out or "").partition("---")
     uu = lines(uuids)
     fst = lines(body)
@@ -869,8 +902,17 @@ def inspect_target(g, res, T):
         fstab_ok = len(uu) == 2 and want and len(fst) == len(BTRFS_SUBVOLUMES) + 1
     else:
         fstab_ok = len(uu) == 2 and len(fst) == 2
-    res.set("fstab", fstab_ok and all(any(u in ln for ln in fst) for u in uu)
-            and not re.search(r"archiso|airootfs|/run/|loop", body), " | ".join(fst))
+    ids, crypt_ev = uu, ""
+    if part_fs == "crypto_LUKS":
+        # Root by the mapper name crypttab gives this disk's LUKS volume.
+        rc, out = sh("awk '!/^#/ && NF' /mnt/t/etc/crypttab; blkid -o value -s UUID /dev/vda2")
+        cl = lines(out)
+        ct = cl[0].split() if len(cl) >= 2 else []
+        ok_ct = len(cl) == 2 and len(ct) >= 2 and ct[1] == f"UUID={cl[1]}"
+        ids = uu[:1] + ([f"/dev/mapper/{ct[0]}"] if ok_ct else ["(crypttab does not name /dev/vda2's LUKS volume)"])
+        crypt_ev = " | crypttab: " + (cl[0] if cl else "empty")
+    res.set("fstab", fstab_ok and all(any(u in ln for ln in fst) for u in ids)
+            and not re.search(r"archiso|airootfs|/run/|loop", body), " | ".join(fst) + crypt_ev)
     rc, out = sh("cat /mnt/t/etc/locale.conf | head -1; grep -c -v '^#' /mnt/t/etc/locale.gen")
     res.set("Locale", "LANG=" in (out or ""), " / ".join(lines(out)[:1]) + " (locale.gen entries: " + (lines(out)[-1] if lines(out) else "?") + ")")
     rc, out = sh("grep -h -E '^(KEYMAP|XKBLAYOUT)=' /mnt/t/etc/vconsole.conf /mnt/t/etc/default/keyboard")
@@ -902,7 +944,7 @@ def inspect_target(g, res, T):
     ls = lines(out)
     res.set("Normal mkinitcpio", len(ls) == 4 and ls[-1] == "0" and "archiso" not in ls[2],
             f"{ls[2] if len(ls) > 2 else ''}; archiso files in the image: {ls[-1] if ls else '?'}")
-    rc, out = sh("U=$(blkid -o value -s UUID /dev/vda2); grep -c \"root=UUID=$U\" /mnt/t/boot/grub/grub.cfg; "
+    rc, out = sh(f"U=$(blkid -o value -s UUID {root}); grep -c \"root=UUID=$U\" /mnt/t/boot/grub/grub.cfg; "
                  "grep -c 'vmlinuz-linux-cachyos' /mnt/t/boot/grub/grub.cfg; grep -c 'initramfs-linux-cachyos.img' /mnt/t/boot/grub/grub.cfg; "
                  "find /mnt/t/boot/efi/EFI -iname '*.efi' | sed 's|/mnt/t/boot/efi/||' | sort | tr '\\n' ' '; echo; "
                  "efibootmgr | grep -i simulationos | head -1")
@@ -928,18 +970,18 @@ def inspect_target(g, res, T):
     o = out or ""
     res.set("SDDM enablement", "sddm.service" in o and "graphical.target" in o and "User=liveuser" not in o,
             " | ".join(lines(o)))
-    snapshot_checks(sh, res, fs)
+    snapshot_checks(sh, res, fs, root)
     sh("umount -R /mnt/t")
 
 
-def snapshot_checks(sh, res, fs):
+def snapshot_checks(sh, res, fs, root="/dev/vda2"):
     """The installed disk (mounted at /mnt/t): Snapper set up, a first
     snapshot that can boot (it holds grub.cfg), GRUB's snapshot menu, and
     the initramfs able to boot a read-only snapshot."""
     if fs != "btrfs":
         res.set("Snapshots", "NOT APPLICABLE", f"root is {fs}: snapshots exist only on Btrfs installs")
         return
-    rc, out = sh("mkdir -p /mnt/top && mount -o ro,subvolid=5 /dev/vda2 /mnt/top && ls /mnt/top | tr '\\n' ' '; echo; "
+    rc, out = sh(f"mkdir -p /mnt/top && mount -o ro,subvolid=5 {root} /mnt/top && ls /mnt/top | tr '\\n' ' '; echo; "
                  "grep -h '^SNAPPER_CONFIGS' /mnt/t/etc/conf.d/snapper; "
                  "grep -hE '^(SUBVOLUME|ALLOW_GROUPS|NUMBER_LIMIT|TIMELINE_CREATE)=' /mnt/t/etc/snapper/configs/root | tr '\\n' ' '; echo; "
                  "grep -l 'Fresh install' /mnt/top/@snapshots/*/info.xml | head -1; "
@@ -1024,6 +1066,38 @@ def snapshot_boot(g, T, res):
 
 # ---------------------------------------------------------------- phase: boot
 GREETER = ["User name", "Password", "Login"]
+
+
+def unlock_disk(g, T, name):
+    """Encrypted install: answer each passphrase prompt once, until the
+    greeter shows. GRUB asks first (/boot is inside the encrypted root); the
+    initramfs asks again only without a key file. Returns the prompts
+    answered, GRUB's with the seconds it took to decrypt.
+
+    GRUB's prompt stays on screen while it decrypts ("Attempting to decrypt
+    master key..."): it must not be taken for a second prompt, or the
+    passphrase lands in GRUB's menu (its "e" opens the editor)."""
+    sc, answered, t0 = g.screen, [], time.time()
+    grub_done = None
+    while time.time() - t0 < T.boot:
+        text = sc.text(f"{name}-unlock")
+        if any(w in text for w in GREETER):
+            break
+        if grub_done is None and "Enter passphrase for hd" in text and "Attempting" not in text:
+            sc.shot(f"{name}-unlock-grub")
+            sc.type(LUKS_PASS)
+            sc.key("ret")
+            grub_done = time.time()
+            answered.append("GRUB")
+        elif answered == ["GRUB"] and "Attempting" not in text:
+            answered[0] = f"GRUB (decrypted in {time.time() - grub_done:.0f}s or less)"
+        elif "Please enter passphrase" in text and "initramfs" not in answered:
+            sc.shot(f"{name}-unlock-initramfs")
+            sc.type(LUKS_PASS)
+            sc.key("ret")
+            answered.append("initramfs")
+        time.sleep(2)
+    return answered
 
 
 def greeter_login(g, T, name):
@@ -1129,6 +1203,7 @@ def phase_boot(args, res, outdir, T):
     res.set("ISO detached", "media=cdrom" not in cmdline and ".iso" not in cmdline,
             "QEMU started with the qcow2 disk only (see installed-qemu.cmd)")
     try:
+        prompts = unlock_disk(g, T, "boot1") if ENCRYPT else []
         # GRUB's menu is only on screen for a few seconds: capture fast, read later.
         grub_shots = []
         t0 = time.time()
@@ -1158,6 +1233,15 @@ def phase_boot(args, res, outdir, T):
             res.set("Installed Hyprland", terminal, "terminal opened in Hyprland, but no shell could be obtained for further checks")
             raise Fail("could not obtain a shell in the installed system")
         installed_checks(g, res, T, grub_seen, asked)
+        if ENCRYPT:
+            rc, out = g.sh("findmnt -rno SOURCE /; lsblk -rno TYPE \"$(findmnt -rno SOURCE / | sed 's/\\[.*//')\"; "
+                           "cat /proc/cmdline")
+            ls = lines(out)
+            on_luks = len(ls) >= 2 and ls[0].startswith("/dev/mapper/") and ls[1] == "crypt"
+            res.set("Disk encryption", on_luks and prompts[:1] and prompts[0].startswith("GRUB") and len(prompts) == 1,
+                    f"passphrase asked by {' then '.join(prompts) or 'nothing'} ({len(prompts)} prompt(s)); "
+                    f"root on {ls[0] if ls else '?'} ({ls[1] if len(ls) > 1 else '?'}); cmdline: "
+                    + " ".join(w for w in (ls[2] if len(ls) > 2 else "").split() if "luks" in w or "crypt" in w))
 
         # ============================================ snapshot restore (Btrfs)
         # Break the system, go back to the first snapshot, and let the second
@@ -1205,6 +1289,8 @@ def phase_boot(args, res, outdir, T):
             log("    no firmware message after the reboot request; continuing")
         log(f"    shutdown for the reboot took {time.time() - t_reboot:.0f}s")
         time.sleep(5)
+        if ENCRYPT:
+            log("    unlocked: " + (" then ".join(unlock_disk(g, T, "boot2")) or "no passphrase prompt"))
         typed = greeter_login(g, T, "boot2")
         terminal, asked, serial_ok = (False, False, False)
         if typed:
@@ -1241,7 +1327,10 @@ def phase_boot(args, res, outdir, T):
         # The way a person gets out of a broken update: pick a snapshot in the
         # boot menu. It is read-only; the initrd puts a RAM overlay on it so
         # the session works (simos-snapshot-overlay.service).
-        if serial_ok and restore_n:
+        if serial_ok and restore_n and ENCRYPT:
+            # Its keys for GRUB's menu would land in GRUB's passphrase prompt.
+            res.set("Snapshot boot", "NOT APPLICABLE", "not run on an encrypted disk yet; the unencrypted install test runs it")
+        elif serial_ok and restore_n:
             serial_ok = snapshot_boot(g, T, res)
         elif serial_ok:
             res.set("Snapshot boot", "NOT APPLICABLE", "root is not Btrfs: snapshots exist only on Btrfs installs")
@@ -1303,7 +1392,7 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
                  "sudo -n lsinitcpio /boot/initramfs-linux-cachyos.img | grep -c archiso; "
                  "grep -rs archiso /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d /etc/mkinitcpio.d | head -1")
     ls = lines(out)
-    res.set("Installed initramfs", len(ls) >= 3 and ("/dev/vda2 ext4" in ls[0] or "/dev/vda2[/@] btrfs" in ls[0]) and "vfat" in ls[1] and "ARCHISO" not in ls and "0" in ls[2:3],
+    res.set("Installed initramfs", len(ls) >= 3 and re.match((r"/dev/mapper/\S+" if ENCRYPT else "/dev/vda2") + r"(\[/@\])? (ext4|btrfs)$", ls[0]) and "vfat" in ls[1] and "ARCHISO" not in ls and "0" in ls[2:3],
             f"root on {ls[0] if ls else '?'}, ESP {ls[1] if len(ls) > 1 else '?'}; no archiso in image or config; /run/archiso absent")
     rc, out = sh("systemctl is-system-running; systemctl get-default; systemctl --failed --no-legend --plain | awk '{print $1}'; "
                  "echo ---; systemctl --user --failed --no-legend --plain | awk '{print $1}'")
