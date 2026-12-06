@@ -3,7 +3,7 @@
 check what a person with a second monitor sees. The second display is a
 second virtio GPU, as on laptops whose HDMI port belongs to the other GPU.
 
-    python3 scripts/multihead-test.py path/to/simulationos.iso [--out DIR]
+    python3 scripts/multihead-test.py [path/to/simulationos.iso] [--out DIR]
 
 Checks, each VERIFIED or FAILED with its evidence (results.json, summary.md,
 and a screenshot of each display in DIR, default out/multihead-test):
@@ -83,9 +83,15 @@ def blank(ppm_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("iso")
+    ap.add_argument("iso", nargs="?", help="ISO to test (default: newest out/simulationos-*.iso)")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(HERE), "out", "multihead-test"))
     args = ap.parse_args()
+    if not args.iso:
+        isos = sorted(it.glob.glob(os.path.join(os.path.dirname(args.out), "simulationos-*.iso")),
+                      key=os.path.getmtime)
+        if not isos:
+            ap.error("no ISO given and none in " + os.path.dirname(args.out))
+        args.iso = isos[-1]
     os.makedirs(args.out, exist_ok=True)
     T = it.Timeouts()
     res = it.Results(args.out)
