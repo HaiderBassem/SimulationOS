@@ -559,7 +559,10 @@ class VM:
             "-machine", "q35", "-cpu", "max", "-smp", str(self.cpus), "-m", str(self.ram),
             # virtio-gpu, not "std": Hyprland needs a DRM device it can create a
             # renderer on. On plain VGA (bochs) it starts but draws nothing.
-            "-display", "none", "-vga", os.environ.get("SIMOS_QEMU_VGA", "virtio"),
+            "-display", "none",
+            *(["-vga", "none", "-device", "virtio-vga,id=video0",
+               *[a for n in range(1, HEADS) for a in ("-device", f"virtio-gpu-pci,id=video{n}")]] if HEADS > 1
+              else ["-vga", os.environ.get("SIMOS_QEMU_VGA", "virtio")]),
             "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,unit=1,file={self.vars}",
             "-drive", f"file={self.disk},if=virtio,format=qcow2,cache=unsafe,discard=unmap",
@@ -602,6 +605,14 @@ class VM:
 # ================================================================== the test
 def kvm_usable():
     return os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
+# Displays. 1 (default) is the install test's single screen;
+# scripts/multihead-test.py sets 2. Each extra display is its own virtio GPU
+# (video1, ...): with -display none, QEMU leaves a GPU's second output
+# disconnected, since no UI window enables it. Screendump display N as
+# device "video{N-1}".
+HEADS = int(os.environ.get("SIMOS_QEMU_HEADS", "1"))
 
 
 class Timeouts:

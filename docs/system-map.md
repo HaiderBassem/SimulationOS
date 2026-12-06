@@ -154,4 +154,25 @@ hardware beyond the reference laptop and QEMU. See the roadmap.
 |---|---|
 | QEMU/KVM, UEFI, virtio GPU | every CI run |
 | Laptop: i7-11800H, Intel UHD (TigerLake-H) + NVIDIA GTX 1650 Mobile (TU117M), single internal display | daily use by the maintainer |
+| QEMU/KVM, two virtio GPUs, two displays | every CI run (`scripts/multihead-test.py`) |
 | Anything else | **untested**; reports welcome (issue #11) |
+
+### Two displays
+
+What CI checks on every run, booting the live ISO with a second display
+(a second virtio GPU, as on laptops whose HDMI port belongs to the other GPU):
+
+| Check | Result (2026-12-06, ISO +g0a1ca42) |
+|---|---|
+| Hyprland sees both, side by side | Virtual-1 at 0,0 and Virtual-2 at 1280,0, 1280x800 each |
+| Bar and wallpaper on each | both |
+| Second display draws | screenshot `display-2.png` in the CI artifact |
+| Search and overview open on the focused display | both on Virtual-2 when it is focused |
+| Settings → Displays changes the second display | scale 1 → 1.25 on Virtual-2 only, kept in `monitors.lua` |
+
+Not covered by CI, to check by hand on real hardware (report in issue #11):
+
+- [ ] plug in and unplug a display while logged in: the bar and wallpaper follow, windows move to the remaining display;
+- [ ] close the lid with an external display connected: the desktop continues on the external one, no suspend;
+- [ ] two displays at different scales (laptop 1.25, external 1): text sharp on both, the pointer crosses at the right place;
+- [ ] Settings → Displays on the external display: resolution and scale apply, and survive a restart.
