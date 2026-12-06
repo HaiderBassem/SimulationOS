@@ -23,7 +23,7 @@ the way it is) and the [roadmap](roadmap.md) (where it is going).
  │ ~/.local/state/simulationos/      ← theme.json, mode, usage, backups   │
  │ $XDG_RUNTIME_DIR/simulationos/    ← pids, focus timer, island, counts  │
  ├──────────────────────── upstream components ───────────────────────────┤
- │ Hyprland 0.57 (Lua config) · Waybar · swaync · wofi · kitty · Thunar   │
+ │ Hyprland 0.57 (Lua config) · Waybar · swaync · wofi · kitty · Dolphin  │
  │ hypridle · hyprlock · hyprsunset · swaybg · CopyQ · PipeWire           │
  │ NetworkManager · BlueZ · power-profiles-daemon · systemd · pacman      │
  ├──────────────────────── base system ───────────────────────────────────┤

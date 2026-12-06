@@ -17,6 +17,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     workspaces.py              workspace layouts: save and restore
     scenarios.py               scenarios: a setup for a kind of work
     hyprevents.py              Hyprland's event socket: wait for changes instead of asking
+    kdecolors.py               the theme as a KDE colour scheme and a qt6ct palette (Dolphin, Ark)
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy

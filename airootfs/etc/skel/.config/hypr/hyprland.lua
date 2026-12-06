@@ -4,7 +4,7 @@
 -- │ Hyprland >= 0.55 is configured in Lua (~/.config/hypr/hyprland.lua).     │
 -- │ Deliberately small and flat so it can be debugged. Every command         │
 -- │ referenced here is provided by a package in packages.x86_64:             │
--- │   kitty wofi thunar waybar swaync swaybg hyprlock hyprpolkitagent        │
+-- │   kitty wofi dolphin waybar swaync swaybg hyprlock hyprpolkitagent        │
 -- │   grim slurp wl-clipboard copyq brightnessctl pavucontrol blueman        │
 -- │   hypridle hyprsunset hyprpicker playerctl wf-recorder satty tesseract   │
 -- │   simos-* helpers (airootfs/usr/local/bin)                               │
@@ -23,7 +23,7 @@
 local mainMod     = "SUPER"
 local terminal    = "kitty"
 local launcher    = "simos-search"   -- apps, settings, files, sums, emoji, the web
-local fileManager = "thunar"
+local fileManager = "dolphin"
 
 -- ─────────────────────────────────────────────────────────────────── monitors
 -- Let Hyprland pick the preferred mode for every output.
@@ -41,7 +41,7 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
-hl.env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")   -- Qt apps follow the dark mode
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")   -- Qt apps in the theme's colours (simos-theme writes them)
 hl.env("GDK_BACKEND", "wayland,x11")
 hl.env("SDL_VIDEODRIVER", "wayland")
 hl.env("CLUTTER_BACKEND", "wayland")

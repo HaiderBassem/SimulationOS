@@ -14,6 +14,7 @@
                              light or dark, for every theme (quick settings)
     simos-theme list
     simos-theme undo         put the previous theme back (the last 5 are kept)
+    simos-theme kde          write the theme for KDE apps (Dolphin, Ark) again
 
 Waybar, notifications, the launcher, the lock screen, window borders and the
 terminal's accents change together, live. Your files keep their layout: the
@@ -34,6 +35,9 @@ import shutil
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
+from simos import kdecolors  # noqa: E402
 
 HOME = os.path.expanduser("~")
 CONF = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
@@ -355,6 +359,7 @@ def apply(name, palette, quiet=False):
     with open(tmp, "w") as f:
         json.dump({"name": name, "palette": palette, "appearance": mode}, f, indent=1)
     os.replace(tmp, CURRENT)
+    kde_sync(palette)
     reload_live(palette, changed)
     if not quiet:
         osd(f"Theme  ·  {name}")
@@ -389,6 +394,7 @@ def undo(quiet=False):
     rels = restore(snaps[0])
     shutil.rmtree(snaps[0], ignore_errors=True)
     cur = load_current()
+    kde_sync(cur["palette"])
     reload_live(cur["palette"], rels)
     mode = cur.get("appearance")
     if mode in ("light", "dark") and mode != appearance():
@@ -415,6 +421,49 @@ def reload_live(p, changed):
         run("hyprctl", "eval",
             'hl.config({ general = { col = { active_border = { colors = { "rgba(%sdd)", "rgba(%sdd)" }, angle = 45 },'
             ' inactive_border = "rgba(%s24)" } } })' % (p["accent"], p["accent2"], p["accent"]))
+
+
+def icon_theme():
+    """The icon theme for the current appearance: Papirus follows light and
+    dark; another theme picked in Settings stays as it is."""
+    try:
+        r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
+                           capture_output=True, text=True, timeout=3)
+        # Without a session bus gsettings answers its built-in default and
+        # warns; that is not the user's choice.
+        icons = r.stdout.strip().strip("'") if r.returncode == 0 and not r.stderr.strip() else ""
+    except (OSError, subprocess.TimeoutExpired):
+        icons = ""
+    if icons in ("", "Papirus", "Papirus-Dark", "Papirus-Light"):
+        return "Papirus-Light" if appearance() == "light" else "Papirus-Dark"
+    return icons
+
+
+def kde_sync(palette):
+    """KDE apps (Dolphin, Ark) in the same colours (simos/kdecolors.py). A
+    failure here never undoes a theme change; it is reported and skipped."""
+    data = os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share"))
+
+    def current(path):
+        try:
+            with open(path) as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
+    try:
+        # Every text is made before anything is written: a bad palette
+        # leaves all four files as they were.
+        for path, text in kdecolors.files(palette, CONF, data, current, icons=icon_theme()):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".simos-theme", "w") as f:
+                f.write(text)
+            os.replace(path + ".simos-theme", path)
+    except (OSError, ValueError) as e:
+        print(f"simos-theme: KDE apps keep their colours: {e}", file=sys.stderr)
+        return
+    # Running KDE apps re-read the scheme when told the palette changed.
+    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings",
+        "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0")
 
 
 def osd(text):
@@ -507,6 +556,7 @@ def tell_toolkits(mode):
         icons = ""
     if icons in ("", "Papirus", "Papirus-Dark", "Papirus-Light"):
         run("gsettings", "set", "org.gnome.desktop.interface", "icon-theme", "Papirus-Dark" if dark else "Papirus-Light")
+    kde_sync(load_current()["palette"])
 
 
 def theme_wallpaper(quiet=False):
@@ -531,6 +581,8 @@ def main():
         if name is None:
             sys.exit("simos-theme: nothing to undo")
         print(f"back to {name}")
+    elif cmd == "kde":
+        kde_sync(load_current()["palette"])
     elif cmd == "list":
         print("\n".join(["wallpaper", "classic", *PRESETS]))
     elif cmd == "set" and len(sys.argv) > 2:

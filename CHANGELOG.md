@@ -11,9 +11,16 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   your default, Firefox to start with. Before, the only way to start it
   was to type its name in Search.
 - **Videos, music and text open on double-click**: mpv and Mousepad are
-  installed and set as defaults (before, nothing opened them). Thunar shows
-  picture and video thumbnails, phones and cameras appear in it over USB
-  (MTP), and Firefox and Mousepad spell-check in English.
+  installed and set as defaults (before, nothing opened them). Firefox and
+  Mousepad spell-check in English.
+- **Dolphin is the file manager** (Super+E), in place of Thunar, and Ark
+  opens archives. It wears the theme: its colours follow the theme, your
+  accent and light or dark, and change while it is open. It shows picture
+  and video thumbnails, and phones and cameras over USB (MTP). Qt apps get
+  the theme's colours through qt6ct; KDE's own Plasma integration was not
+  used, as it would pull in KWin and the Plasma workspace (~150 MB) for one
+  file manager. Thunar, Xarchiver and Tumbler are no longer installed;
+  `apply-to-system.sh` lists them for removal on an existing system.
 - **Command center** (Ctrl+Shift+Esc, a click on the bar's CPU, memory or
   temperature, or *Command Center* in search) — is the computer coping? A
   verdict in plain words first, then what needs attention with the evidence

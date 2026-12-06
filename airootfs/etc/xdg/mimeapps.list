@@ -1,7 +1,7 @@
 # SimulationOS: what opens a file when you double-click it. Yours win: pick
-# another app with right click > Open With in Thunar (or ~/.config/mimeapps.list).
+# another app with right click > Open With in Dolphin (or ~/.config/mimeapps.list).
 [Default Applications]
-inode/directory=thunar.desktop
+inode/directory=org.kde.dolphin.desktop
 # Pictures: imv, with the arrow keys going through the rest of the folder
 image/png=imv-dir.desktop
 image/jpeg=imv-dir.desktop
@@ -41,17 +41,17 @@ audio/x-vorbis+ogg=mpv.desktop
 # Text: Mousepad. Code, Markdown, logs and JSON are kinds of text/plain, so
 # they open here too unless an app claims them (Neovim is in the terminal).
 text/plain=org.xfce.mousepad.desktop
-# Archives: Xarchiver (Thunar's right click > Extract here works too)
-application/zip=xarchiver.desktop
-application/x-tar=xarchiver.desktop
-application/x-compressed-tar=xarchiver.desktop
-application/x-xz-compressed-tar=xarchiver.desktop
-application/x-zstd-compressed-tar=xarchiver.desktop
-application/x-bzip2-compressed-tar=xarchiver.desktop
-application/gzip=xarchiver.desktop
-application/x-7z-compressed=xarchiver.desktop
-application/vnd.rar=xarchiver.desktop
-application/x-rar=xarchiver.desktop
+# Archives: Ark (Dolphin's right click > Extract works too)
+application/zip=org.kde.ark.desktop
+application/x-tar=org.kde.ark.desktop
+application/x-compressed-tar=org.kde.ark.desktop
+application/x-xz-compressed-tar=org.kde.ark.desktop
+application/x-zstd-compressed-tar=org.kde.ark.desktop
+application/x-bzip2-compressed-tar=org.kde.ark.desktop
+application/gzip=org.kde.ark.desktop
+application/x-7z-compressed=org.kde.ark.desktop
+application/vnd.rar=org.kde.ark.desktop
+application/x-rar=org.kde.ark.desktop
 # The web
 text/html=firefox.desktop
 x-scheme-handler/http=firefox.desktop

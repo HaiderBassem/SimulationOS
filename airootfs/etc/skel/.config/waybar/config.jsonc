@@ -129,7 +129,7 @@
     "separate-outputs": true,
     "rewrite": {
       "(.*) [—-] Mozilla Firefox": "$1",
-      "(.*) [—-] Thunar": "$1",
+      "(.*) [—-] Dolphin": "$1",
       "^$": ""
     },
     "tooltip-format": "{class}: {title}"
