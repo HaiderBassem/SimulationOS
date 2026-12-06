@@ -178,6 +178,8 @@ update() {
 
     echo
     local before_snap; before_snap="$(last_pre_snapshot)"
+    # Live system: wait for the keyring, filled in parallel with the desktop (#75).
+    [ ! -e /run/archiso ] || sudo systemctl start pacman-init.service
     sudo pacman -Syu || { echo "${R}The update did not finish.${N} Nothing else was changed."; exit 1; }
     local snap; snap="$(last_pre_snapshot)"
     [ "$snap" = "$before_snap" ] && snap=""

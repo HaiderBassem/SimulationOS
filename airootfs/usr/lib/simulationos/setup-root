@@ -12,6 +12,9 @@
 # Run through sudo from a terminal, so the password prompt is visible.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "setup-root: run with sudo" >&2; exit 1; }
+# Live system: the keyring is filled in parallel with the desktop (#75);
+# wait for it, so pacman can verify what it installs.
+[ ! -e /run/archiso ] || systemctl start pacman-init.service
 
 nvidia() {
     local d nv="" kpkg modpkg pkgs
