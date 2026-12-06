@@ -1,5 +1,7 @@
 """Health checks: each finding must rest on evidence, and claim no more than
 the evidence shows."""
+import os
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -127,10 +129,42 @@ class Crashes(unittest.TestCase):
              {"time": 1796403636575895, "pid": 136323, "uid": 1000, "sig": 6, "exe": "/usr/bin/mako"},
              {"time": 1796403897683718, "pid": 142974, "uid": 1000, "sig": 6, "exe": "/usr/bin/mako"},
              {"time": 1796417038189550, "pid": 9, "uid": 999, "sig": 11, "exe": "/usr/bin/postgres"}]
+    LAST_MAKO = 1796403897.683718
+
+    def test_crashes_that_stopped_are_information(self):
+        import json
+        # Fixed by an update: three crashes on record, none for two days.
+        f = d.check_crashes(runner(json.dumps(self.DUMPS)), now=self.LAST_MAKO + 48 * 3600,
+                            since=lambda exe: None)[0]
+        self.assertEqual(f.severity, d.INFO)
+        self.assertEqual(f.title, "mako crashed 3 times in 3 days, but not in the last 48 hours")
+
+    def test_running_since_the_last_crash_is_information(self):
+        import json
+        # Crashed this morning, restarted after the fix, running for 12 hours.
+        f = d.check_crashes(runner(json.dumps(self.DUMPS)), now=self.LAST_MAKO + 14 * 3600,
+                            since=lambda exe: self.LAST_MAKO + 2 * 3600 if exe == "/usr/bin/mako" else None)[0]
+        self.assertEqual(f.severity, d.INFO)
+        self.assertEqual(f.title, "mako crashed 3 times in 3 days; it has run without crashing for 12 hours since")
+
+    def test_running_but_started_before_the_last_crash_still_warns(self):
+        import json
+        f = d.check_crashes(runner(json.dumps(self.DUMPS)), now=self.LAST_MAKO + 600,
+                            since=lambda exe: self.LAST_MAKO - 3600)[0]
+        self.assertEqual(f.severity, d.WARNING)
+
+    def test_running_since_reads_proc(self):
+        import sys
+        # This test's own interpreter: started before now, after boot.
+        t = d.running_since(os.path.realpath(sys.executable))
+        self.assertIsNotNone(t)
+        self.assertLess(t, time.time() + 1)
+        self.assertIsNone(d.running_since("/nonexistent/program"))
 
     def test_a_program_crashing_repeatedly_is_a_warning(self):
         import json
-        f = d.check_crashes(runner(json.dumps(self.DUMPS)))[0]
+        f = d.check_crashes(runner(json.dumps(self.DUMPS)), now=self.LAST_MAKO + 600,
+                            since=lambda exe: None)[0]
         self.assertEqual((f.severity, f.confidence), (d.WARNING, d.VERIFIED))
         self.assertEqual(f.title, "mako keeps crashing (3 times in 3 days)")
         self.assertIn("SIGABRT", f.evidence[0])
