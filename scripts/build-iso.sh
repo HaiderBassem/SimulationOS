@@ -174,7 +174,9 @@ cat > "$OUT/build-info.json" <<JSON
   "source_date_epoch": ${SOURCE_DATE_EPOCH:-null},
   "packages": $(wc -l < "$ISO.packages.txt"),
   "build_seconds": $(( BUILD_END - BUILD_START )),
-  "builder_host": "$(uname -srm)"
+  "builder_host": "$(uname -srm)",
+  "builder_image": "${SIMOS_BUILDER_IMAGE:-native}",
+  "builder_image_digest": "${SIMOS_BUILDER_DIGEST:-none}"
 }
 JSON
 if command -v python3 >/dev/null 2>&1; then
