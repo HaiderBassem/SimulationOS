@@ -138,6 +138,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- **"Turn them on" turned prayer times off** in the first-login setup
+  (since v2026.12.06): the step looked for its old wording. Every setup
+  question now acts on what was chosen, not on the words shown, and typed
+  text that matches no answer counts as skipping. If you said yes, turn
+  them on in Settings → Prayer times.
 - **The boot menu shows its background.** GRUB rejected the theme's
   background image ("jpeg: sampling method not supported": its colours were
   sampled 1x2, which GRUB's decoder does not read) and drew a plain menu

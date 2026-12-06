@@ -31,10 +31,20 @@ Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts"
     exit 0
 fi
 
-ask() {  # ask "Step title" option... ; prints the choice, fails on Esc
-    local title="$1"; shift
-    printf '%s\n' "$@" | wofi --dmenu --prompt "$title" --width 520 --lines $(( $# + 1 )) \
-        --cache-file /dev/null --insensitive
+# ask TITLE KEY LABEL [KEY LABEL]...: shows the labels, prints the KEY of the
+# one chosen. Fails on Esc, and on typed text that is no label. Callers act on
+# keys, never on label text, so a label can be reworded or translated without
+# changing what the choice does.
+ask() {
+    local title="$1" pick i; shift
+    local -a keys=() labels=()
+    while [ $# -ge 2 ]; do keys+=("$1"); labels+=("$2"); shift 2; done
+    pick="$(printf '%s\n' "${labels[@]}" | wofi --dmenu --prompt "$title" --width 520 \
+        --lines $(( ${#labels[@]} + 1 )) --cache-file /dev/null --insensitive)" || return 1
+    for i in "${!labels[@]}"; do
+        [ "${labels[$i]}" = "$pick" ] && { printf '%s\n' "${keys[$i]}"; return 0; }
+    done
+    return 1
 }
 step=0; steps=0
 # (Counted in the loop below: title runs inside $(...), where changes are lost.)
@@ -63,18 +73,13 @@ step_theme() { simos-theme pick; }
 step_keyboard() {
     # The installer's keyboard (/etc/default/keyboard) is the first layout;
     # this only adds a second language next to it.
-    local c layouts="" base add=""
+    local c layouts base
     base="$(sed -n 's/^XKBLAYOUT="\{0,1\}\([^",]*\).*/\1/p' /etc/default/keyboard 2>/dev/null)"; base="${base:-us}"
+    # Keys are XKB layouts; "-" adds none.
     c="$(ask "$(title "Keyboard languages")" \
-        "Only my keyboard ($base)" "+ العربية (Arabic)" "+ فارسی (Persian)" "+ اردو (Urdu)" \
-        "+ English (US)" "+ Türkçe" "+ Français" "+ Deutsch" "+ Español" "+ Русский")" || return 0
-    case "$c" in
-        Only*) layouts="$base" ;;
-        *Arabic*) add="ara" ;; *Persian*) add="ir" ;; *Urdu*) add="pk" ;; *English*) add="us" ;;
-        *Türkçe*) add="tr" ;; *Français*) add="fr" ;; *Deutsch*) add="de" ;; *Español*) add="es" ;; *Русский*) add="ru" ;;
-    esac
-    [ -n "$add" ] && { [ "$add" = "$base" ] && layouts="$base" || layouts="$base,$add"; }
-    [ -n "$layouts" ] || return 0
+        - "Only my keyboard ($base)" ara "+ العربية (Arabic)" ir "+ فارسی (Persian)" pk "+ اردو (Urdu)" \
+        us "+ English (US)" tr "+ Türkçe" fr "+ Français" de "+ Deutsch" es "+ Español" ru "+ Русский")" || return 0
+    if [ "$c" = - ] || [ "$c" = "$base" ]; then layouts="$base"; else layouts="$base,$c"; fi
     mkdir -p "$(dirname "$SETUP_LUA")"
     cat > "$SETUP_LUA" <<EOF
 -- Written by simos-welcome (Super+A > Welcome & setup); run it again to change.
@@ -84,14 +89,14 @@ EOF
     simos_hl "hl.config({ input = { kb_layout = \"$layouts\", kb_options = \"grp:win_space_toggle\" } })"
     # Each window remembers its language once there are two layouts.
     [[ "$layouts" == *,* ]] && ! pgrep -u "$(id -u)" -f '/simos-layout( |$)' >/dev/null && setsid -f simos-layout >/dev/null 2>&1
-    simos_osd keyboard input-keyboard "Keyboard  ·  ${c}$( [[ "$layouts" == *,* ]] && echo '  ·  Super+Space switches')"
+    simos_osd keyboard input-keyboard "Keyboard  ·  ${layouts//,/ + }$( [[ "$layouts" == *,* ]] && echo '  ·  Super+Space switches')"
 }
 
 step_prayer() {
     local c
     c="$(ask "$(title "Prayer times and Hijri date")" \
-        "󱠧  Turn them on (a reminder before each prayer; Super+S → Prayer times)" "󰈉  No thanks")" || return 0
-    if [[ "$c" == *Show* ]]; then
+        on "󱠧  Turn them on (a reminder before each prayer; Super+S → Prayer times)" off "󰈉  No thanks")" || return 0
+    if [ "$c" = on ]; then
         simos_set PRAYER_TIMES 1
         simos-prayer pick   # method, Asr, location, reminder
     else
@@ -102,40 +107,40 @@ step_prayer() {
 step_battery() {
     local c
     c="$(ask "$(title "Battery")" \
-        "󰂄  Stop charging at 80%: the battery lasts years longer (recommended)" \
-        "󰁹  Always charge to 100%")" || return 0
-    if [[ "$c" == *80%* ]]; then simos-battery limit on; else simos-battery limit off; fi
+        on "󰂄  Stop charging at 80%: the battery lasts years longer (recommended)" \
+        off "󰁹  Always charge to 100%")" || return 0
+    if [ "$c" = on ]; then simos-battery limit on; else simos-battery limit off; fi
 }
 
 step_nvidia() {
     local c
     c="$(ask "$(title "NVIDIA graphics")" \
-        "󰢮  Install the NVIDIA driver (asks for your password, then restart)" \
-        "󰜺  Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)")" || return 0
-    [[ "$c" == *Install* ]] || return 0
+        install "󰢮  Install the NVIDIA driver (asks for your password, then restart)" \
+        no "󰜺  Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)")" || return 0
+    [ "$c" = install ] || return 0
     in_terminal sudo /usr/lib/simulationos/setup-root nvidia && need_restart=1
 }
 
 step_gaming() {
     local c
-    c="$(ask "$(title "Games")" "󰊴  Install Steam and game tools (GameMode, MangoHud)" "󰜺  No thanks")" || return 0
-    [[ "$c" == *Install* ]] && in_terminal sudo /usr/lib/simulationos/setup-root gaming
+    c="$(ask "$(title "Games")" install "󰊴  Install Steam and game tools (GameMode, MangoHud)" no "󰜺  No thanks")" || return 0
+    [ "$c" = install ] && in_terminal sudo /usr/lib/simulationos/setup-root gaming
 }
 
 step_dev() {
     local c
     c="$(ask "$(title "Programming")" \
-        "󰅩  Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise" \
-        "󰜺  No thanks (Git, Docker and the editors are already here)")" || return 0
-    [[ "$c" == *Install* ]] && in_terminal sudo /usr/lib/simulationos/setup-root dev
+        install "󰅩  Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise" \
+        no "󰜺  No thanks (Git, Docker and the editors are already here)")" || return 0
+    [ "$c" = install ] && in_terminal sudo /usr/lib/simulationos/setup-root dev
 }
 
 step_updates() {
     local n c
     n="$(simos-update check 2>/dev/null || echo 0)"
     [ "${n:-0}" -gt 0 ] || return 0
-    c="$(ask "$(title "Updates")" "󰚰  Install $n update$( [ "$n" = 1 ] || echo s) now" "󰜺  Later (the bar shows them)")" || return 0
-    [[ "$c" == *Install* ]] && kitty --class simos-update --title "SimulationOS update" -e simos-update _update
+    c="$(ask "$(title "Updates")" install "󰚰  Install $n update$( [ "$n" = 1 ] || echo s) now" later "󰜺  Later (the bar shows them)")" || return 0
+    [ "$c" = install ] && kitty --class simos-update --title "SimulationOS update" -e simos-update _update
 }
 
 # ── flow ───────────────────────────────────────────────────────────────────
@@ -160,8 +165,8 @@ setup() {
     mkdir -p "$SIMOS_STATE"; : > "$STAMP"
 
     if [ "$need_restart" = 1 ]; then
-        c="$(ask "All set  ·  restart to start using the NVIDIA driver" "󰜉  Restart now" "󰜺  Later")" || true
-        [[ "${c:-}" == *"Restart now"* ]] && systemctl reboot
+        c="$(ask "All set  ·  restart to start using the NVIDIA driver" restart "󰜉  Restart now" later "󰜺  Later")" || true
+        [ "${c:-}" = restart ] && systemctl reboot
     fi
     notify-send -a SimulationOS -i simulationos -t 15000 "SimulationOS is ready" \
         "Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web
@@ -174,12 +179,12 @@ first_login() {
     sleep 2   # let the bar and wallpaper settle first
     local c
     c="$(ask "Welcome to SimulationOS" \
-        "󰄬  Set up my desktop (about a minute; Esc skips any step)" \
-        "󰔟  Later (Super+A > Welcome & setup)" \
-        "󰜺  Don't ask again")" || c="Later"
+        setup "󰄬  Set up my desktop (about a minute; Esc skips any step)" \
+        later "󰔟  Later (Super+A > Welcome & setup)" \
+        never "󰜺  Don't ask again")" || c=later
     case "$c" in
-        *"Set up"*) setup ;;
-        *"Don't ask"*) mkdir -p "$SIMOS_STATE"; : > "$STAMP" ;;
+        setup) setup ;;
+        never) mkdir -p "$SIMOS_STATE"; : > "$STAMP" ;;
         *) notify-send -a SimulationOS -i simulationos "Setup is waiting" "Super+A > Welcome & setup, whenever you like." ;;
     esac
 }
