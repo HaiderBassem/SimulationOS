@@ -16,6 +16,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     focus.py                   focus profiles: parsed and validated
     workspaces.py              workspace layouts: save and restore
     scenarios.py               scenarios: a setup for a kind of work
+    hyprevents.py              Hyprland's event socket: wait for changes instead of asking
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -379,5 +380,5 @@ verb.
 |---|---|
 | `simos system` (one-shot, includes a 0.25 s sampling interval) | 0.66 s wall, 0.25 s CPU |
 | One refresh in the command center (your ~90 processes) | 17.5 ms |
-| Command center while hidden (on another workspace) | 0.10 % of one core |
+| Command center while hidden (on another workspace) | no CPU measurable in 60 s (it waits for Hyprland's workspace events instead of checking every 2 s; was 40 ms per minute, 0.07 %) |
 | Python start + imports | ~25 ms |

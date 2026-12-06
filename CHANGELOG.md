@@ -98,6 +98,9 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- The Command Center costs nothing while it is on another workspace: it
+  waits for Hyprland to say its workspace is shown instead of asking every
+  2 seconds (40 ms of CPU a minute before, none measurable now).
 - `--help` and `-h` work on every `simos-*` command and only print what the
   command does. Before, most commands ignored the flag and ran:
   `simos-wifi --help` opened the Wi-Fi picker, `simos-session --help` began
