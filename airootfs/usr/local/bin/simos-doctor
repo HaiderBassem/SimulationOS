@@ -121,7 +121,7 @@ if [ -n "$NV" ]; then
     case "$nvdrv" in
         nvidia)
             ok "NVIDIA driver $(cat /sys/module/nvidia/version 2>/dev/null) loaded"
-            [ "$(cat "$NV/power/control" 2>/dev/null)" = auto ] && ok "NVIDIA GPU powers off when idle ($(cat "$NV/power_state" 2>/dev/null))" \
+            [ "$(cat "$NV/power/control" 2>/dev/null)" = auto ] && ok "NVIDIA GPU may power off when idle (now $( [ "$(cat "$NV/power/runtime_status" 2>/dev/null)" = suspended ] && echo off || echo on))" \
                 || warn "NVIDIA GPU never powers off: about 5-8 W wasted on battery" "sudo udevadm trigger -s pci -a vendor=0x10de"
             pm="$(sed -n 's/^DynamicPowerManagement: //p' /proc/driver/nvidia/params 2>/dev/null)"
             [ "${pm:-0}" = 2 ] || [ "${pm:-0}" = 3 ] || warn "NVIDIA runtime power management is off (DynamicPowerManagement=$pm)" \
@@ -143,8 +143,17 @@ if [ -n "$NV" ]; then
         for n in "$NV"/drm/card* "$NV"/drm/renderD*; do
             [ -e "$n" ] && find /proc/"$(pgrep -u "$(id -u)" -x Hyprland | head -1)"/fd -lname "/dev/dri/${n##*/}" 2>/dev/null | grep -q . && held=1
         done
-        [ $held = 0 ] && ok "Desktop runs on the integrated GPU (${AQ_DRM_DEVICES:-auto})" \
-            || warn "Hyprland holds the NVIDIA GPU, so it never powers off" "log out and back in (AQ_DRM_DEVICES is set at login by /etc/profile.d/simulationos-gpu.sh)"
+        nvcard=""
+        for n in "$NV"/drm/card*; do [ -e "$n" ] && nvcard="/dev/dri/${n##*/}"; done
+        if [ $held = 0 ]; then
+            ok "Desktop runs on the integrated GPU (${AQ_DRM_DEVICES:-auto})"
+        elif [ -n "${AQ_DRM_DEVICES:-}" ] && [ -n "$nvcard" ] && [[ ":$AQ_DRM_DEVICES:" != *":$nvcard:"* ]]; then
+            # The desktop is on the integrated GPU, yet Hyprland still opened
+            # the NVIDIA one; logging out does not change that.
+            info "Desktop runs on the integrated GPU ($AQ_DRM_DEVICES), but Hyprland also opens the NVIDIA GPU (a known problem: github.com/HaiderBassem/SimulationOS/issues/76)"
+        else
+            warn "Hyprland drives the NVIDIA GPU, so it never powers off" "log out and back in (AQ_DRM_DEVICES is set at login by /etc/profile.d/simulationos-gpu.sh)"
+        fi
     fi
 fi
 

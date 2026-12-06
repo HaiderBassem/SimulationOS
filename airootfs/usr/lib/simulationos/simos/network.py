@@ -186,9 +186,15 @@ def ping_ms(host, run) -> Optional[float]:
     return float(m.group(1)) if rc == 0 and m else None
 
 
-def resolves(name, run) -> bool:
-    rc, out = _run(run, ["getent", "ahosts", name], timeout=6)
-    return rc == 0 and bool(out.strip())
+def resolves(name, run, tries=2) -> int:
+    """How many lookups it took (1 or 2), or 0 if every one failed. Home
+    routers drop a DNS query now and then; one dropped answer is not a
+    broken network, so it is asked twice before saying so."""
+    for attempt in range(1, tries + 1):
+        rc, out = _run(run, ["getent", "ahosts", name], timeout=6)
+        if rc == 0 and out.strip():
+            return attempt
+    return 0
 
 
 def neighbours(run) -> List[Dict[str, str]]:
@@ -254,10 +260,12 @@ def radar(run: Callable = subprocess.run, resolv_conf=RESOLV_CONF, recheck=False
     # 4. dns
     if not rep.dns:
         return stop(Step("dns", False, "No DNS server is set, so names cannot be looked up", [f"{resolv_conf}: no nameserver"]))
-    if not resolves(LOOKUP_NAME, run):
+    took = resolves(LOOKUP_NAME, run)
+    if not took:
         return stop(Step("dns", False, "Names do not resolve: the DNS server does not answer",
-                         [f"DNS servers: {', '.join(rep.dns)}", f"looking up {LOOKUP_NAME} failed"]))
-    steps.append(Step("dns", True, "Names resolve", [f"DNS servers: {', '.join(rep.dns)}", f"{LOOKUP_NAME} resolved"]))
+                         [f"DNS servers: {', '.join(rep.dns)}", f"looking up {LOOKUP_NAME} failed twice"]))
+    steps.append(Step("dns", True, "Names resolve", [f"DNS servers: {', '.join(rep.dns)}", f"{LOOKUP_NAME} resolved"
+                      + (" (the first lookup got no answer)" if took > 1 else "")]))
 
     # 5. internet and 6. portal (NetworkManager's check)
     rep.connectivity = connectivity(run, check=recheck)
