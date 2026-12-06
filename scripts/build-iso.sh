@@ -127,8 +127,28 @@ green "    work directory is case-sensitive"
 if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
     case "$SOURCE_DATE_EPOCH" in *[!0-9]*) die "SOURCE_DATE_EPOCH must be seconds since 1970, got '$SOURCE_DATE_EPOCH'" ;; esac
     export SOURCE_DATE_EPOCH
-    info "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH: version $(date -u -d "@$SOURCE_DATE_EPOCH" +%Y.%m.%d)"
 fi
+
+# The version in the ISO's name (profiledef.sh reads SIMOS_ISO_VERSION).
+# Only a release is plain YYYY.MM.DD; any other build carries its commit,
+# SemVer build-metadata style (2026.12.06+g1a2b3c4, ".dirty" with local
+# changes), so it can never pass for the release of the same day.
+DATE_VERSION="$(date -u -d "@${SOURCE_DATE_EPOCH:-$(date -u +%s)}" +%Y.%m.%d)"
+if [ -n "${SIMOS_RELEASE_VERSION:-}" ]; then
+    [ "$SIMOS_RELEASE_VERSION" = "$DATE_VERSION" ] \
+        || die "release version $SIMOS_RELEASE_VERSION does not match SOURCE_DATE_EPOCH's date ($DATE_VERSION)"
+    SIMOS_ISO_VERSION="$SIMOS_RELEASE_VERSION"
+else
+    SIMOS_ISO_VERSION="$DATE_VERSION"
+    if COMMIT="$(git -C "$REPO" rev-parse --short=7 HEAD 2>/dev/null)"; then
+        SIMOS_ISO_VERSION="$DATE_VERSION+g$COMMIT"
+        [ -z "$(git -C "$REPO" status --porcelain 2>/dev/null)" ] || SIMOS_ISO_VERSION="$SIMOS_ISO_VERSION.dirty"
+    else
+        SIMOS_ISO_VERSION="$DATE_VERSION+local"     # no git: still not a release name
+    fi
+fi
+export SIMOS_ISO_VERSION
+info "Version $SIMOS_ISO_VERSION${SOURCE_DATE_EPOCH:+ (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)}"
 command -v python3 >/dev/null || die "python3 is required to write the SBOM. Install it with: pacman -S python"
 
 info "Running mkarchiso (this takes a while and needs ~20 GB free)"

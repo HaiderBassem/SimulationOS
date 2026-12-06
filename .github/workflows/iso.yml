@@ -77,6 +77,8 @@ jobs:
           if [ -n "$VERSION" ]; then
             [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]] || { echo "::error::version must be YYYY.MM.DD, got '$VERSION'"; exit 1; }
             epoch="$(date -u -d "${VERSION//./-} 12:00:00" +%s)"
+            # Only a release gets the plain YYYY.MM.DD name (build-iso.sh).
+            echo "SIMOS_RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
           else
             epoch="$(git log -1 --format=%ct)"
           fi

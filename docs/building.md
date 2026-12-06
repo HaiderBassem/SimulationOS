@@ -1,7 +1,7 @@
 # Building and developing SimulationOS
 
 This repository is an **archiso profile**: the build recipe that `mkarchiso`
-turns into `out/simulationos-<YYYY.MM.DD>-x86_64.iso`. This guide is for
+turns into `out/simulationos-<version>-x86_64.iso`. This guide is for
 people who change SimulationOS. To *use* it, see [install.md](install.md) and
 [using.md](using.md).
 
@@ -250,12 +250,19 @@ build-info.json      commit, archiso version, builder image (by digest), checksu
 build.log
 ```
 
+**The version** is the build date plus the commit, e.g.
+`2026.12.06+g1a2b3c4` (`.dirty` added when there are uncommitted changes).
+Only a release is named with the date alone, so a build can never be
+mistaken for the release of the same day.
+
 **Reproducible builds.** `SOURCE_DATE_EPOCH` fixes every timestamp mkarchiso
 writes, the ISO's UUID and label, and the version in its name. CI sets it to
-the commit time; a release sets it to the tag's date. To rebuild a release:
+the commit time; a release sets it to the tag's date. To rebuild a release,
+check out its tag and give both its date and its version:
 
 ```bash
-SOURCE_DATE_EPOCH=$(date -u -d "2026-12-05 12:00" +%s) ./build.sh
+git checkout v2026.12.05
+SOURCE_DATE_EPOCH=$(date -u -d "2026-12-05 12:00" +%s) SIMOS_RELEASE_VERSION=2026.12.05 ./build.sh
 ```
 
 **Faster downloads.** A first build downloads about 2 GB of packages. In a

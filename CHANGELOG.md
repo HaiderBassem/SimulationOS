@@ -105,6 +105,9 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- Builds that are not releases carry their commit in the name
+  (`simulationos-2026.12.06+g1a2b3c4-x86_64.iso`). Before, a build of `main`
+  could have exactly the name of a published release with other contents.
 - Booting is 10 seconds faster on desktops, virtual machines and laptops
   whose battery has no charge limit: the charge-limit service no longer
   waits for a battery that is not there, and never holds up the desktop.
