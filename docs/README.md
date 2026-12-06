@@ -8,6 +8,7 @@
 **Developing SimulationOS**
 
 - [Building and developing](building.md): architecture, build, tests, releases, known limitations
+- [Translating](translating.md): adding a language, making a message translatable
 - [Architecture](architecture.md): the design rationale in depth
 - [System map](system-map.md): what runs, how it starts and talks, what it costs, what is tested
 - [Roadmap](roadmap.md): the phases, and how far each capability has got

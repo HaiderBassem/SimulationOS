@@ -25,9 +25,9 @@ done
 # Live medium: only how to install.
 if [ -x /usr/local/bin/simulationos-install ]; then
     notify-send -a SimulationOS -i simulationos -t 20000 \
-        "Welcome to SimOS (live session)" \
-        "Click 'Install SimulationOS' in the top bar to install.
-Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts"
+        "$(gettext "Welcome to SimOS (live session)")" \
+        "$(gettext "Click 'Install SimulationOS' in the top bar to install.
+Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts")"
     exit 0
 fi
 
@@ -46,15 +46,22 @@ ask() {
     done
     return 1
 }
+# step, steps and t are read by eval_gettext, by name, from the message.
+# shellcheck disable=SC2034
 step=0; steps=0
 # (Counted in the loop below: title runs inside $(...), where changes are lost.)
-title() { printf 'Setup %d/%d  ·  %s' "$step" "$steps" "$1"; }
+# shellcheck disable=SC2034
+title() { local t="$1"; eval_gettext "Setup \$step/\$steps  ·  \$t"; }
 
 in_terminal() {  # run a root step where its password prompt can be seen
-    kitty --class simos-setup --title "SimulationOS setup" -e bash -c '
+    # The step runs in a child bash; its messages are passed in, translated.
+    # xgettext:c-format
+    local failed; failed="$(gettext "That step did not finish (code %d). You can run it again from Super+A > Welcome & setup.")"
+    kitty --class simos-setup --title "$(gettext "SimulationOS setup")" -e bash -c '
+        done=$1 failed=$2 back=$3; shift 3
         "$@"; rc=$?; echo
-        [ $rc = 0 ] && echo "Done." || echo "That step did not finish (code $rc). You can run it again from Super+A > Welcome & setup."
-        read -rsn1 -p "Press any key to go back to the setup"' _ "$@"
+        if [ $rc = 0 ]; then echo "$done"; else printf "$failed\n" "$rc"; fi
+        read -rsn1 -p "$back"' _ "$(gettext "Done.")" "$failed" "$(gettext "Press any key to go back to the setup")" "$@"
 }
 
 nvidia_gpu() {
@@ -76,8 +83,8 @@ step_keyboard() {
     local c layouts base
     base="$(sed -n 's/^XKBLAYOUT="\{0,1\}\([^",]*\).*/\1/p' /etc/default/keyboard 2>/dev/null)"; base="${base:-us}"
     # Keys are XKB layouts; "-" adds none.
-    c="$(ask "$(title "Keyboard languages")" \
-        - "Only my keyboard ($base)" ara "+ العربية (Arabic)" ir "+ فارسی (Persian)" pk "+ اردو (Urdu)" \
+    c="$(ask "$(title "$(gettext "Keyboard languages")")" \
+        - "$(eval_gettext "Only my keyboard (\$base)")" ara "+ العربية (Arabic)" ir "+ فارسی (Persian)" pk "+ اردو (Urdu)" \
         us "+ English (US)" tr "+ Türkçe" fr "+ Français" de "+ Deutsch" es "+ Español" ru "+ Русский")" || return 0
     if [ "$c" = - ] || [ "$c" = "$base" ]; then layouts="$base"; else layouts="$base,$c"; fi
     mkdir -p "$(dirname "$SETUP_LUA")"
@@ -89,13 +96,13 @@ EOF
     simos_hl "hl.config({ input = { kb_layout = \"$layouts\", kb_options = \"grp:win_space_toggle\" } })"
     # Each window remembers its language once there are two layouts.
     [[ "$layouts" == *,* ]] && ! pgrep -u "$(id -u)" -f '/simos-layout( |$)' >/dev/null && setsid -f simos-layout >/dev/null 2>&1
-    simos_osd keyboard input-keyboard "Keyboard  ·  ${layouts//,/ + }$( [[ "$layouts" == *,* ]] && echo '  ·  Super+Space switches')"
+    simos_osd keyboard input-keyboard "$(gettext "Keyboard")  ·  ${layouts//,/ + }$( [[ "$layouts" == *,* ]] && printf '  ·  %s' "$(gettext "Super+Space switches")")"
 }
 
 step_prayer() {
     local c
-    c="$(ask "$(title "Prayer times and Hijri date")" \
-        on "󱠧  Turn them on (a reminder before each prayer; Super+S → Prayer times)" off "󰈉  No thanks")" || return 0
+    c="$(ask "$(title "$(gettext "Prayer times and Hijri date")")" \
+        on "󱠧  $(gettext "Turn them on (a reminder before each prayer; Super+S → Prayer times)")" off "󰈉  $(gettext "No thanks")")" || return 0
     if [ "$c" = on ]; then
         simos_set PRAYER_TIMES 1
         simos-prayer pick   # method, Asr, location, reminder
@@ -106,32 +113,32 @@ step_prayer() {
 
 step_battery() {
     local c
-    c="$(ask "$(title "Battery")" \
-        on "󰂄  Stop charging at 80%: the battery lasts years longer (recommended)" \
-        off "󰁹  Always charge to 100%")" || return 0
+    c="$(ask "$(title "$(gettext "Battery")")" \
+        on "󰂄  $(gettext "Stop charging at 80%: the battery lasts years longer (recommended)")" \
+        off "󰁹  $(gettext "Always charge to 100%")")" || return 0
     if [ "$c" = on ]; then simos-battery limit on; else simos-battery limit off; fi
 }
 
 step_nvidia() {
     local c
-    c="$(ask "$(title "NVIDIA graphics")" \
-        install "󰢮  Install the NVIDIA driver (asks for your password, then restart)" \
-        no "󰜺  Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)")" || return 0
+    c="$(ask "$(title "$(gettext "NVIDIA graphics")")" \
+        install "󰢮  $(gettext "Install the NVIDIA driver (asks for your password, then restart)")" \
+        no "󰜺  $(gettext "Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)")")" || return 0
     [ "$c" = install ] || return 0
     in_terminal sudo /usr/lib/simulationos/setup-root nvidia && need_restart=1
 }
 
 step_gaming() {
     local c
-    c="$(ask "$(title "Games")" install "󰊴  Install Steam and game tools (GameMode, MangoHud)" no "󰜺  No thanks")" || return 0
+    c="$(ask "$(title "$(gettext "Games")")" install "󰊴  $(gettext "Install Steam and game tools (GameMode, MangoHud)")" no "󰜺  $(gettext "No thanks")")" || return 0
     [ "$c" = install ] && in_terminal sudo /usr/lib/simulationos/setup-root gaming
 }
 
 step_dev() {
     local c
-    c="$(ask "$(title "Programming")" \
-        install "󰅩  Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise" \
-        no "󰜺  No thanks (Git, Docker and the editors are already here)")" || return 0
+    c="$(ask "$(title "$(gettext "Programming")")" \
+        install "󰅩  $(gettext "Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise")" \
+        no "󰜺  $(gettext "No thanks (Git, Docker and the editors are already here)")")" || return 0
     [ "$c" = install ] && in_terminal sudo /usr/lib/simulationos/setup-root dev
 }
 
@@ -139,8 +146,8 @@ step_updates() {
     local n c
     n="$(simos-update check 2>/dev/null || echo 0)"
     [ "${n:-0}" -gt 0 ] || return 0
-    c="$(ask "$(title "Updates")" install "󰚰  Install $n update$( [ "$n" = 1 ] || echo s) now" later "󰜺  Later (the bar shows them)")" || return 0
-    [ "$c" = install ] && kitty --class simos-update --title "SimulationOS update" -e simos-update _update
+    c="$(ask "$(title "$(gettext "Updates")")" install "󰚰  $(eval_ngettext "Install \$n update now" "Install \$n updates now" "$n")" later "󰜺  $(gettext "Later (the bar shows them)")")" || return 0
+    [ "$c" = install ] && kitty --class simos-update --title "$(gettext "SimulationOS update")" -e simos-update _update
 }
 
 # ── flow ───────────────────────────────────────────────────────────────────
@@ -159,33 +166,34 @@ setup() {
     grep -q '^\[multilib\]' /etc/pacman.conf 2>/dev/null && ! pacman -Q steam >/dev/null 2>&1 && todo+=(step_gaming)
     simos_has go || todo+=(step_dev)
     simos_has checkupdates && todo+=(step_updates)
+    # shellcheck disable=SC2034  # read by title's eval_gettext
     steps=${#todo[@]}; step=0
 
     for s in "${todo[@]}"; do step=$((step + 1)); "$s"; done
     mkdir -p "$SIMOS_STATE"; : > "$STAMP"
 
     if [ "$need_restart" = 1 ]; then
-        c="$(ask "All set  ·  restart to start using the NVIDIA driver" restart "󰜉  Restart now" later "󰜺  Later")" || true
+        c="$(ask "$(gettext "All set  ·  restart to start using the NVIDIA driver")" restart "󰜉  $(gettext "Restart now")" later "󰜺  $(gettext "Later")")" || true
         [ "${c:-}" = restart ] && systemctl reboot
     fi
-    notify-send -a SimulationOS -i simulationos -t 15000 "SimulationOS is ready" \
-        "Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web
+    notify-send -a SimulationOS -i simulationos -t 15000 "$(gettext "SimulationOS is ready")" \
+        "$(gettext "Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web
 Super+/  every shortcut  ·  Super+T  theme
-Run this setup again any time: Settings > Advanced > Welcome & setup"
+Run this setup again any time: Settings > Advanced > Welcome & setup")"
 }
 
 first_login() {
     [ -e "$STAMP" ] && exit 0
     sleep 2   # let the bar and wallpaper settle first
     local c
-    c="$(ask "Welcome to SimulationOS" \
-        setup "󰄬  Set up my desktop (about a minute; Esc skips any step)" \
-        later "󰔟  Later (Super+A > Welcome & setup)" \
-        never "󰜺  Don't ask again")" || c=later
+    c="$(ask "$(gettext "Welcome to SimulationOS")" \
+        setup "󰄬  $(gettext "Set up my desktop (about a minute; Esc skips any step)")" \
+        later "󰔟  $(gettext "Later (Super+A > Welcome & setup)")" \
+        never "󰜺  $(gettext "Don't ask again")")" || c=later
     case "$c" in
         setup) setup ;;
         never) mkdir -p "$SIMOS_STATE"; : > "$STAMP" ;;
-        *) notify-send -a SimulationOS -i simulationos "Setup is waiting" "Super+A > Welcome & setup, whenever you like." ;;
+        *) notify-send -a SimulationOS -i simulationos "$(gettext "Setup is waiting")" "$(gettext "Super+A > Welcome & setup, whenever you like.")" ;;
     esac
 }
 

@@ -13,6 +13,27 @@ mkdir -p "$SIMOS_CONFIG" "$SIMOS_STATE" "$SIMOS_RUNTIME" 2>/dev/null
 
 simos_has() { command -v "$1" >/dev/null 2>&1; }
 
+# Messages in the user's language: GNU gettext, domain "simulationos"
+# (docs/translating.md). In a command:
+#     "$(gettext "Battery")"   "$(eval_gettext "Install \$n updates")"
+#     "$(eval_ngettext "\$n update" "\$n updates" "$n")"
+# Variables are written \$name so a translation can move them and msgfmt can
+# check it kept them. gettext.sh comes with gettext, which base requires; if
+# it is ever missing, the English text is shown with its variables filled in.
+export TEXTDOMAIN=simulationos
+export TEXTDOMAINDIR="${SIMOS_LOCALEDIR:-/usr/share/locale}"
+if ! . gettext.sh 2>/dev/null; then
+    gettext() { printf '%s' "$1"; }
+    eval_gettext() {
+        local in="$1" out="" v
+        while [[ $in =~ ^([^\$]*)\$([A-Za-z_][A-Za-z0-9_]*)(.*)$ ]]; do
+            out+="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"; out+="${!v-}"; in="${BASH_REMATCH[3]}"
+        done
+        printf '%s' "$out$in"
+    }
+    eval_ngettext() { if [ "$3" = 1 ]; then eval_gettext "$1"; else eval_gettext "$2"; fi; }
+fi
+
 # simos_get KEY DEFAULT - read a setting: yours if valid, else the system
 # default if valid, else DEFAULT. Valid means what the schema says
 # (/usr/lib/simulationos/simos/config.py, exported for the shell as
