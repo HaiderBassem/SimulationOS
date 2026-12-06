@@ -13,7 +13,9 @@ iso_name="simulationos"
 iso_label="SIMOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="SimulationOS <https://github.com/HaiderBassem/SimulationOS>"
 iso_application="SimulationOS Live/Install Medium"
-iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+# Set by scripts/build-iso.sh: YYYY.MM.DD for a release, YYYY.MM.DD+g<commit>
+# for any other build. The date alone is the fallback for a bare mkarchiso run.
+iso_version="${SIMOS_ISO_VERSION:-$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)}"
 install_dir="arch"
 
 # buildmodes is intentionally unset: 'iso' is the implicit default.

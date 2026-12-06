@@ -59,7 +59,8 @@ Environment:
   SOURCE_DATE_EPOCH     reproducible build: fixes timestamps and the version
                         (default: now). Natively: sudo SOURCE_DATE_EPOCH=... ./build.sh
 
-Output:
+Output (<version> is YYYY.MM.DD+g<commit>, e.g. 2026.12.06+g1a2b3c4, plus
+".dirty" with uncommitted changes; only a release is plain YYYY.MM.DD):
   out/simulationos-<version>-x86_64.iso  (+ .sha256, build-info.json, build.log)
   out/simulationos-<version>-x86_64.iso.spdx.json      SBOM (SPDX 2.3)
   out/simulationos-<version>-x86_64.iso.packages.txt   every package and version
@@ -239,6 +240,7 @@ exec "${RUNTIME[@]}" run --rm -i \
     -e "SIMOS_WORK_DIR=/var/tmp/simulationos-work" \
     -e "SIMOS_OUT_DIR=/simulationos/out" \
     -e "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-}" \
+    -e "SIMOS_RELEASE_VERSION=${SIMOS_RELEASE_VERSION:-}" \
     -e "SIMOS_BUILDER_IMAGE=$IMAGE" \
     -e "SIMOS_BUILDER_DIGEST=${IMAGE_DIGEST:-unknown}" \
     "$IMAGE" \
