@@ -171,6 +171,8 @@ system_part() {
     if ! grep -q '^WIRELESS_REGDOM=' /etc/conf.d/wireless-regdom 2>/dev/null; then
         /usr/lib/simulationos/wifi-country --from-timezone | sed 's/^/   /' || true
     fi
+    # Printing (driverless): Avahi finds the printers, cups.socket starts CUPS on demand.
+    systemctl enable --now avahi-daemon.service cups.socket || true
 
     if [ -n "${SUDO_USER:-}" ]; then
         getent group docker >/dev/null && usermod -aG docker "$SUDO_USER"

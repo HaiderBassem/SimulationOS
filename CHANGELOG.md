@@ -15,6 +15,14 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   none is set. Every boot also stops logging `set-wireless-regdom failed`.
   A time zone whose country wireless-regdb does not list (Iraq, UTC) sets
   the world domain explicitly: no gain there, but no error either.
+- **Printing, without drivers.** CUPS is installed. Network printers
+  (IPP Everywhere, AirPrint) and USB printers that speak IPP-over-USB show
+  up in every print dialog by themselves; Settings → Advanced → *Printers*
+  (system-config-printer) adds others and manages jobs. To find printers,
+  avahi-daemon now runs: the computer answers `name.local` and service
+  queries on the local network (it announces no hardware details and shares
+  no printers or files). Ghostscript is included because printers that only
+  accept raster need it. `apply-to-system.sh` installs and enables it.
 - **Super+Shift+B** (or the keyboard's browser key) opens the web browser:
   your default, Firefox to start with. Before, the only way to start it
   was to type its name in Search.

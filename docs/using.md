@@ -97,6 +97,7 @@ Disturb is on.
 | Connect to Wi-Fi | network icon, or **Super+Shift+N** |
 | Use every Wi-Fi channel your country allows | Settings → Advanced → Wi-Fi → *Country*. The installer sets it from your time zone; a country wireless-regdb does not list (Iraq, for one) stays on the world rules |
 | Pair headphones | Bluetooth icon, or **Super+B** |
+| Print | Ctrl+P in the app. Printers on your network and USB printers appear by themselves (no drivers to install); Settings → Advanced → *Printers* to add others or cancel a job. To stop the computer answering `name.local` on the network: `sudo systemctl disable --now avahi-daemon` (network printers are then added by address) |
 | Take a screenshot | **Print** (screen), **Shift+Print** (area), **Super+Print** (window). Saved in ~/Pictures/Screenshots and copied. |
 | Draw on a screenshot | **Super+Shift+S** |
 | Copy text from an image or video | **Super+Shift+T**, then select the text on screen (OCR) |
