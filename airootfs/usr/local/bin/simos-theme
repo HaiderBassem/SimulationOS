@@ -476,9 +476,10 @@ def get_setting(key, default=""):
     val = default
     for path in ("/etc/xdg/simulationos/simos.conf", SIMOS_CONF):
         try:
-            for line in open(path):
-                if line.startswith(key + "="):
-                    val = line.split("=", 1)[1].strip().strip('"')
+            with open(path) as f:
+                for line in f:
+                    if line.startswith(key + "="):
+                        val = line.split("=", 1)[1].strip().strip('"')
         except OSError:
             pass
     return val
@@ -487,7 +488,8 @@ def get_setting(key, default=""):
 def set_setting(key, value):
     os.makedirs(os.path.dirname(SIMOS_CONF), exist_ok=True)
     try:
-        lines = [l for l in open(SIMOS_CONF) if not l.startswith(key + "=")]
+        with open(SIMOS_CONF) as f:
+            lines = [l for l in f if not l.startswith(key + "=")]
     except OSError:
         lines = []
     lines.append(f"{key}={value}\n")
