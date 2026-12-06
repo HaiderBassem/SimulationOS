@@ -126,6 +126,7 @@ if [ "$MODE" = "native" ]; then
     is_native_capable || die "--native requested but this host cannot build natively
        (need Linux $TARGET_ARCH with mkarchiso installed; this is $HOST_OS $HOST_ARCH)."
     [ "$(id -u)" -eq 0 ] || die "a native build must run as root. Try: sudo ./build.sh"
+    unset SIMOS_BUILDER_IMAGE SIMOS_BUILDER_DIGEST    # no image is used natively
     exec "$REPO/scripts/build-iso.sh"
 fi
 
@@ -216,6 +217,14 @@ if [ -n "${SIMOS_MIRRORLIST:-}" ]; then
     info "Using the mirrors in $SIMOS_MIRRORLIST ($(grep -cE '^[[:space:]]*Server' "$SIMOS_MIRRORLIST") servers)"
 fi
 
+# Record the exact builder image in build-info.json: a tag such as
+# archlinux:latest names a different image every week, a digest does not.
+if ! "${RUNTIME[@]}" image inspect "$IMAGE" >/dev/null 2>&1; then
+    info "Pulling $IMAGE"
+    "${RUNTIME[@]}" pull --platform linux/amd64 "$IMAGE" >/dev/null || die "could not pull $IMAGE"
+fi
+IMAGE_DIGEST="$("${RUNTIME[@]}" image inspect --format '{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || true)"
+
 info "Starting ${RUNTIME[*]} builder ($IMAGE, platform linux/amd64)"
 exec "${RUNTIME[@]}" run --rm -i \
     --platform linux/amd64 \
@@ -230,6 +239,8 @@ exec "${RUNTIME[@]}" run --rm -i \
     -e "SIMOS_WORK_DIR=/var/tmp/simulationos-work" \
     -e "SIMOS_OUT_DIR=/simulationos/out" \
     -e "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-}" \
+    -e "SIMOS_BUILDER_IMAGE=$IMAGE" \
+    -e "SIMOS_BUILDER_DIGEST=${IMAGE_DIGEST:-unknown}" \
     "$IMAGE" \
     bash -euo pipefail -c '
         printf "\033[36m==>\033[0m builder arch: $(uname -m)\n"
