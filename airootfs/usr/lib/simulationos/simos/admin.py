@@ -24,6 +24,7 @@ UNIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.@-]{0,200}\.(service|socket|timer|p
 SYSTEMCTL = "/usr/bin/systemctl"
 TIMEDATECTL = "/usr/bin/timedatectl"
 PACCACHE = "/usr/bin/paccache"
+WIFI_COUNTRY = "/usr/lib/simulationos/wifi-country"
 
 KEEP_MIN, KEEP_MAX = 1, 5          # package versions paccache keeps
 
@@ -83,6 +84,14 @@ def enable_time_sync(args, run):
                 "keep the clock synchronised over the network")
 
 
+def wifi_country(args, run):
+    # The helper checks the code again, against wireless-regdb's own list.
+    if len(args) != 1 or not re.fullmatch(r"00|[A-Z]{2}", args[0]):
+        raise Refused("wifi-country takes a country code: two capital letters, or 00")
+    return Plan("wifi-country", [args[0]], [[WIFI_COUNTRY, args[0]]],
+                f"set the Wi-Fi country to {args[0]}")
+
+
 # verb -> (planner, polkit action id). The action ids must match
 # /usr/share/polkit-1/actions/org.simulationos.admin.policy (checked by tests).
 VERBS = {
@@ -90,6 +99,7 @@ VERBS = {
     "clean-package-cache": (clean_package_cache, "org.simulationos.admin.clean-package-cache"),
     "enable-trim": (enable_trim, "org.simulationos.admin.enable-trim"),
     "enable-time-sync": (enable_time_sync, "org.simulationos.admin.enable-time-sync"),
+    "wifi-country": (wifi_country, "org.simulationos.admin.wifi-country"),
 }
 
 

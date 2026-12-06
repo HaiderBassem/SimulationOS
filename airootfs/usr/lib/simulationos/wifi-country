@@ -1,0 +1,100 @@
+#!/usr/bin/python3 -I
+"""wifi-country - set the Wi-Fi regulatory country (/etc/conf.d/wireless-regdom).
+
+    wifi-country CC                  set CC (two capital letters, or 00 for
+                                     the world domain) and apply it now
+    wifi-country --from-timezone     the country of /etc/localtime's zone, or
+                                     00 when the zone has none (UTC)
+    --no-apply                       write the file only (the installer: the
+                                     running kernel is the live medium's)
+
+Root only: run through "simos-admin wifi-country CC" (polkit asks first) or
+by the installer inside the target. The country must be one the file itself
+offers (wireless-regdb's list). The file is replaced atomically; its comments
+are kept. Exit: 0 done, 1 refused or failed (nothing changed).
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, "/usr/lib/simulationos")
+from simos import regdom  # noqa: E402
+
+IW = "/usr/bin/iw"
+
+
+def die(msg):
+    print(f"wifi-country: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def write_atomic(path, text):
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(prefix=".wireless-regdom.", dir=d)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def main(argv):
+    apply = "--no-apply" not in argv
+    args = [a for a in argv if a != "--no-apply"]
+    if len(args) != 1:
+        die("usage: wifi-country CC | --from-timezone [--no-apply]")
+    if os.geteuid() != 0:
+        die("needs root")
+    conf = read(regdom.CONF)
+    if not regdom.known(conf):
+        die(f"{regdom.CONF} lists no countries (is wireless-regdb installed?)")
+
+    if args[0] == "--from-timezone":
+        try:
+            zone = regdom.zone_of(os.readlink("/etc/localtime"))
+        except OSError:
+            zone = None
+        cc = regdom.country_for_zone(zone, read(regdom.ZONE_TAB), read(regdom.ZONE1970_TAB))
+        if cc not in regdom.known(conf):
+            cc = regdom.WORLD
+        why = f"time zone {zone or 'not set'}"
+    else:
+        cc, why = args[0], "asked for"
+        if not regdom.valid(cc):
+            die(f"not a country code: {cc!r} (two capital letters, or 00)")
+
+    try:
+        text = regdom.render(conf, cc)
+    except ValueError as e:
+        die(str(e))
+    if text != conf:
+        write_atomic(regdom.CONF, text)
+    print(f"wifi-country: {cc} ({why})")
+
+    if apply:
+        r = subprocess.run([IW, "reg", "set", cc], capture_output=True, text=True,
+                           env={"PATH": "/usr/bin", "LANG": "C.UTF-8"})
+        if r.returncode != 0:
+            # Saved; the kernel takes it at the next boot (set-wireless-regdom).
+            print(f"wifi-country: saved; applied at the next start ({(r.stderr or '').strip() or 'iw failed'})")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

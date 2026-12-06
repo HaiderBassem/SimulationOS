@@ -7,6 +7,14 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 ## [Unreleased]
 
 ### The desktop
+- **Wi-Fi follows your country's rules** (#73): the installer sets the
+  regulatory country from the time zone you pick, so the 5 GHz channels and
+  transmit power your country allows are used, not the world domain's
+  minimum. Settings → Advanced → Wi-Fi → *Country* changes it (asks for
+  your password). `apply-to-system.sh` sets it on an existing system where
+  none is set. Every boot also stops logging `set-wireless-regdom failed`.
+  A time zone whose country wireless-regdb does not list (Iraq, UTC) sets
+  the world domain explicitly: no gain there, but no error either.
 - **Super+Shift+B** (or the keyboard's browser key) opens the web browser:
   your default, Firefox to start with. Before, the only way to start it
   was to type its name in Search.

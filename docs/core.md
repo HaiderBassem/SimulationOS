@@ -18,6 +18,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     scenarios.py               scenarios: a setup for a kind of work
     hyprevents.py              Hyprland's event socket: wait for changes instead of asking
     kdecolors.py               the theme as a KDE colour scheme and a qt6ct palette (Dolphin, Ark)
+    regdom.py                  the Wi-Fi regulatory country: the file, and the country of a time zone
 /usr/local/bin/simos           the command
 /usr/local/bin/simos-admin     the root helper, run through pkexec
 /usr/share/polkit-1/actions/org.simulationos.admin.policy
@@ -328,6 +329,7 @@ The desktop never runs as root. When it must change the system, it runs
 | `clean-package-cache KEEP` | `paccache -r -k KEEP` | one digit, 1-5 |
 | `enable-trim` | `systemctl enable --now fstrim.timer` | none |
 | `enable-time-sync` | `timedatectl set-ntp true` | none |
+| `wifi-country CC` | `/usr/lib/simulationos/wifi-country CC`: writes `/etc/conf.d/wireless-regdom`, then `iw reg set CC` | two capital letters or `00`; the helper also refuses a code wireless-regdb does not list |
 
 How the boundary holds:
 

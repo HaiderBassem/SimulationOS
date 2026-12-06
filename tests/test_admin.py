@@ -49,13 +49,20 @@ class Verbs(unittest.TestCase):
         self.assertEqual(admin.plan(["enable-time-sync"]).commands,
                          [["/usr/bin/timedatectl", "set-ntp", "true"]])
 
+    def test_wifi_country(self):
+        self.assertEqual(admin.plan(["wifi-country", "IQ"]).commands,
+                         [["/usr/lib/simulationos/wifi-country", "IQ"]])
+        self.assertEqual(admin.plan(["wifi-country", "00"]).commands,
+                         [["/usr/lib/simulationos/wifi-country", "00"]])
+
     def test_every_command_is_an_absolute_argv(self):
         run = FakeRun(failed={"a.service"})
         for argv in (["restart-unit", "a.service"], ["clean-package-cache", "1"], ["enable-trim"],
-                     ["enable-time-sync"]):
+                     ["enable-time-sync"], ["wifi-country", "DE"]):
             for cmd in admin.plan(argv, run).commands:
                 self.assertIsInstance(cmd, list)
-                self.assertTrue(cmd[0].startswith("/usr/bin/"), cmd)
+                # Root-owned locations only: the system's binaries, or our own helpers.
+                self.assertTrue(cmd[0].startswith(("/usr/bin/", "/usr/lib/simulationos/")), cmd)
 
 
 class Refusals(unittest.TestCase):
@@ -84,6 +91,13 @@ class Refusals(unittest.TestCase):
         for unit in hostile:
             run = self.refused(["restart-unit", unit])
             self.assertEqual(run.calls, [], unit)        # refused before anything ran
+
+    def test_wifi_country_codes(self):
+        for cc in ("iq", "IRQ", "I", "", "0", "000", "I Q", "IQ;", "--help", "-IQ", "../IQ", "ＩＱ", "Iq",
+                   "$(id)", "IQ\n", "01"):
+            self.refused(["wifi-country", cc])
+        for argv in (["wifi-country"], ["wifi-country", "IQ", "DE"]):
+            self.refused(argv)
 
     def test_keep_must_be_a_small_number(self):
         for keep in ("0", "6", "10", "-1", "1.5", "one", "", " 1", "1;", "٣", "１"):

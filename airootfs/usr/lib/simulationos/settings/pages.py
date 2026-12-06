@@ -16,7 +16,8 @@ import sys
 
 import widgets
 from backend import (current_mode, conf_set, edit_file, output, run, spawn,
-                     sunset_set, sunset_times, swaync_get, swaync_set, CONFIG, USER_CONF)
+                     sunset_set, sunset_times, swaync_get, swaync_set, wifi_country_get,
+                     wifi_country_options, wifi_country_set, CONFIG, USER_CONF)
 from items import (Button, Choice, Custom, Group, Info, Page, Spin, Switch,
                    conf_bool, conf_num, conf_str, desktop_bool, desktop_num, limits, value)
 
@@ -328,6 +329,12 @@ PAGES = [
             ]
         ], description="Defaults with comments: /etc/xdg/simulationos/simos.conf. "
                        "Updates never overwrite these files."),
+        Group("Wi-Fi", [
+            Choice("Country", "Which country's rules Wi-Fi follows: its channels and power. "
+                              "Set from your time zone when SimulationOS was installed",
+                   keywords="wifi wireless regulatory region domain 5 GHz channels regdom",
+                   get=wifi_country_get, set=wifi_country_set, options=wifi_country_options),
+        ]),
         Group("System", [
             Button("Health check", "Finds problems and says how to fix them", label="Run",
                    keywords="doctor diagnose",

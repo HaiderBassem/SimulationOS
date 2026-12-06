@@ -76,10 +76,10 @@ class CommandError(RuntimeError):
     pass
 
 
-def run(*cmd, check=True):
+def run(*cmd, check=True, timeout=30):
     """Run a command; its error output becomes the message the user sees."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
         raise CommandError(f"{cmd[0]} is not installed")
     except subprocess.TimeoutExpired:
@@ -233,3 +233,36 @@ def monitor_apply(name, mode, scale):
                 "-- rewrites only the lines of the displays you change there.\n")
         for n in sorted(lines):
             f.write(lines[n] + "\n")
+
+
+# ── Wi-Fi country (simos.regdom) ─────────────────────────────────────────────
+def _text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def wifi_country_get():
+    from simos import regdom
+    return regdom.current(_text(regdom.CONF)) or regdom.WORLD
+
+
+def wifi_country_options():
+    """[(code, "Country name (CC)")] for every country wireless-regdb knows."""
+    from simos import regdom
+    names = {}
+    for line in _text("/usr/share/zoneinfo/iso3166.tab").splitlines():
+        if line and not line.startswith("#") and "\t" in line:
+            cc, name = line.split("\t", 1)
+            names[cc] = name.strip()
+    codes = regdom.known(_text(regdom.CONF)) - {regdom.WORLD}
+    return [(regdom.WORLD, "Not set: world rules, the fewest channels")] + \
+        sorted(((cc, f"{names.get(cc, cc)} ({cc})") for cc in codes), key=lambda o: o[1].casefold())
+
+
+def wifi_country_set(cc):
+    from simos import admin
+    # Through polkit: the password dialog may stay open a while.
+    run(*admin.command("wifi-country", cc), timeout=300)

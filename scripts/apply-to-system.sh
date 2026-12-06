@@ -50,6 +50,7 @@ SYSTEM_PATHS=(
     # Files, not the directory: a local build stages calamares-compat/ there.
     usr/lib/simulationos/common.sh usr/lib/simulationos/setup-root
     usr/lib/simulationos/charge-limit-setup usr/lib/simulationos/gpu-fallback
+    usr/lib/simulationos/wifi-country
     usr/lib/simulationos/settings usr/share/applications/simulationos-settings.desktop
     usr/lib/simulationos/calc.py usr/lib/simulationos/layer_ui.py usr/lib/simulationos/simos
     usr/local/bin/simos usr/local/bin/simos-center usr/share/applications/simulationos-center.desktop
@@ -165,6 +166,11 @@ system_part() {
         systemctl disable --now nvidia-persistenced.service 2>/dev/null || true
     fi
     systemctl try-restart bluetooth.service || true
+    # Wi-Fi country (#73): only when none is set, so a choice made in Settings
+    # or by hand is never overwritten. From the time zone, as the installer does.
+    if ! grep -q '^WIRELESS_REGDOM=' /etc/conf.d/wireless-regdom 2>/dev/null; then
+        /usr/lib/simulationos/wifi-country --from-timezone | sed 's/^/   /' || true
+    fi
 
     if [ -n "${SUDO_USER:-}" ]; then
         getent group docker >/dev/null && usermod -aG docker "$SUDO_USER"
@@ -197,7 +203,8 @@ install_files() {
     done
     # Modes as profiledef.sh sets them in the ISO.
     chmod 755 "$r"/usr/local/bin/simos "$r"/usr/local/bin/simos-* "$r"/usr/lib/simulationos/setup-root \
-              "$r"/usr/lib/simulationos/charge-limit-setup "$r"/usr/lib/simulationos/gpu-fallback
+              "$r"/usr/lib/simulationos/charge-limit-setup "$r"/usr/lib/simulationos/gpu-fallback \
+              "$r"/usr/lib/simulationos/wifi-country
     chmod 644 "$r"/usr/lib/simulationos/common.sh "$r"/usr/lib/simulationos/settings/*.py \
               "$r"/usr/lib/simulationos/*.py "$r"/usr/lib/simulationos/simos/*.py \
               "$r"/usr/share/polkit-1/actions/org.simulationos.admin.policy \
