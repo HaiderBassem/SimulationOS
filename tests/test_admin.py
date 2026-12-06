@@ -82,6 +82,15 @@ class Refusals(unittest.TestCase):
                      ["enable-time-sync", "--now"], ["clean-package-cache"], ["clean-package-cache", "1", "2"]):
             self.refused(argv)
 
+    def test_snapshot_restore(self):
+        p = admin.plan(["snapshot-restore", "12"])
+        self.assertEqual(p.commands, [["/usr/lib/simulationos/snapshot-restore", "12"]])
+        for argv in (["snapshot-restore"], ["snapshot-restore", "0"], ["snapshot-restore", "01"],
+                     ["snapshot-restore", "-1"], ["snapshot-restore", "1234567"], ["snapshot-restore", "1", "2"],
+                     ["snapshot-restore", "1;reboot"], ["snapshot-restore", "../1"], ["snapshot-restore", "--help"],
+                     ["snapshot-restore", "1 "], ["snapshot-restore", "１"]):
+            self.refused(argv)
+
     def test_injection_attempts_never_reach_systemctl(self):
         hostile = ["a.service; rm -rf /", "a.service && reboot", "$(reboot).service", "`id`.service",
                    "a.service|sh", "--force", "-a.service", "--now.service", "a.service\nb.service",

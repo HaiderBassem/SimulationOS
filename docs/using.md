@@ -158,6 +158,34 @@ The bar shows an icon when updates are waiting; click it (or run
 Something broke after an update? `simos-update undo` puts the previous package
 versions back.
 
+## Going back in time: system snapshots
+
+Installed on Btrfs (the installer's default), SimulationOS keeps snapshots of
+the system: before and after every update or package change, plus a first one
+of the fresh install, and any you take yourself.
+
+| You want to | Do |
+|---|---|
+| See what you can go back to | `simos snapshots` |
+| Take one before trying something | `simos snapshots create "before the new kernel"` (kept until you delete it) |
+| Go back, the system still starts | `simos snapshots restore N`: it says what will happen; add `--yes` and restart |
+| Go back, the system no longer starts | in the boot menu, *SimulationOS snapshots* → pick one. It starts with a layer in RAM over the snapshot, so you can look around; anything you change there is gone at the next restart. To keep it: `simos snapshots restore N --yes` |
+
+What going back changes: the programs, their settings in `/etc`, and the kernel
+in `/boot`. What it never touches: your files in `/home`, the logs, the package
+cache. The system as it was is kept (`@replaced-DATE` on the disk), nothing is
+deleted.
+
+**Snapshots are not a backup.** They live on the same disk: if the disk dies,
+they go with it. Your own files need a copy on another disk.
+
+Old update snapshots are removed by themselves (the last 20, about 10 updates;
+fewer when the disk gets full). Yours and the first one are kept.
+
+On an ext4 install there are no snapshots (`simos snapshots` says so);
+`simos-update undo` is the way back there. An existing install is never
+converted.
+
 ## Graphics, NVIDIA and games
 
 - **Laptops with Intel/AMD + NVIDIA:** the desktop runs on the integrated GPU

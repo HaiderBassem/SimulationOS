@@ -64,7 +64,9 @@ OVMF_VARS = [
     "/opt/homebrew/share/qemu/edk2-i386-vars.fd", "/usr/local/share/qemu/edk2-i386-vars.fd",
 ]
 
-STATUSES = ("VERIFIED", "FAILED", "BLOCKED", "NOT TESTED")
+# NOT APPLICABLE: the check does not exist for this install (the snapshot
+# checks on ext4); it is reported, with the reason, and is not a failure.
+STATUSES = ("VERIFIED", "FAILED", "BLOCKED", "NOT TESTED", "NOT APPLICABLE")
 
 # The acceptance matrix, in report order. Every key starts as NOT TESTED.
 MATRIX = [
@@ -76,8 +78,14 @@ MATRIX = [
     "Installed linux-cachyos", "Installed initramfs", "Installed systemd", "Installed SDDM",
     "Installed user login", "Installed Hyprland", "Network", "Audio", "liveuser absent",
     "live autologin absent", "NOPASSWD absent", "root locked", "sudo requires password",
-    "pacman", "System health", "second reboot", "shutdown",
+    "pacman", "System health", "Snapshots", "Snapshot restore", "second reboot", "Snapshot boot", "shutdown",
 ]
+
+# Btrfs installs (docs/adr/0023): the subvolumes the installer must create,
+# by mount point. ext4 installs are still accepted; the snapshot checks are
+# then recorded as NOT TESTED with the reason.
+BTRFS_SUBVOLUMES = {"/": "@", "/home": "@home", "/.snapshots": "@snapshots", "/var/log": "@log",
+                    "/var/cache": "@cache", "/var/tmp": "@tmp"}
 
 
 def log(msg):
@@ -115,7 +123,7 @@ class Results:
 
     def failed(self, keys=None):
         keys = keys or list(self.data)
-        return [k for k in keys if self.data[k]["status"] != "VERIFIED"]
+        return [k for k in keys if self.data[k]["status"] not in ("VERIFIED", "NOT APPLICABLE")]
 
 
 # ----------------------------------------------------------------------- QMP
@@ -762,8 +770,8 @@ def phase_install(args, res, outdir, T):
         sc.key("alt+i")
         page("not be able to undo", "installer-confirm")
         res.set("Calamares UI", True, "welcome, location, keyboard, partition, users, summary navigated")
-        golden = all(w in _norm(layout + summary) for w in ("ext4", "efi"))
-        log("Starting the installation" + ("" if golden else " (WARNING: summary does not show EFI + ext4)"))
+        golden = all(w in _norm(layout + summary) for w in ("btrfs", "efi"))
+        log("Starting the installation" + ("" if golden else " (WARNING: summary does not show EFI + Btrfs)"))
         sc.key("alt+i")
 
         # ---- wait for the jobs
@@ -817,15 +825,21 @@ def phase_install(args, res, outdir, T):
 def inspect_target(g, res, T):
     """Mount the freshly installed disk read-only and check each installer job's result."""
     sh = g.sh
-    rc, out = sh("mkdir -p /mnt/t && mount -o ro /dev/vda2 /mnt/t && mount -o ro /dev/vda1 /mnt/t/boot/efi && echo MOUNTED")
+    rc, out = sh("lsblk -rno FSTYPE /dev/vda2")
+    fs = first_line(out) or "?"
+    root_opt = "ro,subvol=@" if fs == "btrfs" else "ro"
+    # On Btrfs, /home is its own subvolume: mount it too, or the user's home looks missing.
+    home = " && mount -o ro,subvol=@home /dev/vda2 /mnt/t/home" if fs == "btrfs" else ""
+    rc, out = sh(f"mkdir -p /mnt/t && mount -o {root_opt} /dev/vda2 /mnt/t && mount -o ro /dev/vda1 /mnt/t/boot/efi{home} && echo MOUNTED")
     if "MOUNTED" not in (out or ""):
         res.set("Mount", False, "could not mount /dev/vda2 and /dev/vda1: " + (out or "")[-200:])
         return
     rc, out = sh("lsblk -rno NAME,FSTYPE,PARTTYPENAME /dev/vda; blkid -o value -s PTTYPE /dev/vda")
     o = out or ""
-    res.set("Partition", "vda1 vfat EFI" in o.replace("\\x20", " ") and "vda2 ext4" in o and "gpt" in o, " | ".join(lines(o)))
+    res.set("Partition", "vda1 vfat EFI" in o.replace("\\x20", " ") and f"vda2 {fs}" in o and fs in ("ext4", "btrfs")
+            and "gpt" in o, " | ".join(lines(o)))
     rc, out = sh("findmnt -rno TARGET,SOURCE,FSTYPE /mnt/t; findmnt -rno TARGET,SOURCE,FSTYPE /mnt/t/boot/efi")
-    res.set("Mount", len(lines(out)) == 2, " | ".join(lines(out)))
+    res.set("Mount", len(lines(out)) == 2, " | ".join(lines(out)))   # /mnt/t/home is a separate line, not asked for
     rc, out = sh("grep -c '^NAME=\"SimulationOS\"' /mnt/t/etc/os-release; du -sxm /mnt/t | cut -f1; test -x /mnt/t/usr/bin/Hyprland && echo HYPR")
     ls = lines(out)
     res.set("unpackfs", len(ls) >= 3 and ls[0] == "1" and int(ls[1]) > 3000 and "HYPR" in ls,
@@ -838,7 +852,13 @@ def inspect_target(g, res, T):
     body, _, uuids = (out or "").partition("---")
     uu = lines(uuids)
     fst = lines(body)
-    res.set("fstab", len(uu) == 2 and all(any(u in ln for ln in fst) for u in uu) and len(fst) == 2
+    if fs == "btrfs":
+        # One line per subvolume, each by the root UUID and subvol name, plus the ESP.
+        want = all(any(f" {mp} " in f" {ln} " and f"subvol=/{sv}" in ln for ln in fst) for mp, sv in BTRFS_SUBVOLUMES.items())
+        fstab_ok = len(uu) == 2 and want and len(fst) == len(BTRFS_SUBVOLUMES) + 1
+    else:
+        fstab_ok = len(uu) == 2 and len(fst) == 2
+    res.set("fstab", fstab_ok and all(any(u in ln for ln in fst) for u in uu)
             and not re.search(r"archiso|airootfs|/run/|loop", body), " | ".join(fst))
     rc, out = sh("cat /mnt/t/etc/locale.conf | head -1; grep -c -v '^#' /mnt/t/etc/locale.gen")
     res.set("Locale", "LANG=" in (out or ""), " / ".join(lines(out)[:1]) + " (locale.gen entries: " + (lines(out)[-1] if lines(out) else "?") + ")")
@@ -897,7 +917,98 @@ def inspect_target(g, res, T):
     o = out or ""
     res.set("SDDM enablement", "sddm.service" in o and "graphical.target" in o and "User=liveuser" not in o,
             " | ".join(lines(o)))
+    snapshot_checks(sh, res, fs)
     sh("umount -R /mnt/t")
+
+
+def snapshot_checks(sh, res, fs):
+    """The installed disk (mounted at /mnt/t): Snapper set up, a first
+    snapshot that can boot (it holds grub.cfg), GRUB's snapshot menu, and
+    the initramfs able to boot a read-only snapshot."""
+    if fs != "btrfs":
+        res.set("Snapshots", "NOT APPLICABLE", f"root is {fs}: snapshots exist only on Btrfs installs")
+        return
+    rc, out = sh("mkdir -p /mnt/top && mount -o ro,subvolid=5 /dev/vda2 /mnt/top && ls /mnt/top | tr '\\n' ' '; echo; "
+                 "grep -h '^SNAPPER_CONFIGS' /mnt/t/etc/conf.d/snapper; "
+                 "grep -hE '^(SUBVOLUME|ALLOW_GROUPS|NUMBER_LIMIT|TIMELINE_CREATE)=' /mnt/t/etc/snapper/configs/root | tr '\\n' ' '; echo; "
+                 "grep -l 'Fresh install' /mnt/top/@snapshots/*/info.xml | head -1; "
+                 "N=$(grep -l 'Fresh install' /mnt/top/@snapshots/*/info.xml | head -1 | xargs -r dirname); "
+                 "test -s \"$N/snapshot/boot/grub/grub.cfg\" && echo FIRST_HAS_GRUBCFG; "
+                 # grub-btrfs quotes the subvolume: subvol="@snapshots/1/snapshot"
+                 "grep -c 'grub-btrfs.cfg' /mnt/t/boot/grub/grub.cfg; grep -Ec 'subvol=\"?@snapshots/' /mnt/t/boot/grub/grub-btrfs.cfg; "
+                 "ls /mnt/t/etc/systemd/system/*/snapper-cleanup.timer /mnt/t/etc/systemd/system/*/grub-btrfsd.service 2>/dev/null | wc -l; "
+                 # The three files the simulationos-snapshot-overlay hook adds, by exact path.
+                 "lsinitcpio /mnt/t/boot/initramfs-linux-cachyos.img | grep -Ec "
+                 "'^(\\./)?usr/lib/(simulationos/snapshot-overlay|systemd/system/simos-snapshot-overlay\\.service|"
+                 "systemd/system/initrd-root-fs\\.target\\.wants/simos-snapshot-overlay\\.service)$'; "
+                 "umount /mnt/top")
+    ls = lines(out)
+    o = out or ""
+    sub_ok = all(f"{sv} " in ls[0] + " " for sv in BTRFS_SUBVOLUMES.values()) if ls else False
+    nums = [x for x in ls if x.isdigit()]
+    ok = (sub_ok and 'SNAPPER_CONFIGS="root"' in o and 'ALLOW_GROUPS="wheel"' in o and 'TIMELINE_CREATE="no"' in o
+          and "info.xml" in o and "FIRST_HAS_GRUBCFG" in o and len(nums) >= 4 and all(x != "0" for x in nums[:2])
+          and nums[2] == "2" and nums[3] == "3")
+    res.set("Snapshots", ok, "subvolumes " + (ls[0] if ls else "?") + "; Snapper for /, wheel may list; first snapshot "
+            "'Fresh install' holds grub.cfg; GRUB snapshot menu; cleanup timer + grub-btrfsd enabled; overlay unit in the initramfs"
+            if ok else " | ".join(ls)[:600])
+
+
+def snapshot_boot(g, T, res):
+    """Reboot, choose the newest snapshot in GRUB's menu by keyboard, log in,
+    and check the session runs on an overlay over that snapshot.
+
+    Menu positions (grub.cfg from this installer): 0 SimulationOS, 1 Advanced
+    options, 2 UEFI Firmware Settings, 3 SimulationOS snapshots. grub-btrfs's
+    list starts with a header line, then the snapshots, newest first; each
+    snapshot's submenu again starts with a header, then its kernel. Returns
+    whether a shell is available afterwards."""
+    sc = g.screen
+    g.sh(f"printf '%s\\n' '{TEST_PASS}' | sudo -S -p '' -v")
+    rc, out = g.sh("snapper --jsonout -c root list | python3 -c 'import json,sys; "
+                   "print(max(r[\"number\"] for r in json.load(sys.stdin)[\"root\"]))'")
+    newest = first_line(out)
+    log(f"Rebooting into snapshot {newest} from the GRUB menu")
+    since = g.serial.mark()
+    # Not typed into the serial shell (the UART drops characters; see the
+    # power-off below): through the checksummed transfer, a moment ahead.
+    rc, out = g.sh("sudo -n systemd-run --quiet --on-active=3 systemctl reboot", 60)
+    if rc != 0:
+        res.set("Snapshot boot", False, f"the reboot could not be scheduled (rc={rc}): {first_line(out)}")
+        return False
+    if not g.serial.wait_for(r"B+d+s+D+x+e+:? *s+t+a+r+t+i+n+g+", T.shutdown * 3, since=since):
+        res.set("Snapshot boot", False, "the firmware did not start the boot loader after the reboot")
+        return False
+    # Stop GRUB's 3 s countdown: Up on the first entry changes nothing.
+    t0 = time.time()
+    while time.time() - t0 < 6:
+        sc.key("up")
+        time.sleep(0.3)
+    sc.shot("snapshot-grub-main")
+    for keys in (["down"] * 3, ["down"], ["down"]):
+        for k in keys:
+            sc.key(k)
+            time.sleep(0.3)
+        time.sleep(0.5)
+        sc.shot("snapshot-grub-menu")
+        sc.key("ret")
+        time.sleep(1.5)
+    typed = greeter_login(g, T, "boot3")
+    terminal, asked, shell = (False, False, False)
+    if typed:
+        terminal, asked, shell = desktop_shell(g, T, "boot3")
+    if not shell:
+        res.set("Snapshot boot", False, f"after choosing snapshot {newest} in GRUB, no session came up")
+        return False
+    rc, out = g.sh("findmnt -no FSTYPE /; cat /run/simos-snapshot/subvolume; "
+                   "simos snapshots | head -1")
+    ls = lines(out)
+    o = out or ""
+    ok = bool(ls) and ls[0] == "overlay" and f"@snapshots/{newest}/snapshot" in o and f"running snapshot {newest}" in o
+    res.set("Snapshot boot", ok, f"chose snapshot {newest} in the GRUB menu: / is an overlay on @snapshots/{newest}/snapshot "
+            "(the initrd's RAM overlay), the session works, and simos snapshots says which snapshot is running"
+            if ok else " | ".join(ls)[:400])
+    return True
 
 
 # ---------------------------------------------------------------- phase: boot
@@ -1037,6 +1148,39 @@ def phase_boot(args, res, outdir, T):
             raise Fail("could not obtain a shell in the installed system")
         installed_checks(g, res, T, grub_seen, asked)
 
+        # ============================================ snapshot restore (Btrfs)
+        # Break the system, go back to the first snapshot, and let the second
+        # boot prove it: the damage is gone, /home is untouched, the old
+        # system is kept. Through the root helper itself; the polkit verb in
+        # front of it is covered by tests/test_admin.py.
+        restore_n = None
+        rc, out = g.sh("findmnt -no FSTYPE /.snapshots")
+        if first_line(out) == "btrfs":
+            rc, out = g.sh("snapper --jsonout -c root list | python3 -c 'import json,sys; "
+                           "print([r[\"number\"] for r in json.load(sys.stdin)[\"root\"] if r[\"description\"]==\"Fresh install\"][0])'; "
+                           "simos snapshots | head -3")
+            restore_n = first_line(out) if first_line(out).isdigit() else None
+            if restore_n:
+                # Authenticate first (sudo needs the password here; "sudo
+                # requires password" proves that), then break the system and
+                # PROVE it is broken: "damage gone" after the restore means
+                # nothing if the damage was never written.
+                g.sh(f"printf '%s\\n' '{TEST_PASS}' | sudo -S -p '' -v")
+                rc, out = g.sh("echo kept > ~/restore-test-keep; sudo -n sh -c 'echo broken > /etc/simos-restore-test'; "
+                               "test -e /etc/simos-restore-test && echo DAMAGED")
+                if "DAMAGED" not in (out or ""):
+                    res.set("Snapshot restore", False, "could not break the system for the test: " + " | ".join(lines(out))[:300])
+                    restore_n = None
+            if restore_n:
+                rc, out = g.sh(f"sudo -n /usr/lib/simulationos/snapshot-restore {restore_n}", 120)
+                if rc != 0:
+                    res.set("Snapshot restore", False, f"snapshot-restore {restore_n} failed: {(out or '')[-300:]}")
+                    restore_n = None
+            else:
+                res.set("Snapshot restore", False, "no 'Fresh install' snapshot listed: " + " | ".join(lines(out))[:300])
+        else:
+            res.set("Snapshot restore", "NOT APPLICABLE", "root is not Btrfs: snapshots exist only on Btrfs installs")
+
         # ========================================================= second boot
         log("Rebooting the installed system")
         rc, boot1 = g.sh("cat /proc/sys/kernel/random/boot_id")
@@ -1061,12 +1205,35 @@ def phase_boot(args, res, outdir, T):
             ls = lines(out)
             ok2 = bool(ls) and ls[0] != first_line(boot1) and ls[1:4] == ["active"] * 3 and "HYPR" in ls and "ARCHISO" not in ls
             ev = "new boot id; graphical.target, SDDM, NetworkManager active; Hyprland session running" if ok2 else " | ".join(ls)
+            if restore_n:
+                g.sh(f"printf '%s\\n' '{TEST_PASS}' | sudo -S -p '' -v")    # a new boot: no sudo session yet
+                rc, out = g.sh("test -e /etc/simos-restore-test && echo DAMAGE_LEFT; cat ~/restore-test-keep; findmnt -no SOURCE /; "
+                               "sudo -n test -s /boot/grub/grub-btrfs.cfg && echo SNAPSHOT_MENU; "
+                               "sudo -n sh -c 'mount -o ro,subvolid=5 $(findmnt -no SOURCE /.snapshots | sed \"s/\\[.*//\") /mnt "
+                               "&& ls /mnt; umount /mnt'")
+                o = out or ""
+                ok_r = "DAMAGE_LEFT" not in o and "kept" in o and "[/@]" in o and "@replaced-" in o and "SNAPSHOT_MENU" in o
+                res.set("Snapshot restore", ok_r, f"went back to snapshot {restore_n} ('Fresh install'): the change made after it is "
+                        "gone, the file in /home is still there, root is the new @, the old system is kept as @replaced-…, "
+                        "the boot menu still lists the snapshots"
+                        if ok_r else " | ".join(lines(o))[:400])
             # What, if anything, held up the shutdown of the previous boot.
             rc, out = g.sh("journalctl -b -1 --no-pager -o short-monotonic 2>&1 | grep -iE 'timed out|stop job|SIGKILL|Killing process|"
                            "Failed with result|Reached target.*(Shutdown|Reboot)|System is rebooting' | cut -c1-170 | tail -n 14")
             for ln in lines(out):
                 log("    previous shutdown: " + ln)
         res.set("second reboot", ok2, ev)
+        if restore_n and not serial_ok:
+            res.set("Snapshot restore", False, f"after going back to snapshot {restore_n}, the system did not come back to a session")
+
+        # ===================================== third boot: a snapshot, from GRUB
+        # The way a person gets out of a broken update: pick a snapshot in the
+        # boot menu. It is read-only; the initrd puts a RAM overlay on it so
+        # the session works (simos-snapshot-overlay.service).
+        if serial_ok and restore_n:
+            serial_ok = snapshot_boot(g, T, res)
+        elif serial_ok:
+            res.set("Snapshot boot", "NOT APPLICABLE", "root is not Btrfs: snapshots exist only on Btrfs installs")
 
         # ============================================================ power off
         if serial_ok:
@@ -1117,14 +1284,15 @@ def installed_checks(g, res, T, grub_seen, sudo_asked):
     rc, out = sh("uname -r; cat /proc/cmdline; efibootmgr 2>/dev/null | grep -E '^BootCurrent|SimulationOS' | head -2")
     o = out or ""
     res.set("Installed linux-cachyos", "cachyos" in first_line(o) and "vmlinuz-linux-cachyos" in o, f"kernel {first_line(o)}")
-    res.set("Installed GRUB boot", "BOOT_IMAGE=/boot/vmlinuz-linux-cachyos" in o and "root=UUID=" in o,
+    # On Btrfs the kernel path includes the root subvolume: BOOT_IMAGE=/@/boot/...
+    res.set("Installed GRUB boot", bool(re.search(r"BOOT_IMAGE=(/@)?/boot/vmlinuz-linux-cachyos ", o)) and "root=UUID=" in o,
             ("GRUB menu seen on screen; " if grub_seen else "") + "kernel command line set by GRUB: "
             + (lines(o)[1] if len(lines(o)) > 1 else ""))
     rc, out = sh("findmnt -rno SOURCE,FSTYPE /; findmnt -rno SOURCE,FSTYPE /boot/efi; test -e /run/archiso && echo ARCHISO; "
                  "sudo -n lsinitcpio /boot/initramfs-linux-cachyos.img | grep -c archiso; "
                  "grep -rs archiso /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d /etc/mkinitcpio.d | head -1")
     ls = lines(out)
-    res.set("Installed initramfs", len(ls) >= 3 and "/dev/vda2 ext4" in ls[0] and "vfat" in ls[1] and "ARCHISO" not in ls and "0" in ls[2:3],
+    res.set("Installed initramfs", len(ls) >= 3 and ("/dev/vda2 ext4" in ls[0] or "/dev/vda2[/@] btrfs" in ls[0]) and "vfat" in ls[1] and "ARCHISO" not in ls and "0" in ls[2:3],
             f"root on {ls[0] if ls else '?'}, ESP {ls[1] if len(ls) > 1 else '?'}; no archiso in image or config; /run/archiso absent")
     rc, out = sh("systemctl is-system-running; systemctl get-default; systemctl --failed --no-legend --plain | awk '{print $1}'; "
                  "echo ---; systemctl --user --failed --no-legend --plain | awk '{print $1}'")

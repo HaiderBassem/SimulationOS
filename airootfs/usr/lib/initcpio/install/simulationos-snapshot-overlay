@@ -1,0 +1,28 @@
+#!/bin/bash
+# mkinitcpio hook: boot a read-only Snapper snapshot with a RAM layer on top,
+# so the desktop can start; nothing is written to the snapshot.
+#
+# grub-btrfs ships the same idea as "grub-btrfs-overlayfs", but only for the
+# busybox initramfs; SimulationOS uses the systemd one (initcpiocfg.conf,
+# useSystemdHook), where that hook never runs. This adds an initrd unit
+# instead. Only on Btrfs installs: elsewhere it adds nothing.
+
+build() {
+    [ "$(findmnt -no FSTYPE /.snapshots 2>/dev/null)" = btrfs ] || return 0
+    add_module btrfs
+    add_module overlay
+    add_binary btrfs
+    add_binary mount
+    add_file /usr/lib/simulationos/initrd/snapshot-overlay /usr/lib/simulationos/snapshot-overlay 755
+    add_file /usr/lib/simulationos/initrd/simos-snapshot-overlay.service \
+        /usr/lib/systemd/system/simos-snapshot-overlay.service 644
+    add_symlink /usr/lib/systemd/system/initrd-root-fs.target.wants/simos-snapshot-overlay.service \
+        ../simos-snapshot-overlay.service
+}
+
+help() {
+    cat <<HELPEOF
+Boot a read-only Btrfs snapshot (chosen in GRUB's snapshot menu) with a
+writable layer in RAM over it, for the systemd initramfs.
+HELPEOF
+}

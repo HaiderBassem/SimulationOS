@@ -24,6 +24,22 @@ check "GRUB configuration generated"      test -s /boot/grub/grub.cfg
 check "grub.cfg boots linux-cachyos"      grep -q 'vmlinuz-linux-cachyos' /boot/grub/grub.cfg
 check "grub.cfg loads the initramfs"      grep -q 'initramfs-linux-cachyos.img' /boot/grub/grub.cfg
 check "grub.cfg names root by UUID"       grep -Eq 'root=UUID=[0-9a-fA-F-]+' /boot/grub/grub.cfg
+# GRUB 2.16 reads a file ending in a hole short on Btrfs (see deloop, step 5).
+check "files GRUB reads have no holes"     python3 -c '
+import glob, os, sys
+files = [f for f in glob.glob("/boot/**", recursive=True) if not f.startswith("/boot/efi")]
+files += glob.glob("/usr/lib/modules/*/vmlinuz") + glob.glob("/usr/share/grub/themes/**", recursive=True)
+bad = []
+for f in files:
+    if os.path.isfile(f) and not os.path.islink(f) and os.path.getsize(f):
+        fd = os.open(f, os.O_RDONLY)
+        try:
+            if os.lseek(fd, 0, os.SEEK_HOLE) < os.fstat(fd).st_size:
+                bad.append(f)
+        finally:
+            os.close(fd)
+print(*bad, sep="\n", file=sys.stderr)
+sys.exit(1 if bad else 0)'
 if [ -d /sys/firmware/efi ]; then
     check "GRUB EFI binary on the ESP"    sh -c 'find /boot/efi/EFI -iname "grubx64.efi" | grep -q .'
     check "EFI fallback loader on the ESP" sh -c 'find /boot/efi/EFI -ipath "*/boot/bootx64.efi" | grep -q .'

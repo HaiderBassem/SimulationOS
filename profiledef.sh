@@ -97,4 +97,7 @@ file_permissions=(
   ["/usr/lib/simulationos/wifi-country"]="0:0:755"
   ["/usr/share/simulationos/calamares/scripts/simulationos-deloop"]="0:0:755"
   ["/usr/share/simulationos/calamares/scripts/simulationos-verify-target"]="0:0:755"
+  ["/usr/share/simulationos/calamares/scripts/simulationos-snapshots"]="0:0:755"
+  ["/usr/lib/simulationos/snapshot-restore"]="0:0:755"
+  ["/usr/lib/simulationos/initrd/snapshot-overlay"]="0:0:755"
 )

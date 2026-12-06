@@ -94,12 +94,26 @@ def wifi_country(args, run):
 
 # verb -> (planner, polkit action id). The action ids must match
 # /usr/share/polkit-1/actions/org.simulationos.admin.policy (checked by tests).
+SNAPSHOT_RESTORE = "/usr/lib/simulationos/snapshot-restore"
+SNAPSHOT_NUMBER = re.compile(r"^[1-9][0-9]{0,5}$")
+
+
+def snapshot_restore(args, run):
+    if len(args) != 1 or not SNAPSHOT_NUMBER.match(args[0]):
+        raise Refused("snapshot-restore takes one snapshot number")
+    # The helper checks the rest (the layout, that N exists and is a
+    # system) as root, where it can see the top of the disk.
+    return Plan("snapshot-restore", [args[0]], [[SNAPSHOT_RESTORE, args[0]]],
+                f"make snapshot {args[0]} the system from the next restart")
+
+
 VERBS = {
     "restart-unit": (restart_unit, "org.simulationos.admin.restart-unit"),
     "clean-package-cache": (clean_package_cache, "org.simulationos.admin.clean-package-cache"),
     "enable-trim": (enable_trim, "org.simulationos.admin.enable-trim"),
     "enable-time-sync": (enable_time_sync, "org.simulationos.admin.enable-time-sync"),
     "wifi-country": (wifi_country, "org.simulationos.admin.wifi-country"),
+    "snapshot-restore": (snapshot_restore, "org.simulationos.admin.snapshot-restore"),
 }
 
 

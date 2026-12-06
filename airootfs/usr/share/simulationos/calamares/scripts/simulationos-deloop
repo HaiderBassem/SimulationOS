@@ -117,10 +117,29 @@ esac
 # mkinitcpio pacman hook does: from /usr/lib/modules/<version>/vmlinuz, named
 # after the pkgbase. This does not depend on the boot medium still being
 # mounted (copytoram) and always matches the modules that were unpacked.
+#
+# Holes. unpackfs copies with rsync -S, which turns runs of zero bytes into
+# holes. GRUB 2.16's Btrfs driver cannot read a file that ENDS in a hole: it
+# stops at the last extent and the file comes out short. The CachyOS kernel
+# ends in 512 zero bytes, so on Btrfs GRUB loaded a truncated kernel
+# ("premature end of file") and the install did not boot. ext4 is not
+# affected, but the rule is the same everywhere: every file GRUB reads is
+# written without holes. That includes the SOURCE in /usr/lib/modules, which
+# the mkinitcpio pacman hook copies into /boot again on every mkinitcpio
+# update (pacman itself writes files without holes).
+dense() { # file: rewrite it without holes, same mode, owner and times
+    local f="$1" t
+    t="$(mktemp "$f.dense.XXXXXX")" || return 1
+    if cp --sparse=never --preserve=mode,ownership,timestamps -- "$f" "$t" && mv -f -- "$t" "$f"; then
+        return 0
+    fi
+    rm -f -- "$t"; return 1
+}
 kernels=0
 for moddir in /usr/lib/modules/*; do
     [ -f "$moddir/vmlinuz" ] && [ -f "$moddir/pkgbase" ] || continue
     read -r pkgbase < "$moddir/pkgbase"
+    dense "$moddir/vmlinuz" || fail "could not rewrite $moddir/vmlinuz without holes"
     if install -Dm644 "$moddir/vmlinuz" "/boot/vmlinuz-$pkgbase"; then
         log "installed /boot/vmlinuz-$pkgbase from $moddir"
         kernels=$((kernels + 1))
@@ -129,6 +148,13 @@ for moddir in /usr/lib/modules/*; do
     fi
 done
 [ "$kernels" -gt 0 ] || fail "no kernel found under /usr/lib/modules"
+# GRUB also reads the theme (fonts, images) from /usr/share/grub/themes.
+themes=0
+while IFS= read -r -d '' f; do
+    dense "$f" || fail "could not rewrite $f without holes"
+    themes=$((themes + 1))
+done < <(find /usr/share/grub/themes -xdev -type f -print0 2>/dev/null)
+log "kernel and $themes GRUB theme files written without holes"
 
 # The archiso drop-in replaces HOOKS with the live-medium set (memdisk,
 # archiso, archiso_loop_mnt). An initramfs built with it cannot mount a normal

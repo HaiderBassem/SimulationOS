@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# snapshot-restore N - make Snapper snapshot N the system from the next boot.
+#
+# Run as root, through "simos-admin snapshot-restore N" (polkit asks first).
+# The layout is the one the installer makes (docs/adr/0023):
+#
+#   top level (subvolid=5)
+#   ├── @            /            <- replaced
+#   ├── @home        /home        never touched
+#   ├── @log, @cache ...          never touched
+#   └── @snapshots   /.snapshots  N/snapshot is read-only
+#
+# Steps: @ is renamed to @replaced-DATE (kept: nothing is deleted here), and
+# a writable snapshot of N/snapshot becomes the new @. GRUB and fstab find
+# root by the name @, so the next boot starts the restored system. Works
+# from the running system and from a snapshot booted through the GRUB menu
+# (root is then an overlay; the device is found through /.snapshots).
+#
+# Exit: 0 restored; 1 refused (nothing changed); 2 failed half-way, and
+# the error says exactly what state the disk is in.
+set -euo pipefail
+
+say()  { printf 'snapshot-restore: %s\n' "$*"; }
+die()  { printf 'snapshot-restore: %s\n' "$*" >&2; exit 1; }
+
+[ "$#" = 1 ] || die "usage: snapshot-restore NUMBER"
+n="$1"
+[[ "$n" =~ ^[1-9][0-9]{0,5}$ ]] || die "not a snapshot number: $n"
+[ "$(id -u)" = 0 ] || die "needs root"
+
+snaps=/.snapshots
+[ "$(findmnt -no FSTYPE "$snaps" 2>/dev/null)" = btrfs ] \
+    || die "$snaps is not a Btrfs mount: snapshots need the Btrfs layout of a SimulationOS install"
+# "/dev/vda2[/@snapshots]" -> /dev/vda2
+dev="$(findmnt -no SOURCE "$snaps")"; dev="${dev%%\[*}"
+[ -b "$dev" ] || die "cannot find the disk behind $snaps ($dev)"
+
+top="$(mktemp -d /run/simos-snapshot-restore.XXXXXX)"
+cleanup() { umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true; }
+trap cleanup EXIT
+mount -o subvolid=5 "$dev" "$top" || die "cannot mount the top of $dev"
+
+[ -d "$top/@" ] && [ -d "$top/@snapshots" ] \
+    || die "no @ and @snapshots subvolumes on $dev: not the layout this tool restores"
+src="$top/@snapshots/$n/snapshot"
+[ -d "$src" ] || die "there is no snapshot $n"
+grep -q '<num>'"$n"'</num>' "$top/@snapshots/$n/info.xml" 2>/dev/null \
+    || die "snapshot $n has no Snapper description (info.xml); refusing to guess"
+[ -x "$src/usr/lib/systemd/systemd" ] && [ -d "$src/boot" ] \
+    || die "snapshot $n does not look like a bootable system"
+
+stamp="$(date +%Y-%m-%d_%H%M%S)"
+old="@replaced-$stamp"
+[ ! -e "$top/$old" ] || die "$old already exists; try again in a second"
+
+mv -T -- "$top/@" "$top/$old" || die "could not rename @ (nothing changed)"
+if ! btrfs subvolume snapshot -- "$src" "$top/@" >/dev/null; then
+    # Put things back as they were.
+    if mv -T -- "$top/$old" "$top/@"; then
+        die "could not copy snapshot $n; the system is unchanged"
+    fi
+    printf 'snapshot-restore: could not copy snapshot %s AND could not move %s back to @.\n' "$n" "$old" >&2
+    printf 'snapshot-restore: the disk has no @ now; do not reboot. Fix with:\n' >&2
+    printf '    sudo mount -o subvolid=5 %s /mnt && sudo mv /mnt/%s /mnt/@\n' "$dev" "$old" >&2
+    exit 2
+fi
+
+# GRUB's snapshot menu (grub-btrfs.cfg) lives in /boot/grub of @, and the
+# snapshot may be older than it: the first snapshot is taken before the
+# installer generates the menu. Without this, the restored system's boot
+# menu offers no snapshots until the next one is taken: no way back exactly
+# when one was just needed. Written without holes: GRUB reads it (see
+# simulationos-deloop on GRUB 2.16, Btrfs and holes).
+menu="$top/$old/boot/grub/grub-btrfs.cfg"
+if [ -f "$menu" ] && [ -d "$top/@/boot/grub" ]; then
+    cp --sparse=never -- "$menu" "$top/@/boot/grub/grub-btrfs.cfg" \
+        || say "note: the boot menu lists the snapshots again after the next one is taken"
+fi
+
+say "snapshot $n is the system from the next restart."
+say "the system as it was is kept as $old; your files in /home are not touched."

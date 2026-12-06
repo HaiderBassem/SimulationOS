@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+#
+# simulationos-snapshots - system snapshots on a Btrfs install (ADR 0023).
+#
+# Runs INSIDE the target chroot, from Calamares' shellprocess@snapshots,
+# AFTER the boot loader: the first snapshot must hold /boot/grub/grub.cfg,
+# or restoring it would boot to a GRUB rescue prompt. GRUB's snapshot menu
+# (grub-btrfs.cfg) is regenerated afterwards to list it.
+#
+#   Btrfs: Snapper for / (subvolume @, snapshots in @snapshots on
+#          /.snapshots), a snapshot before and after every pacman
+#          transaction (snap-pac), GRUB entries for each (grub-btrfsd),
+#          cleanup, and a first snapshot of the fresh install.
+#   ext4:  the snapshot packages are removed; simos-update undo covers
+#          package rollback there.
+#
+# Contract (as simulationos-deloop): idempotent; a step that would leave
+# snapshots half set up exits non-zero and fails the installation.
+set -u
+
+log()  { printf '[snapshots] %s\n' "$*"; }
+die()  { printf '[snapshots] ERROR: %s\n' "$*" >&2; exit 1; }
+
+if [ "${SIMOS_SNAPSHOTS_FORCE:-0}" != "1" ] && [ -d /run/archiso/bootmnt/arch ]; then
+    die "refusing to run on the live medium itself"
+fi
+
+PKGS=(snap-pac grub-btrfs snapper)
+
+if [ "$(findmnt -no FSTYPE / 2>/dev/null)" != btrfs ]; then
+    present=()
+    for p in "${PKGS[@]}"; do pacman -Q "$p" >/dev/null 2>&1 && present+=("$p"); done
+    if [ "${#present[@]}" -gt 0 ]; then
+        pacman -Rns --noconfirm "${present[@]}" >/dev/null || die "could not remove ${present[*]}"
+        log "not Btrfs: removed ${present[*]}"
+    fi
+    exit 0
+fi
+
+for p in "${PKGS[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || die "$p is not installed"; done
+[ "$(findmnt -no FSTYPE /.snapshots 2>/dev/null)" = btrfs ] \
+    || die "/.snapshots is not mounted (mount.conf must create @snapshots)"
+
+conf=/etc/snapper/configs/root
+if [ ! -f "$conf" ]; then
+    # The template's values, with ours on top. Written as a file instead of
+    # "snapper create-config", which would make /.snapshots a subvolume
+    # inside @ and so lose every snapshot on the first restore.
+    sed -e 's|^SUBVOLUME=.*|SUBVOLUME="/"|' \
+        -e 's|^FSTYPE=.*|FSTYPE="btrfs"|' \
+        -e 's|^ALLOW_GROUPS=.*|ALLOW_GROUPS="wheel"|' \
+        -e 's|^SYNC_ACL=.*|SYNC_ACL="yes"|' \
+        -e 's|^NUMBER_CLEANUP=.*|NUMBER_CLEANUP="yes"|' \
+        -e 's|^NUMBER_LIMIT=.*|NUMBER_LIMIT="20"|' \
+        -e 's|^NUMBER_LIMIT_IMPORTANT=.*|NUMBER_LIMIT_IMPORTANT="10"|' \
+        -e 's|^TIMELINE_CREATE=.*|TIMELINE_CREATE="no"|' \
+        -e 's|^TIMELINE_CLEANUP=.*|TIMELINE_CLEANUP="yes"|' \
+        /usr/share/snapper/config-templates/default > "$conf.tmp" \
+        && chmod 640 "$conf.tmp" && mv "$conf.tmp" "$conf" || die "could not write $conf"
+    log "wrote $conf"
+fi
+sed -i 's|^SNAPPER_CONFIGS=.*|SNAPPER_CONFIGS="root"|' /etc/conf.d/snapper || die "could not edit /etc/conf.d/snapper"
+grep -q '^SNAPPER_CONFIGS="root"$' /etc/conf.d/snapper || die "/etc/conf.d/snapper does not list root"
+chmod 750 /.snapshots
+
+systemctl enable snapper-cleanup.timer grub-btrfsd.service >/dev/null 2>&1 \
+    || die "could not enable snapper-cleanup.timer and grub-btrfsd.service"
+
+[ -s /boot/grub/grub.cfg ] || die "no /boot/grub/grub.cfg: this must run after the boot loader"
+if ! snapper --no-dbus -c root --jsonout list 2>/dev/null | grep -q '"description": *"Fresh install"'; then
+    snapper --no-dbus -c root create --description "Fresh install" --userdata important=yes \
+        || die "could not take the first snapshot"
+    log "first snapshot: Fresh install"
+fi
+# GRUB's snapshot menu. grub-btrfs only adds it to grub.cfg once a
+# snapshot exists, so grub.cfg is generated again now that one does.
+grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1 || die "grub-mkconfig failed"
+grep -q 'grub-btrfs.cfg' /boot/grub/grub.cfg && [ -s /boot/grub/grub-btrfs.cfg ] \
+    || die "GRUB's snapshot menu was not written"
+log "snapshots ready"

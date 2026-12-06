@@ -13,7 +13,7 @@
 #                   removes every live concession, and mkinitcpio produces a
 #                   normal (non-archiso) initramfs.
 #   install         the real thing: drives the graphical installer on the live
-#                   desktop, installs to a blank disk (UEFI + GPT + ext4 +
+#                   desktop, installs to a blank disk (UEFI + GPT + Btrfs +
 #                   GRUB), powers off, boots the DISK ALONE twice and asserts
 #                   on the installed system.
 #
@@ -98,7 +98,7 @@ jobs:
         run: sudo ./scripts/deloop-test.sh
 
   install:
-    name: Install and boot (UEFI, GPT, ext4, GRUB)
+    name: Install and boot (UEFI, GPT, Btrfs, GRUB)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
