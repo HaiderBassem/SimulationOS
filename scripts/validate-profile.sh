@@ -864,15 +864,28 @@ for s in airootfs/usr/local/bin/simos-*; do
 done
 ok
 
+# The same files (scripts/shell-files.sh), severity and ShellCheck version as
+# CI (validate.yml), so passing here means passing there. If ShellCheck is
+# not installed, the official image of that version runs through docker.
+SC_VERSION="$(sed -n 's/^ *SHELLCHECK_VERSION: *v\{0,1\}//p' .github/workflows/validate.yml | head -1)"
+SC_IMAGE="docker.io/koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"  # v0.12.0
+SC=()
 if command -v shellcheck >/dev/null 2>&1; then
-    for s in $SCRIPTS; do
-        head -1 "$s" | grep -qE '^#!.*(bash|/sh)' || continue
-        out="$(shellcheck -S error -f gcc "$s" 2>/dev/null)"
-        [ -n "$out" ] && err "shellcheck errors in $s:"$'\n'"$out"
-    done
+    SC=(shellcheck)
+    have="$(shellcheck --version | sed -n 's/^version: //p')"
+    [ "$have" = "$SC_VERSION" ] \
+        || warn "shellcheck $have is installed; CI uses $SC_VERSION, so results may differ"
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    SC=(docker run --rm -v "$PWD:/mnt:ro" -w /mnt "$SC_IMAGE")
+fi
+if [ "${#SC[@]}" -gt 0 ]; then
+    mapfile -t sh_files < <(scripts/shell-files.sh)
+    if ! out="$("${SC[@]}" -S warning -f gcc "${sh_files[@]}" 2>&1)"; then
+        err "shellcheck (${#sh_files[@]} files, as in CI):"$'\n'"$out"
+    fi
     ok
 else
-    warn "shellcheck not installed; skipping lint"
+    warn "neither shellcheck nor docker is available; skipping lint (CI still runs it)"
 fi
 
 # ---------------------------------------------------------------------------
