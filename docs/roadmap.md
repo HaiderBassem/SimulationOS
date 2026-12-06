@@ -44,14 +44,14 @@ behaviour).
 | Simulation Core (`simos` library and CLI) | 2 | Implemented: `system`, `health`; more modules come with their features | #25 |
 | `simos-admin` + polkit | 2 | Integration Tested (unit tests incl. injection; live-ISO check) | #26 |
 | `simos.conf` schema | 2 | Integration Tested (shell/Python agreement tests, CI consistency checks) | #27 |
-| Unit tests in CI | 2 | Integration Tested (141 tests, `validate.yml`) | #28 |
+| Unit tests in CI | 2 | Integration Tested (207 tests, `validate.yml`; run with `-W error::ResourceWarning`) | #28 |
 | Search / quick actions (Super+D) | 3 | System Tested (#24 CI); categories, descriptions and SSH hosts Integration Tested (0.3 ms median per keystroke for local sources) | #24, #30 |
 | Overview (Super+Tab) | 3 | System Tested (#24 CI) | #24 |
 | Command center | 3 | Implemented; tested on the reference laptop, live-ISO check in CI | #29 |
 | Appearance studio | 3 | Integration Tested: staged and checked theme changes, undo (last 5), colour preview in the gallery, icon theme, pointer and interface font | #31 |
 | Workspaces: named, saved, restored | 3 | Integration Tested: save and restore (one and two monitors from recorded data, dry run on the reference laptop); a two-head live test is #41 | #32 |
 | Diagnostics with evidence | 4 | Integration Tested: pressure, disk, temperature, battery, settings, network chain, GPU driver, failed units, crashes, critical boot messages; `simos-doctor` is a front end (its configuration checks stay in bash) | #33 |
-| System snapshots | 4 | Designed, **needs decision** ([ADR 0023](adr/0023-system-snapshots.md)) | #8 |
+| System snapshots (Btrfs, the installer's default) | 4 | Integration Tested; in a VM on every CI run: install, restore a snapshot, boot one from GRUB (48/48 checks). Not yet on real hardware; existing ext4 installs are not converted ([ADR 0023](adr/0023-system-snapshots.md)) | #8, #84 |
 | Package undo on any filesystem (`simos-update undo`) | 4 | Production Ready | — |
 | What changed? | 4 | Integration Tested (`simos history`, Command Center, search) | #34 |
 | Network radar | 5 | Integration Tested (each failure simulated in tests; live-ISO JSON check) | #35 |
@@ -59,9 +59,14 @@ behaviour).
 | Focus profiles | 5 | Integration Tested (session start/stop against recorded stubs) | #36 |
 | App permissions (Flatpak) | 5 | Designed | #37 |
 | Scenarios | 5 | Integration Tested (apply and leave against recording stubs; plans checked on the reference laptop); terminal environment not yet | #38 |
-| Boot loader time | 6 | Under Investigation: `simos boot` measures each boot; 28.1 s coincides with the first boot after the NVIDIA module (initramfs 133.5 MiB); needs the initramfs contents (root) and untouched boots | #39 |
+| Boot loader time | 6 | Under Investigation: cause found and fixed in #82 (on NVIDIA machines the initramfs carried nouveau's GSP firmware: 140 MB, now 15 MB); waiting for boots on the reference laptop to confirm the time | #39 |
+| Printing (CUPS, driverless, Avahi) | 6 | Integration Tested in a lab (a virtual IPP printer found and printed to); not yet a real printer | #81 |
+| Wi-Fi country from the time zone | 6 | Integration Tested (unit tests; installer step); measured on the reference laptop (Iraq: world domain, no boot error) | #73 |
+| Updates in one step (packages, firmware, the snapshot to go back to) | 6 | Integration Tested (the real script against fakes); firmware not yet on real hardware | #87 |
+| Disk encryption in the installer | 6 | Under Investigation: offered by the installer, never tested; an encrypted VM install test is being added | #59, #7 |
+| Backups to a USB drive | 6 | Designed, **needs decision** (encryption) | #83 |
 | Event-driven island | 6 | Integration Tested (0 wake-ups at rest, measured; was 4/s) | #40 |
-| Multi-monitor | 6 | Under Investigation | #41 |
+| Multi-monitor | 6 | Integration Tested in a VM on every CI run (two displays: bar, wallpaper, search, overview, Settings); hot-plug, the lid and mixed scales need real hardware ([checklist](system-map.md#two-displays)) | #41 |
 
 ## Order of work
 
