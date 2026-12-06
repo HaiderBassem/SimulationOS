@@ -1305,13 +1305,17 @@ def phase_boot(args, res, outdir, T):
             if restore_n:
                 g.sh(f"printf '%s\\n' '{TEST_PASS}' | sudo -S -p '' -v")    # a new boot: no sudo session yet
                 rc, out = g.sh("test -e /etc/simos-restore-test && echo DAMAGE_LEFT; cat ~/restore-test-keep; findmnt -no SOURCE /; "
+                               # The first snapshot is the installed system, without the installer (#91).
+                               "for f in /usr/share/simulationos/calamares /usr/lib/simulationos/calamares-compat; do "
+                               "test -e $f && echo INSTALLER_LEFT:$f; done; "
                                "sudo -n test -s /boot/grub/grub-btrfs.cfg && echo SNAPSHOT_MENU; "
                                "sudo -n sh -c 'mount -o ro,subvolid=5 $(findmnt -no SOURCE /.snapshots | sed \"s/\\[.*//\") /mnt "
                                "&& ls /mnt; umount /mnt'")
                 o = out or ""
-                ok_r = "DAMAGE_LEFT" not in o and "kept" in o and "[/@]" in o and "@replaced-" in o and "SNAPSHOT_MENU" in o
+                ok_r = "DAMAGE_LEFT" not in o and "INSTALLER_LEFT" not in o and "kept" in o and "[/@]" in o and "@replaced-" in o and "SNAPSHOT_MENU" in o
                 res.set("Snapshot restore", ok_r, f"went back to snapshot {restore_n} ('Fresh install'): the change made after it is "
-                        "gone, the file in /home is still there, root is the new @, the old system is kept as @replaced-…, "
+                        "gone, no installer files came back, the file in /home is still there, root is the new @, "
+                        "the old system is kept as @replaced-…, "
                         "the boot menu still lists the snapshots"
                         if ok_r else " | ".join(lines(o))[:400])
             # What, if anything, held up the shutdown of the previous boot.
