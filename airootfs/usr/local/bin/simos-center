@@ -22,7 +22,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "simulationos"))
-from simos import diagnose, history, network, system  # noqa: E402
+from simos import diagnose, history, hyprevents, network, system  # noqa: E402
 
 REFRESH_MS = 2000          # while visible
 UNITS_EVERY = 15           # refreshes between failed-unit checks (systemctl)
@@ -354,6 +354,13 @@ class Window(Adw.ApplicationWindow):
 
         self.refresh(force_units=True)
         self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
+        # Hidden, the window costs nothing: tick() stops the timer and Hyprland's
+        # events start it again. Without Hyprland it keeps checking each tick.
+        self.events, self.events_buf, self.events_watch, self.recheck_pending = hyprevents.connect(), b"", None, False
+        if self.events is not None:
+            self.events_watch = GLib.io_add_watch(self.events.fileno(), GLib.PRIORITY_DEFAULT,
+                                                  GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR,
+                                                  self.on_hypr_events)
         self.connect("close-request", self.on_close)
 
     # ── connection ─────────────────────────────────────────────────────────
@@ -527,7 +534,37 @@ class Window(Adw.ApplicationWindow):
     def tick(self):
         if self.visible_to_user():
             self.refresh()
+            return True
+        if self.events is not None:     # hidden: wait for Hyprland to say otherwise
+            self.timer = None
+            return False
         return True
+
+    def on_hypr_events(self, _fd, condition):
+        try:
+            chunk = self.events.recv(65536) if condition & GLib.IOCondition.IN else b""
+        except BlockingIOError:
+            return True
+        except OSError:
+            chunk = b""
+        if not chunk:                   # Hyprland went away: back to checking every tick
+            self.events.close()
+            self.events, self.events_watch = None, None
+            if self.timer is None:
+                self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
+            return False
+        lines, self.events_buf = hyprevents.feed(self.events_buf, chunk)
+        if self.timer is None and not self.recheck_pending and hyprevents.affects_visibility(lines):
+            self.recheck_pending = True     # a burst of events: one check, after it settles
+            GLib.timeout_add(150, self.recheck_visible)
+        return True
+
+    def recheck_visible(self):
+        self.recheck_pending = False
+        if self.timer is None and self.visible_to_user():
+            self.refresh()
+            self.timer = GLib.timeout_add(REFRESH_MS, self.tick)
+        return False
 
     def refresh(self, force_units=False):
         if self.busy:
@@ -741,7 +778,11 @@ class Window(Adw.ApplicationWindow):
         self.overlay.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=4))
 
     def on_close(self, *_):
-        GLib.source_remove(self.timer)
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+        if self.events_watch is not None:
+            GLib.source_remove(self.events_watch)
+            self.events.close()
         if getattr(self, "monitor", None):
             self.monitor.terminate()
         return False
