@@ -210,7 +210,7 @@ gate "root account locked"                    "grep -qE '^root:[!*]' '$R/etc/sha
 gate "root no longer has an empty password"   "! grep -q '^root::' '$R/etc/shadow'"
 gate "archiso initramfs hook removed"         "[ ! -f '$R/etc/mkinitcpio.conf.d/archiso.conf' ]"
 gate "no archiso hook in mkinitcpio config"   "! grep -rqs 'archiso' '$R/etc/mkinitcpio.conf.d/' '$R/etc/mkinitcpio.conf'"
-gate "archiso live units removed"             "[ ! -f '$R/etc/systemd/system/livecd-talk.service' ] && [ ! -f '$R/etc/systemd/system/pacman-init.service' ]"
+gate "archiso live units removed"             "[ ! -f '$R/etc/systemd/system/livecd-talk.service' ] && [ ! -f '$R/etc/systemd/system/pacman-init.service' ] && [ ! -e '$R/etc/systemd/system/pacman-init.service.d' ]"
 gate "installer launcher removed"             "[ ! -e '$R/usr/local/bin/simulationos-install' ]"
 gate "live CD-drive loop rule removed"        "[ ! -e '$R/etc/udev/rules.d/98-simulationos-live-no-cdrom-loop.rules' ]"
 gate "installer desktop entry removed"        "[ ! -e '$R/usr/share/applications/simulationos-install.desktop' ]"

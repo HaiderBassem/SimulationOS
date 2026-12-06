@@ -173,6 +173,7 @@ drop /etc/systemd/system/livecd-talk.service \
      /etc/systemd/system/multi-user.target.wants/livecd-talk.service \
      /etc/systemd/system/sound.target.wants/livecd-alsa-unmuter.service \
      /etc/systemd/system/pacman-init.service \
+     /etc/systemd/system/pacman-init.service.d \
      /etc/systemd/system/multi-user.target.wants/pacman-init.service \
      /etc/systemd/system/etc-pacman.d-gnupg.mount \
      /usr/local/bin/livecd-sound \
