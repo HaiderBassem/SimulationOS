@@ -7,6 +7,10 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 ## [Unreleased]
 
 ### The desktop
+- **The first-login setup speaks Arabic** (#13) when Arabic is your
+  language: every question, answer and notification. SimulationOS's own
+  messages now use GNU gettext, so any language can be added by translating
+  one file (docs/translating.md); the other commands and Settings follow.
 - **Wi-Fi follows your country's rules** (#73): the installer sets the
   regulatory country from the time zone you pick, so the 5 GHz channels and
   transmit power your country allows are used, not the world domain's

@@ -1,0 +1,207 @@
+# Arabic translation of SimulationOS.
+# This file is distributed under the same license as the SimulationOS package.
+#
+# Keyboard shortcuts (Super+D...) and product names stay as they are on the
+# keyboard and on screen. Modern Standard Arabic; the imperative for buttons.
+msgid ""
+msgstr ""
+"Project-Id-Version: SimulationOS\n"
+"Report-Msgid-Bugs-To: https://github.com/HaiderBassem/SimulationOS/issues\n"
+"PO-Revision-Date: 2026-12-06 13:00+0300\n"
+"Last-Translator: SimulationOS maintainers\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
+"&& n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Welcome to SimOS (live session)"
+msgstr "مرحبًا بك في SimOS (جلسة تجريبية)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Click 'Install SimulationOS' in the top bar to install.\n"
+"Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts"
+msgstr ""
+"انقر «Install SimulationOS» في الشريط العلوي لتثبيت النظام.\n"
+"Super+Return الطرفية  ·  Super+D التطبيقات  ·  Super+/ كل الاختصارات"
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Setup $step/$steps  ·  $t"
+msgstr "الإعداد $step/$steps  ·  $t"
+
+#: airootfs/usr/local/bin/simos-welcome
+#, c-format, sh-printf-format
+msgid ""
+"That step did not finish (code %d). You can run it again from Super+A > "
+"Welcome & setup."
+msgstr ""
+"لم تكتمل هذه الخطوة (الرمز %d). يمكنك تشغيلها مرة أخرى من Super+A > الترحيب "
+"والإعداد."
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS setup"
+msgstr "إعداد SimulationOS"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Done."
+msgstr "تم."
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Press any key to go back to the setup"
+msgstr "اضغط أي مفتاح للعودة إلى الإعداد"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Keyboard languages"
+msgstr "لغات لوحة المفاتيح"
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Only my keyboard ($base)"
+msgstr "لوحة مفاتيحي فقط ($base)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Keyboard"
+msgstr "لوحة المفاتيح"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Super+Space switches"
+msgstr "Super+Space للتبديل"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Prayer times and Hijri date"
+msgstr "مواقيت الصلاة والتاريخ الهجري"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "No thanks"
+msgstr "لا، شكرًا"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Turn them on (a reminder before each prayer; Super+S → Prayer times)"
+msgstr "فعّلها (تذكير قبل كل صلاة؛ Super+S ← مواقيت الصلاة)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Battery"
+msgstr "البطارية"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Stop charging at 80%: the battery lasts years longer (recommended)"
+msgstr "أوقف الشحن عند 80%: تعيش البطارية سنوات أطول (مستحسن)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Always charge to 100%"
+msgstr "اشحن دائمًا حتى 100%"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "NVIDIA graphics"
+msgstr "رسوميات NVIDIA"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Install the NVIDIA driver (asks for your password, then restart)"
+msgstr "ثبّت تعريف NVIDIA (يطلب كلمة المرور، ثم إعادة التشغيل)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)"
+msgstr ""
+"ليس الآن (يبقى معالج NVIDIA الرسومي غير مستخدم؛ كل شيء يعمل على المعالج "
+"الرسومي الرئيسي)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Games"
+msgstr "الألعاب"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Install Steam and game tools (GameMode, MangoHud)"
+msgstr "ثبّت Steam وأدوات الألعاب (GameMode وMangoHud)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Programming"
+msgstr "البرمجة"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise"
+msgstr ""
+"ثبّت لغات البرمجة: Go وNode.js وBun وPython (uv) وأدوات Kubernetes وmise"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "No thanks (Git, Docker and the editors are already here)"
+msgstr "لا، شكرًا (Git وDocker والمحررات موجودة مسبقًا)"
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Install $n update now"
+msgid_plural "Install $n updates now"
+msgstr[0] "ثبّت التحديثات الآن ($n)"
+msgstr[1] "ثبّت التحديث الآن ($n)"
+msgstr[2] "ثبّت التحديثين الآن ($n)"
+msgstr[3] "ثبّت $n تحديثات الآن"
+msgstr[4] "ثبّت $n تحديثًا الآن"
+msgstr[5] "ثبّت $n تحديث الآن"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later (the bar shows them)"
+msgstr "لاحقًا (يعرضها الشريط)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Updates"
+msgstr "التحديثات"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS update"
+msgstr "تحديث SimulationOS"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "All set  ·  restart to start using the NVIDIA driver"
+msgstr "اكتمل كل شيء  ·  أعد التشغيل لبدء استخدام تعريف NVIDIA"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later"
+msgstr "لاحقًا"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Restart now"
+msgstr "أعد التشغيل الآن"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS is ready"
+msgstr "SimulationOS جاهز"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web\n"
+"Super+/  every shortcut  ·  Super+T  theme\n"
+"Run this setup again any time: Settings > Advanced > Welcome & setup"
+msgstr ""
+"Super+D  التطبيقات  ·  Super+S  الإعدادات  ·  Super+A  الإجراءات، = حساب، ? "
+"بحث في الويب\n"
+"Super+/  كل الاختصارات  ·  Super+T  المظهر\n"
+"أعد هذا الإعداد متى شئت: الإعدادات > متقدم > الترحيب والإعداد"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Welcome to SimulationOS"
+msgstr "مرحبًا بك في SimulationOS"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Set up my desktop (about a minute; Esc skips any step)"
+msgstr "أعِدّ سطح المكتب (نحو دقيقة؛ Esc يتخطى أي خطوة)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later (Super+A > Welcome & setup)"
+msgstr "لاحقًا (Super+A > الترحيب والإعداد)"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Don't ask again"
+msgstr "لا تسألني مجددًا"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Setup is waiting"
+msgstr "الإعداد بانتظارك"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Super+A > Welcome & setup, whenever you like."
+msgstr "Super+A > الترحيب والإعداد، متى شئت."

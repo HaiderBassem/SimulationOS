@@ -1,0 +1,192 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the SimulationOS package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: SimulationOS\n"
+"Report-Msgid-Bugs-To: https://github.com/HaiderBassem/SimulationOS/issues\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Welcome to SimOS (live session)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Click 'Install SimulationOS' in the top bar to install.\n"
+"Super+Return terminal  ·  Super+D apps  ·  Super+/ all shortcuts"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Setup $step/$steps  ·  $t"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+#, c-format, sh-printf-format
+msgid ""
+"That step did not finish (code %d). You can run it again from Super+A > "
+"Welcome & setup."
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS setup"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Done."
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Press any key to go back to the setup"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Keyboard languages"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Only my keyboard ($base)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Keyboard"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Super+Space switches"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Prayer times and Hijri date"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "No thanks"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Turn them on (a reminder before each prayer; Super+S → Prayer times)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Battery"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Stop charging at 80%: the battery lasts years longer (recommended)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Always charge to 100%"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "NVIDIA graphics"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Install the NVIDIA driver (asks for your password, then restart)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Not now (the NVIDIA GPU stays unused; everything runs on the main GPU)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Games"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Install Steam and game tools (GameMode, MangoHud)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Programming"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Install languages: Go, Node.js, Bun, Python (uv), Kubernetes tools, mise"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "No thanks (Git, Docker and the editors are already here)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+#, sh-format
+msgid "Install $n update now"
+msgid_plural "Install $n updates now"
+msgstr[0] ""
+msgstr[1] ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later (the bar shows them)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Updates"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS update"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "All set  ·  restart to start using the NVIDIA driver"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Restart now"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "SimulationOS is ready"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid ""
+"Super+D  apps  ·  Super+S  Settings  ·  Super+A  actions, = maths, ? web\n"
+"Super+/  every shortcut  ·  Super+T  theme\n"
+"Run this setup again any time: Settings > Advanced > Welcome & setup"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Welcome to SimulationOS"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Set up my desktop (about a minute; Esc skips any step)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Later (Super+A > Welcome & setup)"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Don't ask again"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Setup is waiting"
+msgstr ""
+
+#: airootfs/usr/local/bin/simos-welcome
+msgid "Super+A > Welcome & setup, whenever you like."
+msgstr ""

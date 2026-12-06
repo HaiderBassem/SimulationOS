@@ -18,6 +18,7 @@ Why it is built this way: [ADR 0022](adr/0022-simulation-core.md).
     scenarios.py               scenarios: a setup for a kind of work
     hyprevents.py              Hyprland's event socket: wait for changes instead of asking
     kdecolors.py               the theme as a KDE colour scheme and a qt6ct palette (Dolphin, Ark)
+    i18n.py                    messages in the user's language: _() and ngettext() (docs/translating.md)
     regdom.py                  the Wi-Fi regulatory country: the file, and the country of a time zone
     snapshots.py               system snapshots (Snapper on Btrfs): what can I go back to?
 /usr/local/bin/simos           the command

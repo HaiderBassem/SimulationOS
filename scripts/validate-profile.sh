@@ -570,6 +570,26 @@ HITS="$(grep -il 'alpha\|beta' airootfs/etc/os-release airootfs/etc/issue airoot
 ok
 
 # ---------------------------------------------------------------------------
+section "translations"
+# The catalogues in airootfs are committed; this is what keeps them true to
+# the code and to po/ (docs/translating.md).
+if command -v msgcmp >/dev/null && command -v xgettext >/dev/null; then
+    if out="$(scripts/update-translations.sh --check 2>&1)"; then
+        ok "po/: every message in the code is in the template and each .po; catalogues built from their .po"
+    else
+        err "translations:
+$out"
+    fi
+else
+    warn "gettext tools not installed: translations not checked (CI checks them)"
+fi
+# Each catalogue reaches existing installs too.
+for mo in airootfs/usr/share/locale/*/LC_MESSAGES/simulationos.mo; do
+    [ -e "$mo" ] || continue
+    grep -qF "${mo#airootfs/}" scripts/apply-to-system.sh && ok "apply-to-system ships ${mo#airootfs/}" \
+        || err "${mo#airootfs/} is not in apply-to-system.sh's SYSTEM_PATHS: existing installs would not get it"
+done
+
 section "display manager / session"
 # ---------------------------------------------------------------------------
 DM=airootfs/etc/systemd/system/display-manager.service

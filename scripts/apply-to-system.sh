@@ -64,7 +64,7 @@ SYSTEM_PATHS=(
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
     etc/mkinitcpio.conf.d/20-simulationos-nvidia.conf
-    usr/share/pixmaps/simulationos.svg
+    usr/share/pixmaps/simulationos.svg usr/share/locale/ar/LC_MESSAGES/simulationos.mo
     usr/share/simulationos/fastfetch
     usr/share/sddm/themes/maldives/theme.conf.user
     etc/os-release etc/simulationos-release etc/issue
