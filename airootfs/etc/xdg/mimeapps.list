@@ -16,6 +16,31 @@ image/avif=imv-dir.desktop
 image/jxl=imv-dir.desktop
 # Documents
 application/pdf=org.pwmt.zathura-pdf-poppler.desktop
+# Video and music: mpv
+video/mp4=mpv.desktop
+video/x-matroska=mpv.desktop
+video/webm=mpv.desktop
+video/quicktime=mpv.desktop
+video/x-msvideo=mpv.desktop
+video/mpeg=mpv.desktop
+video/ogg=mpv.desktop
+video/x-flv=mpv.desktop
+video/3gpp=mpv.desktop
+video/x-ms-wmv=mpv.desktop
+audio/mpeg=mpv.desktop
+audio/flac=mpv.desktop
+audio/ogg=mpv.desktop
+audio/opus=mpv.desktop
+audio/x-wav=mpv.desktop
+audio/wav=mpv.desktop
+audio/mp4=mpv.desktop
+audio/aac=mpv.desktop
+audio/x-m4a=mpv.desktop
+audio/webm=mpv.desktop
+audio/x-vorbis+ogg=mpv.desktop
+# Text: Mousepad. Code, Markdown, logs and JSON are kinds of text/plain, so
+# they open here too unless an app claims them (Neovim is in the terminal).
+text/plain=org.xfce.mousepad.desktop
 # Archives: Xarchiver (Thunar's right click > Extract here works too)
 application/zip=xarchiver.desktop
 application/x-tar=xarchiver.desktop

@@ -108,7 +108,8 @@ Disturb is on.
 | Find anything | **Super+D** and type: an app, a setting ("night light"), an action ("undo", "record"), a file, an open window, `= 1200*0.15`... |
 | Open an SSH connection | **Super+D** → the host's name (or "ssh" for all): the hosts in `~/.ssh/config` open in kitty |
 | See every window | **Super+Tab**: click one to go to it, drag it onto another workspace to move it, type to search |
-| Open pictures, PDFs, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, archives in Xarchiver; Thunar's right click → *Extract here* too |
+| Open pictures, PDFs, videos, music, text, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, videos and music in mpv (space: pause, arrows: seek, f: full screen), text in Mousepad, archives in Xarchiver; Thunar's right click → *Extract here* too. Another app: right click → *Open With* |
+| Copy photos from a phone or camera | plug it in over USB and allow file access on the phone: it appears in Thunar's side bar |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
