@@ -57,7 +57,8 @@ $(cat "$tmp/err")"
 $(cat "$tmp/err")"
         msgfmt -c -o "$tmp/$lang.mo" "$po" || { fail "$po does not compile"; continue; }
         # By content: the bytes msgfmt writes differ between gettext versions.
-        if [ ! -f "$mo" ] || ! cmp -s <(msgunfmt "$mo") <(msgunfmt "$tmp/$lang.mo"); then
+        # (No cmp: the build container's minimal image has no diffutils.)
+        if [ ! -f "$mo" ] || [ "$(msgunfmt "$mo")" != "$(msgunfmt "$tmp/$lang.mo")" ]; then
             fail "$mo is not built from $po"
         fi
     done < po/LINGUAS
