@@ -17,5 +17,11 @@ def load_script(name):
     loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
+    # A script may put the installed /usr/lib/simulationos first on sys.path
+    # (simos-admin does, on purpose); later tests must still import the repo's.
+    path_before = list(sys.path)
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.path[:] = path_before
     return module
