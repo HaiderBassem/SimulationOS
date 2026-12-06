@@ -241,7 +241,7 @@ simulationos-<version>-x86_64.iso
 simulationos-<version>-x86_64.iso.sha256
 simulationos-<version>-x86_64.iso.spdx.json     SBOM: every package, version, licence (SPDX 2.3)
 simulationos-<version>-x86_64.iso.packages.txt  the same list, plain text
-build-info.json      commit, archiso version, checksum, duration, package count
+build-info.json      commit, archiso version, builder image (by digest), checksum, duration, package count
 build.log
 ```
 
