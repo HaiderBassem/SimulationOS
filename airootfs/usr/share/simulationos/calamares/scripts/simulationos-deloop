@@ -178,6 +178,9 @@ if [ -L /etc/systemd/system-generators/systemd-gpt-auto-generator ]; then
     rmdir /etc/systemd/system-generators 2>/dev/null
 fi
 
+# The live medium is an archiso image on a CD, never attached as a loop device.
+drop /etc/udev/rules.d/98-simulationos-live-no-cdrom-loop.rules
+
 # Volatile journal storage is a live-medium choice (no persistent disk).
 drop /etc/systemd/journald.conf.d/volatile-storage.conf
 rmdir /etc/systemd/journald.conf.d 2>/dev/null

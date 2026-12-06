@@ -212,6 +212,7 @@ gate "archiso initramfs hook removed"         "[ ! -f '$R/etc/mkinitcpio.conf.d/
 gate "no archiso hook in mkinitcpio config"   "! grep -rqs 'archiso' '$R/etc/mkinitcpio.conf.d/' '$R/etc/mkinitcpio.conf'"
 gate "archiso live units removed"             "[ ! -f '$R/etc/systemd/system/livecd-talk.service' ] && [ ! -f '$R/etc/systemd/system/pacman-init.service' ]"
 gate "installer launcher removed"             "[ ! -e '$R/usr/local/bin/simulationos-install' ]"
+gate "live CD-drive loop rule removed"        "[ ! -e '$R/etc/udev/rules.d/98-simulationos-live-no-cdrom-loop.rules' ]"
 gate "installer desktop entry removed"        "[ ! -e '$R/usr/share/applications/simulationos-install.desktop' ]"
 gate "display-manager still enabled"          "[ -L '$R/etc/systemd/system/display-manager.service' ]"
 gate "default.target still graphical"         "readlink '$R/etc/systemd/system/default.target' | grep -q graphical"
