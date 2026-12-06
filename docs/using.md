@@ -120,6 +120,7 @@ Disturb is on.
 | See what changed (an update, a SimulationOS change, a failed service), and undo an update | Super+D → "What changed", or Ctrl+Shift+Esc → *Recent changes*; in a terminal: `simos history` |
 | See why the computer is slow, close a frozen app | **Ctrl+Shift+Esc**: the command center. A verdict first ("Everything is running smoothly", or what needs attention with the evidence and a fix), then processor, memory, storage, battery, graphics and network, then the apps using them most, each with **End** (it asks first) |
 | Files | **Super+E** |
+| Web browser (your default; Firefox to start with) | **Super+Shift+B**, or the keyboard's browser key |
 | A terminal that drops down | **Super+`** |
 
 ## Installing apps

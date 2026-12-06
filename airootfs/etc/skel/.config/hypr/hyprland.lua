@@ -201,6 +201,10 @@ bind(S .. "Return", run(terminal),              "Terminal")
 bind(S .. "D",      run(launcher),              "Search: apps, settings, files, = sums, :emoji")
 bind(SS .. "D",     run("simos-gpu launch"),    "App launcher: run on the NVIDIA GPU")
 bind(S .. "E",      run(fileManager),           "Files")
+-- Whichever browser is the default (Settings, or xdg-settings); Firefox if none is set.
+local browser = [[gtk-launch "$(xdg-settings get default-web-browser 2>/dev/null)" 2>/dev/null || firefox]]
+bind(SS .. "B",     run(browser),               "Web browser")
+bind("XF86WWW",     run(browser),               "Web browser")
 bind(S .. "slash",  run("simos-keys"),          "Show all shortcuts (this list)")
 bind(S .. "grave",  hl.dsp.workspace.toggle_special("dropdown"), "Drop-down terminal")
 hl.workspace_rule({ workspace = "special:dropdown", gaps_out = 60 })
