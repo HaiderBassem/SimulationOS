@@ -31,11 +31,11 @@ usage: test-iso.sh [options] [path/to.iso]
   --boot-disk      boot ONLY the virtual disk (no ISO attached) - verifies
                    the installed system boots independently of the medium
   --ram MB         guest memory  (default 4096)
+  --cpus N         guest vCPUs   (default 2)
 
 Environment:
   SIMOS_QEMU_AUDIODEV  QEMU audio backend (default "none" = silent but always
                        works). Set to pa, alsa or coreaudio for real sound.
-  --cpus N         guest vCPUs   (default 2)
 
 If no ISO path is given, the newest out/simulationos-*.iso is used.
 
@@ -62,7 +62,7 @@ done
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 command -v qemu-system-x86_64 >/dev/null \
-    || die "qemu-system-x86_64 not found. Install qemu-full (Arch) or qemu-system-x86 (Debian/Fedora)."
+    || die "qemu-system-x86_64 not found. Install qemu-desktop and edk2-ovmf (Arch), qemu-system-x86 and ovmf (Debian), or qemu-system-x86 and edk2-ovmf (Fedora)."
 
 if [ "$BOOT_DISK_ONLY" -eq 0 ]; then
     [ -n "$ISO" ] || ISO="$(ls -1t "$OUT"/simulationos-*.iso 2>/dev/null | head -1 || true)"
@@ -116,7 +116,7 @@ if [ "$FIRMWARE" = "uefi" ]; then
         [ -f "$c" ] && { OVMF_CODE="$c"; break; }
     done
     [ -n "$OVMF_CODE" ] \
-        || die "OVMF firmware not found. Install 'edk2-ovmf' (Arch) or 'ovmf' (Debian/Fedora), or use --bios."
+        || die "OVMF firmware not found. Install edk2-ovmf (Arch, Fedora) or ovmf (Debian), or use --bios."
 
     OVMF_VARS_SRC=""
     for v in /opt/homebrew/share/qemu/edk2-i386-vars.fd \

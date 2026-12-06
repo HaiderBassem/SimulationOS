@@ -280,6 +280,12 @@ stay in `.cache/pacman` for the next build.
 
 ### Test in a VM
 
+QEMU with KVM, no libvirt needed. On Arch:
+
+```bash
+sudo pacman -S --needed qemu-desktop edk2-ovmf   # QEMU with a window, and UEFI firmware
+```
+
 ```bash
 ./scripts/test-iso.sh                 # UEFI (OVMF)
 ./scripts/test-iso.sh --bios          # legacy BIOS / syslinux
