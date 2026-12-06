@@ -95,6 +95,7 @@ Disturb is on.
 | To | Do |
 |---|---|
 | Connect to Wi-Fi | network icon, or **Super+Shift+N** |
+| Use every Wi-Fi channel your country allows | Settings → Advanced → Wi-Fi → *Country*. The installer sets it from your time zone; a country wireless-regdb does not list (Iraq, for one) stays on the world rules |
 | Pair headphones | Bluetooth icon, or **Super+B** |
 | Take a screenshot | **Print** (screen), **Shift+Print** (area), **Super+Print** (window). Saved in ~/Pictures/Screenshots and copied. |
 | Draw on a screenshot | **Super+Shift+S** |

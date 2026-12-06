@@ -94,6 +94,7 @@ file_permissions=(
   ["/usr/lib/simulationos/charge-limit-setup"]="0:0:755"
   ["/usr/lib/simulationos/gpu-fallback"]="0:0:755"
   ["/usr/lib/simulationos/setup-root"]="0:0:755"
+  ["/usr/lib/simulationos/wifi-country"]="0:0:755"
   ["/usr/share/simulationos/calamares/scripts/simulationos-deloop"]="0:0:755"
   ["/usr/share/simulationos/calamares/scripts/simulationos-verify-target"]="0:0:755"
 )

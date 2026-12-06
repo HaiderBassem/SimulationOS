@@ -252,6 +252,9 @@ class Window(Adw.ApplicationWindow):
             values.append(current)
         row = Adw.ComboRow(title=item.title, subtitle=item.subtitle,
                            model=Gtk.StringList.new([label for _, label in options]))
+        if len(options) > 15 and hasattr(row, "set_enable_search"):   # libadwaita >= 1.4
+            row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+            row.set_enable_search(True)
         row.set_selected(values.index(current))
         row._sync = False
         row._last = row.get_selected()

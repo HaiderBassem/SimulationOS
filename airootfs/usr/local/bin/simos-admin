@@ -11,6 +11,7 @@ Verbs:
   clean-package-cache KEEP     paccache -r -k KEEP (1-5)
   enable-trim                  systemctl enable --now fstrim.timer
   enable-time-sync             timedatectl set-ntp true
+  wifi-country CC              set the Wi-Fi regulatory country (wireless-regdb's list)
 
 Exit status: 0 done, 1 the command failed, 2 refused, 3 not available.
 Every call is logged to the journal as simos-admin.
