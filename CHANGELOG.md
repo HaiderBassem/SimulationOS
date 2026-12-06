@@ -112,6 +112,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- **The boot menu shows its background.** GRUB rejected the theme's
+  background image ("jpeg: sampling method not supported": its colours were
+  sampled 1x2, which GRUB's decoder does not read) and drew a plain menu
+  instead, on every install since the theme was added. Re-encoded as a
+  standard 4:2:0 JPEG; the profile check now refuses images GRUB cannot
+  decode. Existing systems get it from `apply-to-system.sh`.
 - `simos-doctor` no longer reports a working network as broken when the
   router drops one DNS answer: the lookup is tried twice before saying so.
 - `simos-doctor` no longer tells you to log out to let the NVIDIA GPU power
