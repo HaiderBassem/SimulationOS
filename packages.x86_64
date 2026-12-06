@@ -116,12 +116,20 @@ wofi
 thunar
 thunar-volman
 gvfs
-# Small everyday viewers, ~4 MB together (defaults: /etc/xdg/mimeapps.list)
+# Small everyday apps, ~14 MB together (defaults: /etc/xdg/mimeapps.list)
 imv
 zathura
 zathura-pdf-poppler
 xarchiver
 thunar-archive-plugin
+mpv
+mousepad
+# Thunar: picture and video thumbnails; phones and cameras over USB (MTP)
+tumbler
+ffmpegthumbnailer
+gvfs-mtp
+# Spell checking in Firefox and Mousepad
+hunspell-en_us
 swaync
 # Settings (simos-settings)
 python-gobject
