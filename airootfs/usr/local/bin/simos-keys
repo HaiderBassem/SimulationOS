@@ -3,7 +3,7 @@
 #
 # Built live from "hyprctl binds", so it can never be out of date: every
 # bind that has a description - stock ones and those you add in user.lua with
-#   hl.bind("SUPER + B", hl.dsp.exec_cmd("firefox"), { description = "Browser" })
+#   hl.bind("SUPER + G", hl.dsp.exec_cmd("gimp"), { description = "GIMP" })
 # - is listed, followed by the touchpad gestures. Type to search.
 #
 #   simos-keys                open the cheat sheet (no arguments)

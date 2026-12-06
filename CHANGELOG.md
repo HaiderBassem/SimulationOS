@@ -7,6 +7,9 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
 ## [Unreleased]
 
 ### The desktop
+- **Super+Shift+B** (or the keyboard's browser key) opens the web browser:
+  your default, Firefox to start with. Before, the only way to start it
+  was to type its name in Search.
 - **Command center** (Ctrl+Shift+Esc, a click on the bar's CPU, memory or
   temperature, or *Command Center* in search) — is the computer coping? A
   verdict in plain words first, then what needs attention with the evidence
