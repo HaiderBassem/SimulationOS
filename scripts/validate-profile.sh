@@ -508,6 +508,32 @@ if [ -n "$THEME" ]; then
             name="${font//_/ }"
             grep -qaF "$name" "$TD"/*.pf2 2>/dev/null || err "GRUB theme uses font '$name' but no .pf2 in $TD provides it"
         done
+        # GRUB's JPEG reader decodes baseline JPEGs only, with luma sampled 1x1
+        # to 2x2 and chroma 1x1 (4:4:4, 4:2:2 or 4:2:0). Anything else fails
+        # with "jpeg: sampling method not supported" and the menu loses its
+        # background (it shipped that way until 2026.12).
+        if command -v python3 >/dev/null 2>&1; then
+            for jpg in "$TD"/*.jpg "$TD"/*.jpeg; do
+                [ -f "$jpg" ] || continue
+                why="$(python3 - "$jpg" 2>&1 <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+i = 2
+while i + 4 <= len(d) and d[i] == 0xFF:
+    m, n = d[i + 1], struct.unpack(">H", d[i + 2:i + 4])[0]
+    if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
+        if m != 0xC0:
+            sys.exit("not a baseline JPEG (SOF%d)" % (m - 0xC0))
+        comps = [d[i + 11 + 3 * k] for k in range(d[i + 9])]
+        if not (1 <= comps[0] >> 4 <= 2 and 1 <= comps[0] & 15 <= 2) or any(c != 0x11 for c in comps[1:]):
+            sys.exit("chroma sampling %s; GRUB needs 1x1 chroma" % ["%dx%d" % (c >> 4, c & 15) for c in comps])
+        sys.exit(0)
+    i += 2 + n
+sys.exit("no frame header found")
+PY
+)" || err "GRUB theme image ${jpg#airootfs}: $why (re-encode: djpeg IN | cjpeg -quality 95 -sample 2x2,1x1,1x1 > OUT)"
+            done
+        fi
     else
         err "grubcfg.conf sets GRUB_THEME=$THEME, which is not shipped"
     fi
