@@ -113,7 +113,7 @@ personal settings.
 | | |
 |---|---|
 | **Desktop** | Hyprland, Waybar, wofi, swaync (notification center), SimulationOS Settings (GTK 4), SDDM, hyprlock, hypridle, hyprsunset |
-| **Apps** | Firefox, kitty, Thunar, CopyQ, btop, Neovim, yazi, fastfetch |
+| **Apps** | Firefox, kitty, Dolphin, CopyQ, btop, Neovim, yazi, fastfetch |
 | **Shell** | fish with starship, zoxide, fzf, atuin, bat, eza, ripgrep, fd |
 | **Developers** | Git, GitHub CLI, lazygit, Docker + Compose, lazydocker, base-devel, direnv, just; optional Go, Node.js, Bun, Python (uv), kubectl, k9s, mise |
 | **Graphics** | Mesa, Vulkan, Intel video acceleration, NVIDIA open driver with PRIME offload, nouveau fallback |

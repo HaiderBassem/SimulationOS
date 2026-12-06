@@ -144,7 +144,7 @@ class Sources:
         by_id = {a.get_id(): a for a in self.apps}
         out = [self.app_result(by_id[k[4:]]) for _n, k in ranked if k[4:] in by_id]
         if len(out) < SHOW["app"]:  # a new user: the everyday apps
-            for want in ("firefox.desktop", "kitty.desktop", "thunar.desktop", "simos-settings.desktop",
+            for want in ("firefox.desktop", "kitty.desktop", "org.kde.dolphin.desktop", "simos-settings.desktop",
                          "org.pulseaudio.pavucontrol.desktop", "simulationos-welcome.desktop"):
                 if want in by_id and all(r.key != "app:" + want for r in out):
                     out.append(self.app_result(by_id[want]))

@@ -113,21 +113,20 @@ hyprlock
 waybar
 kitty
 wofi
-thunar
-thunar-volman
+# Files: Dolphin, in the SimulationOS colours through qt6ct and a KDE colour
+# scheme (simos-theme). kio-extras: thumbnails, phones and cameras (MTP).
+dolphin
+kio-extras
+ffmpegthumbs
+qt6ct
 gvfs
 # Small everyday apps, ~14 MB together (defaults: /etc/xdg/mimeapps.list)
 imv
 zathura
 zathura-pdf-poppler
-xarchiver
-thunar-archive-plugin
+ark
 mpv
 mousepad
-# Thunar: picture and video thumbnails; phones and cameras over USB (MTP)
-tumbler
-ffmpegthumbnailer
-gvfs-mtp
 # Spell checking in Firefox and Mousepad
 hunspell-en_us
 swaync

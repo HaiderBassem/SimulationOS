@@ -353,7 +353,8 @@ def icon_theme_row(win):
     names = icon_themes()
     return _combo("Icons", "Papirus follows light and dark by itself; other themes stay as you pick them",
                   names, _gsettings_get("icon-theme", "Papirus-Dark"),
-                  lambda n: win.work(lambda: backend.run("gsettings", "set", INTERFACE, "icon-theme", n),
+                  lambda n: win.work(lambda: (backend.run("gsettings", "set", INTERFACE, "icon-theme", n),
+                                              backend.run("simos-theme", "kde", check=False)),   # Dolphin and Ark too
                                      message=f"Icons: {n}"))
 
 

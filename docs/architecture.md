@@ -301,7 +301,7 @@ first-login welcome) and a deliberately empty `user.lua` for personal
 overrides, loaded last so it always wins. Every command the session starts maps to a package in
 `packages.x86_64` or to a script in `airootfs/usr/local/bin/`. One wallpaper
 daemon (`swaybg`), one launcher (`wofi`), one terminal (`kitty`), one file
-manager (`thunar`), one notification daemon and notification center (`swaync`), one polkit agent
+manager (`dolphin`), one notification daemon and notification center (`swaync`), one polkit agent
 (`hyprpolkitagent`), one screen locker (`hyprlock`), one clipboard history
 (`copyq`) and one browser (`firefox`). Nothing is offered twice: Wi-Fi and
 Bluetooth are Waybar menus (`simos-wifi`, `simos-bluetooth`), so there is no

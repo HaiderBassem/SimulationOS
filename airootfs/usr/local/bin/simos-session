@@ -36,6 +36,10 @@ if [ ! -e "$dark" ] && command -v gsettings >/dev/null; then
     mkdir -p "${dark%/*}" && : > "$dark"
 fi
 
+# KDE apps (Dolphin, Ark) in the current theme's colours; they ignore Qt's
+# platform palette and would otherwise start in Breeze Light.
+command -v simos-theme >/dev/null && simos-theme kde >/dev/null 2>&1
+
 # The pointer chosen in Settings (GNOME's cursor-theme) for Hyprland too, so
 # the desktop and the apps show the same one.
 if command -v gsettings >/dev/null; then

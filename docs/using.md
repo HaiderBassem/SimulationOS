@@ -108,8 +108,8 @@ Disturb is on.
 | Find anything | **Super+D** and type: an app, a setting ("night light"), an action ("undo", "record"), a file, an open window, `= 1200*0.15`... |
 | Open an SSH connection | **Super+D** → the host's name (or "ssh" for all): the hosts in `~/.ssh/config` open in kitty |
 | See every window | **Super+Tab**: click one to go to it, drag it onto another workspace to move it, type to search |
-| Open pictures, PDFs, videos, music, text, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, videos and music in mpv (space: pause, arrows: seek, f: full screen), text in Mousepad, archives in Xarchiver; Thunar's right click → *Extract here* too. Another app: right click → *Open With* |
-| Copy photos from a phone or camera | plug it in over USB and allow file access on the phone: it appears in Thunar's side bar |
+| Open pictures, PDFs, videos, music, text, archives | double-click them: pictures open in imv (arrows: next / previous), PDFs in Zathura, videos and music in mpv (space: pause, arrows: seek, f: full screen), text in Mousepad, archives in Ark; Dolphin's right click → *Extract* too. Another app: right click → *Open With* |
+| Copy photos from a phone or camera | plug it in over USB and allow file access on the phone: it appears in Dolphin's side bar |
 | Focus without distractions | **Super+M** → *focus* (no notifications, other windows dimmed); *game* (no effects, full performance); *glass* (translucent); *cosy* (normal) |
 | Night light | **Super+N**, or the notification center |
 | Shut down, restart, log out | **Super+X** |
@@ -117,6 +117,7 @@ Disturb is on.
 | Set up for a kind of work (Backend, Frontend, Writing, System administration) | Super+D → "Scenario": it shows what it will start and change, then applies it if you choose *Apply*; missing apps are listed with the command to install them. Super+D → "Leave the scenario" puts the focus session and the mode back and closes nothing. Your own: `~/.config/simulationos/scenarios.conf`; in a terminal: `simos scenario` |
 | Keep an arrangement of apps and workspaces | Super+D → "Save the workspace layout" (give it a name); later Super+D → "Restore a workspace layout". Apps that are missing are started on their workspace without taking focus; windows you already have open are never closed or moved. In a terminal: `simos workspaces save NAME`, `simos workspaces restore NAME --dry-run` to see first |
 | Change the icons, the mouse pointer or the interface font | Settings → Appearance → *Icons, pointer and text* (apps and the desktop change at once; Papirus keeps following light and dark) |
+| Dolphin's colours | they follow the theme and light/dark by themselves (`simos-theme kde` writes them again if an app changed them) |
 | Go back to the previous theme | Settings → Appearance → *Undo*, or Super+D → "undo theme"; in a terminal: `simos-theme undo` (the last 5 changes are kept) |
 | See what changed (an update, a SimulationOS change, a failed service), and undo an update | Super+D → "What changed", or Ctrl+Shift+Esc → *Recent changes*; in a terminal: `simos history` |
 | See why the computer is slow, close a frozen app | **Ctrl+Shift+Esc**: the command center. A verdict first ("Everything is running smoothly", or what needs attention with the evidence and a fix), then processor, memory, storage, battery, graphics and network, then the apps using them most, each with **End** (it asks first) |
@@ -138,7 +139,7 @@ sudo pacman -Rns telegram-desktop   # remove, with what it pulled in
 Apps appear in **Super+D** straight away. The
 [Arch package search](https://archlinux.org/packages/) lists everything.
 
-Included: Firefox, kitty (terminal), Thunar (files), CopyQ (clipboard), btop
+Included: Firefox, kitty (terminal), Dolphin (files), CopyQ (clipboard), btop
 (system monitor), Neovim, yazi, fastfetch, Docker with Compose, lazygit,
 lazydocker, GitHub CLI.
 

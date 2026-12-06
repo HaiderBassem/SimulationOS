@@ -134,11 +134,9 @@ system_part() {
     install_files "$bak"
 
     # Superseded by CopyQ, the Waybar Wi-Fi/Bluetooth menus and swaync.
-    for p in cliphist network-manager-applet mako; do
+    for p in cliphist network-manager-applet mako thunar thunar-volman thunar-archive-plugin xarchiver tumbler; do
         pacman -Q "$p" >/dev/null 2>&1 && echo "   no longer used: $p   (remove with: sudo pacman -Rns $p)"
     done
-    pacman -Q dolphin >/dev/null 2>&1 && pacman -Q thunar >/dev/null 2>&1 \
-        && echo "   two file managers: thunar (Super+E) and dolphin   (sudo pacman -Rns dolphin)"
 
     # Per-user copies made by an older bundle would shadow /usr/local/bin.
     if [ -n "${SUDO_USER:-}" ]; then
