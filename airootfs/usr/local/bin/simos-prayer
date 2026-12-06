@@ -85,7 +85,8 @@ def settings():
 def set_setting(key, value):
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     try:
-        lines = [l for l in open(CONFIG) if not l.startswith(key + "=")]
+        with open(CONFIG) as f:
+            lines = [l for l in f if not l.startswith(key + "=")]
     except OSError:
         lines = []
     lines.append(f"{key}={value}\n")
@@ -103,14 +104,15 @@ def timezone_place():
         return None
     for tab in ("/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"):
         try:
-            for line in open(tab):
-                f = line.rstrip("\n").split("\t")
-                if len(f) >= 3 and f[2] == tz:
-                    m = re.match(r"([+-])(\d{2})(\d{2})(\d{2})?([+-])(\d{3})(\d{2})(\d{2})?", f[1])
-                    s1, d1, m1, x1, s2, d2, m2, x2 = m.groups()
-                    lat = (int(d1) + int(m1) / 60 + int(x1 or 0) / 3600) * (1 if s1 == "+" else -1)
-                    lon = (int(d2) + int(m2) / 60 + int(x2 or 0) / 3600) * (1 if s2 == "+" else -1)
-                    return f[0].split(",")[0], lat, lon, tz.split("/")[-1].replace("_", " ")
+            with open(tab) as zones:
+                for line in zones:
+                    f = line.rstrip("\n").split("\t")
+                    if len(f) >= 3 and f[2] == tz:
+                        m = re.match(r"([+-])(\d{2})(\d{2})(\d{2})?([+-])(\d{3})(\d{2})(\d{2})?", f[1])
+                        s1, d1, m1, x1, s2, d2, m2, x2 = m.groups()
+                        lat = (int(d1) + int(m1) / 60 + int(x1 or 0) / 3600) * (1 if s1 == "+" else -1)
+                        lon = (int(d2) + int(m2) / 60 + int(x2 or 0) / 3600) * (1 if s2 == "+" else -1)
+                        return f[0].split(",")[0], lat, lon, tz.split("/")[-1].replace("_", " ")
         except OSError:
             continue
     return None

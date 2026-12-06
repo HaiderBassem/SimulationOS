@@ -26,6 +26,11 @@ ZONE1970 = "# comment\nDE,DK,NO,SE,SJ\t+5230+01322\tEurope/Berlin\tmost of Germa
            "BE,LU,NL\t+5050+00420\tEurope/Brussels\n"
 
 
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
 class File(unittest.TestCase):
     def test_known_and_unset(self):
         self.assertEqual(regdom.known(CONF), {"00", "DE", "IQ", "NO", "US"})
@@ -74,8 +79,8 @@ class Zones(unittest.TestCase):
 
     @unittest.skipUnless(os.path.exists("/usr/share/zoneinfo/zone.tab"), "no tzdata here")
     def test_against_this_machines_tzdata(self):
-        tab = open("/usr/share/zoneinfo/zone.tab").read()
-        t70 = open("/usr/share/zoneinfo/zone1970.tab").read()
+        tab = read("/usr/share/zoneinfo/zone.tab")
+        t70 = read("/usr/share/zoneinfo/zone1970.tab")
         self.assertEqual(regdom.country_for_zone("Europe/Oslo", tab, t70), "NO")
         self.assertEqual(regdom.country_for_zone("Asia/Riyadh", tab, t70), "SA")
 
@@ -132,32 +137,32 @@ class Helper(unittest.TestCase):
 
     def test_set_and_apply(self):
         self.assertEqual(self.run_helper("IQ"), 0)
-        self.assertEqual(regdom.current(open(self.conf).read()), "IQ")
+        self.assertEqual(regdom.current(read(self.conf)), "IQ")
         self.assertEqual(self.iw, [["/usr/bin/iw", "reg", "set", "IQ"]])
         self.assertEqual(os.stat(self.conf).st_mode & 0o777, 0o644)
 
     def test_from_timezone_without_apply(self):
         with mock.patch.object(self.h.os, "readlink", return_value="/usr/share/zoneinfo/Europe/Oslo"):
             self.assertEqual(self.run_helper("--from-timezone", "--no-apply"), 0)
-        self.assertEqual(regdom.current(open(self.conf).read()), "NO")
+        self.assertEqual(regdom.current(read(self.conf)), "NO")
         self.assertEqual(self.iw, [])
 
     def test_from_timezone_without_a_country_is_world(self):
         with mock.patch.object(self.h.os, "readlink", return_value="/usr/share/zoneinfo/UTC"):
             self.assertEqual(self.run_helper("--from-timezone", "--no-apply"), 0)
-        self.assertEqual(regdom.current(open(self.conf).read()), "00")
+        self.assertEqual(regdom.current(read(self.conf)), "00")
 
     def test_refusals_change_nothing(self):
         for argv in (["FR"], ["iq"], ["IQ;reboot"], [], ["IQ", "DE"], ["--from-timezone", "IQ"]):
             self.assertEqual(self.run_helper(*argv), 1, argv)
-            self.assertEqual(open(self.conf).read(), CONF, argv)
+            self.assertEqual(read(self.conf), CONF, argv)
         self.assertEqual(self.iw, [])
         self.assertEqual(sorted(os.listdir(self.dir)), ["wireless-regdom", "zone.tab", "zone1970.tab"])
 
     def test_needs_root(self):
         with mock.patch.object(self.h.os, "geteuid", return_value=1000):
             self.assertEqual(self.run_helper("IQ"), 1)
-        self.assertEqual(open(self.conf).read(), CONF)
+        self.assertEqual(read(self.conf), CONF)
 
 
 if __name__ == "__main__":

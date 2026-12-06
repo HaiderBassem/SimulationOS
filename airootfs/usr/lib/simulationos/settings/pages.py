@@ -47,9 +47,10 @@ def _dnd():
 def _release():
     vals = {}
     try:
-        for line in open("/etc/simulationos-release"):
-            k, _, v = line.strip().partition("=")
-            vals[k] = v.strip('"')
+        with open("/etc/simulationos-release") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                vals[k] = v.strip('"')
     except OSError:
         pass
     return vals.get("DISTRIB_DESCRIPTION") or vals.get("DISTRIB_RELEASE") or "SimulationOS"
@@ -57,9 +58,10 @@ def _release():
 
 def _memory():
     try:
-        for line in open("/proc/meminfo"):
-            if line.startswith("MemTotal:"):
-                return f"{int(line.split()[1]) / 1048576:.1f} GB"
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return f"{int(line.split()[1]) / 1048576:.1f} GB"
     except OSError:
         pass
     return "?"
@@ -67,9 +69,10 @@ def _memory():
 
 def _cpu():
     try:
-        for line in open("/proc/cpuinfo"):
-            if line.startswith("model name"):
-                return line.split(":", 1)[1].strip()
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
     except OSError:
         pass
     return "?"

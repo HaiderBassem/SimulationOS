@@ -126,7 +126,8 @@ def current_mode():
     p = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local", "state")),
                      "simulationos", "mode")
     try:
-        return open(p).read().strip() or "cosy"
+        with open(p) as f:
+            return f.read().strip() or "cosy"
     except OSError:
         return "cosy"
 
@@ -168,7 +169,8 @@ HYPRSUNSET = os.path.join(CONFIG, "hypr", "hyprsunset.conf")
 def sunset_times():
     """(day starts, night starts) from the hyprsunset schedule, as "H:MM"."""
     try:
-        text = open(HYPRSUNSET).read()
+        with open(HYPRSUNSET) as f:
+            text = f.read()
     except OSError:
         return "7:00", "19:30"
     day = re.search(r"time\s*=\s*(\d+:\d\d)\s*\n\s*identity\s*=\s*true", text)
@@ -177,7 +179,8 @@ def sunset_times():
 
 
 def sunset_set(day=None, night=None, temperature=None):
-    text = open(HYPRSUNSET).read()
+    with open(HYPRSUNSET) as f:
+        text = f.read()
     if day:
         text = re.sub(r"(time\s*=\s*)\d+:\d\d(\s*\n\s*identity\s*=\s*true)", rf"\g<1>{day}\2", text)
     if night:
@@ -190,7 +193,8 @@ def sunset_set(day=None, night=None, temperature=None):
     # hand (simos-nightlight's flag) as it was.
     flag = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "simulationos", "nightlight")
     try:
-        manual = open(flag).read().strip()
+        with open(flag) as f:
+            manual = f.read().strip()
     except OSError:
         manual = ""
     subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "hyprsunset"])
@@ -221,10 +225,11 @@ def monitor_apply(name, mode, scale):
     hypr_eval(monitor_line(name, mode, scale))
     lines = {}
     try:
-        for line in open(MONITORS_LUA):
-            m = re.search(r'output = "([^"]+)"', line)
-            if m:
-                lines[m.group(1)] = line.rstrip("\n")
+        with open(MONITORS_LUA) as f:
+            for line in f:
+                m = re.search(r'output = "([^"]+)"', line)
+                if m:
+                    lines[m.group(1)] = line.rstrip("\n")
     except OSError:
         pass
     lines[name] = monitor_line(name, mode, scale)
