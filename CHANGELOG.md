@@ -101,6 +101,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- Booting is 10 seconds faster on desktops, virtual machines and laptops
+  whose battery has no charge limit: the charge-limit service no longer
+  waits for a battery that is not there, and never holds up the desktop.
+- The live medium no longer shows a red "[FAILED] ... sr0 to Loopback Block
+  Device" when booted from a DVD or a virtual machine's CD drive (a
+  systemd 262 rule meant for another kind of disk image).
 - Apps opened from Search (Super+D) no longer inherit its GTK 4 layer
   library and software-rendering setting. Firefox, a GTK 3 app, crashed
   before its first window when opened from there.

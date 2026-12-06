@@ -1,0 +1,10 @@
+# SimulationOS live medium only (simulationos-deloop removes this file).
+#
+# systemd 262's 99-systemd.rules attaches an optical boot disk as a loop
+# device when the kernel could not read its partitions, so that a
+# systemd-style disk image (DDI) on a CD can boot. The SimulationOS ISO is
+# an archiso medium, not a DDI: systemd-dissect finds "No suitable
+# partitions", and every live boot from a DVD or a VM's CD drive showed a red
+# "[FAILED] Failed to start Attach File .../sr0 to Loopback Block Device".
+# archiso mounts the medium itself; clear the flag before 99-systemd reads it.
+SUBSYSTEM=="block", ENV{ID_CDROM}=="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}="0"

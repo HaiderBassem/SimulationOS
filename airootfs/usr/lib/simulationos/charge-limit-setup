@@ -11,7 +11,14 @@ limit=80
     limit="$(sed -n 's/^CHARGE_LIMIT=//p' /etc/xdg/simulationos/simos.conf | tail -1 | tr -d '"')"
 case "$limit" in ''|*[!0-9]*) limit=80 ;; esac
 
+# A desktop or a virtual machine has no battery: nothing to wait for.
+if ! ls -d /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+    echo "charge limit: no battery"
+    exit 0
+fi
+
 # Platform drivers can attach the attribute a moment after the battery.
+# The unit is Type=exec, so this wait never holds up the boot.
 for _ in $(seq 20); do
     ls /sys/class/power_supply/BAT*/charge_control_end_threshold >/dev/null 2>&1 && break
     sleep 0.5

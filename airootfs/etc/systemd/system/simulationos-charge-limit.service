@@ -4,9 +4,11 @@ Documentation=file:///usr/local/bin/simos-battery
 After=systemd-udev-settle.service systemd-modules-load.service
 
 [Service]
-Type=oneshot
+# Not oneshot: multi-user.target would wait for it, up to the 10 s the
+# script gives a platform driver to offer the charge limit. Nothing needs
+# the limit before the desktop starts.
+Type=exec
 ExecStart=/usr/lib/simulationos/charge-limit-setup
-RemainAfterExit=yes
 
 [Install]
 WantedBy=multi-user.target
