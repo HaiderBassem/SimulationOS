@@ -193,6 +193,7 @@ ORDER = {PROBLEM: 0, WARNING: 1, INFO: 2}
 # ── crashes, boot errors, GPU driver ─────────────────────────────────────────
 CRASH_DAYS = 3
 CRASH_REPEAT_WARN = 3          # the same program this many times in CRASH_DAYS: warning
+CRASH_RECENT_HOURS = 24        # ...but only if it still crashed this recently
 
 
 def _signal_name(n):
@@ -203,7 +204,30 @@ def _signal_name(n):
         return f"signal {n}"
 
 
-def check_crashes(run=subprocess.run, now=None) -> List[Finding]:
+def running_since(exe, proc="/proc"):
+    """Epoch seconds the oldest running process of `exe` started, or None.
+    Only processes whose executable we may read (our own) are seen."""
+    try:
+        with open(os.path.join(proc, "stat")) as f:
+            btime = next(int(ln.split()[1]) for ln in f if ln.startswith("btime "))
+        hz = os.sysconf("SC_CLK_TCK")
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except (OSError, StopIteration, ValueError):
+        return None
+    starts = []
+    for pid in pids:
+        try:
+            if os.readlink(os.path.join(proc, pid, "exe")) != exe:
+                continue
+            with open(os.path.join(proc, pid, "stat")) as f:
+                # Field 22 is the start time in clock ticks; the name (field 2) may hold spaces.
+                starts.append(btime + int(f.read().rsplit(")", 1)[1].split()[19]) / hz)
+        except (OSError, IndexError, ValueError):
+            continue
+    return min(starts) if starts else None
+
+
+def check_crashes(run=subprocess.run, now=None, since=running_since) -> List[Finding]:
     """Programs that crashed recently (systemd-coredump's records)."""
     import time as _t
     try:
@@ -225,11 +249,26 @@ def check_crashes(run=subprocess.run, now=None) -> List[Finding]:
         evidence.append(f"{exe}: {len(ds)} time{'s' if len(ds) > 1 else ''}, last {when} "
                         f"({_signal_name(last.get('sig'))}, pid {last.get('pid')})")
     top_exe, top = ranked[0]
-    repeated = len(top) >= CRASH_REPEAT_WARN
     name = os.path.basename(top_exe)
-    title = (f"{name} keeps crashing ({len(top)} times in {CRASH_DAYS} days)" if repeated else
-             f"{len(dumps)} program crash{'es' if len(dumps) > 1 else ''} in the last {CRASH_DAYS} days")
     last = max(top, key=lambda x: x.get("time", 0))
+    # A program fixed by an update stops crashing, but its old crashes stay
+    # on record for days: warn only while it still crashes.
+    now = _t.time() if now is None else now
+    hours = (now - last.get("time", 0) / 1e6) / 3600
+    # Started after its last crash and still running: it has stopped crashing.
+    started = since(top_exe)
+    stable = started is not None and started > last.get("time", 0) / 1e6
+    repeated = len(top) >= CRASH_REPEAT_WARN and hours < CRASH_RECENT_HOURS and not stable
+    if repeated:
+        title = f"{name} keeps crashing ({len(top)} times in {CRASH_DAYS} days)"
+    elif len(top) >= CRASH_REPEAT_WARN and stable:
+        title = (f"{name} crashed {len(top)} times in {CRASH_DAYS} days; it has run "
+                 f"without crashing for {int((now - started) / 3600)} hours since")
+    elif len(top) >= CRASH_REPEAT_WARN:
+        title = (f"{name} crashed {len(top)} times in {CRASH_DAYS} days, "
+                 f"but not in the last {int(hours)} hours")
+    else:
+        title = f"{len(dumps)} program crash{'es' if len(dumps) > 1 else ''} in the last {CRASH_DAYS} days"
     return [Finding("crashes", WARNING if repeated else INFO, title,
                     "Each crash was recorded by systemd-coredump; the report shows where it happened.",
                     VERIFIED, evidence,

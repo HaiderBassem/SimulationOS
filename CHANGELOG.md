@@ -151,6 +151,11 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   *Extract here* in Thunar. About 4 MB in all.
 
 ### Fixed
+- **The doctor no longer warns about crashes that have stopped.** A program
+  that crashed three times in three days was a warning for those three days,
+  even after an update had fixed it. Now it is a warning only if it crashed
+  in the last 24 hours and the copy running now started before the last
+  crash; otherwise the doctor says how long it has run without crashing.
 - **"Encrypt system" now installs, and asks for the passphrase once**
   (#59). The installer offered it, but no encrypted installation had ever
   been tested: it failed at the last step (the final check expected the
