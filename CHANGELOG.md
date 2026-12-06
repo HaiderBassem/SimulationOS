@@ -126,6 +126,12 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   instead, on every install since the theme was added. Re-encoded as a
   standard 4:2:0 JPEG; the profile check now refuses images GRUB cannot
   decode. Existing systems get it from `apply-to-system.sh`.
+- **A 15 MB initramfs instead of 140 MB on machines with an NVIDIA GPU**
+  (#39). mkinitcpio's kms hook put nouveau and 101 MiB of its GSP firmware
+  in the initramfs although nouveau is blacklisted and never loads; the boot
+  loader read all of it on every boot. On such machines the initramfs is now
+  built without kms (the integrated GPU's driver loads a moment later, from
+  the root filesystem). `apply-to-system.sh` rebuilds the initramfs once.
 - `simos-doctor` no longer reports a working network as broken when the
   router drops one DNS answer: the lookup is tried twice before saying so.
 - `simos-doctor` no longer tells you to log out to let the NVIDIA GPU power

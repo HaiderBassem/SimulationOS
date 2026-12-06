@@ -58,6 +58,7 @@ SYSTEM_PATHS=(
     usr/lib/simulationos/simos.conf.schema
     usr/share/backgrounds/simulationos
     usr/share/grub/themes/simulationos
+    etc/mkinitcpio.conf.d/20-simulationos-nvidia.conf
     usr/share/pixmaps/simulationos.svg
     usr/share/simulationos/fastfetch
     usr/share/sddm/themes/maldives/theme.conf.user
@@ -132,7 +133,16 @@ system_part() {
     fi
     pacman -S --needed --noconfirm "${pkgs[@]}"
 
+    # The initramfs is rebuilt only when its configuration changed (#39).
+    local initrd_conf=etc/mkinitcpio.conf.d/20-simulationos-nvidia.conf initrd_changed=0
+    cmp -s "$A/$initrd_conf" "/$initrd_conf" || initrd_changed=1
+
     install_files "$bak"
+
+    if [ "$initrd_changed" = 1 ]; then
+        say "Initramfs (its configuration changed)"
+        mkinitcpio -P || echo "   mkinitcpio failed: fix the error above and run  sudo mkinitcpio -P  before restarting" >&2
+    fi
 
     # Superseded by CopyQ, the Waybar Wi-Fi/Bluetooth menus and swaync.
     for p in cliphist network-manager-applet mako thunar thunar-volman thunar-archive-plugin xarchiver tumbler; do
