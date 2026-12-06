@@ -205,6 +205,11 @@ binaries nobody ships, developer-specific paths, dangling systemd symlinks,
 missing Calamares module configs, a `deloop` script that stopped removing the
 archiso initramfs hook, shell syntax errors, and more.
 
+It also runs ShellCheck exactly as CI does: the files listed by
+`scripts/shell-files.sh`, at warning level, with the version CI pins. If
+ShellCheck is not installed, it uses the official image of that version
+through docker, so passing locally means passing in CI.
+
 ### Unit tests
 
 ```bash
