@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SimulationOS safe updates.
 #
-#   simos-update            update the system, safely (opens in a terminal from the bar)
+#   simos-update            update the system and the firmware, safely (opens in a
+#                           terminal from the bar)
 #   simos-update check      number of waiting updates
 #   simos-update waybar     JSON for the bar (hidden when up to date)
 #   simos-update undo       put back the package versions from before an update
@@ -11,6 +12,10 @@
 # stops if a kernel would update without its NVIDIA driver (no graphics on
 # NVIDIA after the reboot). Afterwards it tells you when a restart is needed
 # and trims the package cache to the last 3 versions, which "undo" uses.
+# On a Btrfs install a snapshot of the whole system is taken before the
+# packages change (snap-pac); it names that snapshot, so going back is one
+# command. Then firmware (BIOS/UEFI, SSD, docks... from the LVFS, through
+# fwupd), each update only after you say yes.
 #
 # "undo" works on any filesystem (no Btrfs snapshots needed): it reads
 # /var/log/pacman.log and reinstalls the previous versions from the cache.
@@ -58,6 +63,44 @@ last_upgrade_date() {
 
 refresh_bar() { simos_waybar_refresh 13; }
 
+# The newest "pre" snapshot (taken by snap-pac before a pacman transaction),
+# or nothing on a system without snapshots. Members of wheel may list them.
+last_pre_snapshot() {
+    [ "$(findmnt -no FSTYPE /.snapshots 2>/dev/null)" = btrfs ] || return 0
+    snapper --jsonout -c root list 2>/dev/null | python3 -c '
+import json, sys
+try:
+    rows = json.load(sys.stdin)["root"]
+except (ValueError, KeyError):
+    sys.exit(0)
+pre = [r["number"] for r in rows if r.get("type") == "pre"]
+print(max(pre) if pre else "")'
+}
+
+# Firmware through fwupd. The metadata comes from the LVFS (fwupd.org); no
+# data about this machine is sent, and nothing is shared on the local
+# network (passim.service is masked). Each update is shown and asked for.
+firmware() {
+    simos_has fwupdmgr || return 0
+    local out rc a
+    echo; echo "Checking for firmware updates…"
+    # Fails harmlessly when the metadata is already fresh.
+    fwupdmgr refresh >/dev/null 2>&1
+    out="$(fwupdmgr get-updates --no-unreported-check --no-metadata-check --no-remote-check 2>&1)"; rc=$?
+    case $rc in
+        0) ;;
+        2) echo "  ${G}Firmware is up to date${N} (or this machine's makers do not publish it on the LVFS)."; return 0 ;;
+        *) echo "  Could not check the firmware: $(tail -1 <<<"$out")"; return 0 ;;
+    esac
+    printf '%s\n' "$out" | sed 's/^/  /'
+    echo
+    read -rp "Install these firmware updates? Keep the laptop plugged in; some need a restart. [y/N] " a
+    [[ "$a" == [yY]* ]] || { echo "Firmware left as it is."; return 0; }
+    fwupdmgr update --no-unreported-check --no-metadata-check --no-remote-check --no-reboot-check \
+        || { echo "${R}The firmware update did not finish.${N} The device keeps its current firmware."; return 0; }
+    printf '%sFirmware updated.%s If it said a restart is needed, the update is applied during the next one.\n' "$G" "$N"
+}
+
 # ── check / waybar ─────────────────────────────────────────────────────────
 check() {
     local list n
@@ -92,7 +135,7 @@ in_terminal() {
 }
 
 # ── news ───────────────────────────────────────────────────────────────────
-show_news() {  # $1: only after this date; returns 1 when there was news
+show_news() {  # $1: only after this date; succeeds when there was news
     local since="$1" any=1 d t l
     while IFS=$'\t' read -r d t l; do
         [ -n "$d" ] || continue
@@ -117,7 +160,7 @@ update() {
 
     echo; echo "Checking for updates…"
     list="$(pending)"
-    if [ -z "$list" ]; then echo "${G}Everything is up to date.${N}"; check; refresh_bar; return 0; fi
+    if [ -z "$list" ]; then echo "${G}All packages are up to date.${N}"; check; refresh_bar; firmware; return 0; fi
     printf '%s\n' "$list" | sed 's/^/  /'
 
     # A kernel must not update without its prebuilt NVIDIA module (they are
@@ -134,15 +177,25 @@ update() {
     fi
 
     echo
+    local before_snap; before_snap="$(last_pre_snapshot)"
     sudo pacman -Syu || { echo "${R}The update did not finish.${N} Nothing else was changed."; exit 1; }
+    local snap; snap="$(last_pre_snapshot)"
+    [ "$snap" = "$before_snap" ] && snap=""
     # Keep 3 versions of each package: enough for "simos-update undo".
     simos_has paccache && sudo paccache -qrk3
     check; refresh_bar
+    firmware
+    if [ -n "$snap" ]; then
+        printf '\n%sSnapshot %s%s holds the system from before this update. If something broke:\n    simos snapshots restore %s\n' \
+            "$B" "$snap" "$N" "$snap"
+    else
+        printf '\nIf something broke, "simos-update undo" puts the old package versions back.\n'
+    fi
     if reboot_needed; then
         printf '\n%sThe kernel was updated: restart to finish.%s\n' "$Y$B" "$N"
         simos_notify -i system-reboot "Restart to finish the update" "The new kernel is used after a restart."
     else
-        printf '\n%sDone.%s If something broke, "simos-update undo" puts the old versions back.\n' "$G$B" "$N"
+        printf '\n%sDone.%s\n' "$G$B" "$N"
     fi
 }
 
@@ -184,7 +237,11 @@ undo() {
     local tx sel start end d what files=() missing=() f
     mapfile -t tx < <(transactions | head -10)
     [ ${#tx[@]} -gt 0 ] || { echo "No updates to undo in $LOG."; return 1; }
-    printf '%sUndo an update%s: puts back the versions from before it.\n\n' "$B" "$N"
+    printf '%sUndo an update%s: puts back the versions from before it.\n' "$B" "$N"
+    if [ "$(findmnt -no FSTYPE /.snapshots 2>/dev/null)" = btrfs ]; then
+        printf 'This system also has snapshots: "simos snapshots" goes back to the whole\nsystem (settings in /etc and the kernel too) from before an update.\n'
+    fi
+    echo
     for i in "${!tx[@]}"; do
         IFS=$'\t' read -r _ _ d what <<<"${tx[$i]}"
         printf '  %s%d)%s %s   %s\n' "$B" $((i + 1)) "$N" "$d" "$what"
