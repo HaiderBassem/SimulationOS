@@ -1,0 +1,15 @@
+# Inside the initramfs only (installed by the simulationos-snapshot-overlay
+# mkinitcpio hook): before the system starts from /sysroot, put a writable
+# layer in RAM over it if it is a read-only snapshot.
+[Unit]
+Description=Writable layer over a read-only snapshot
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+Requires=sysroot.mount
+After=sysroot.mount
+Before=initrd-root-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/simulationos/snapshot-overlay

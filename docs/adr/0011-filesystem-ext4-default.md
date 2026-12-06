@@ -1,6 +1,8 @@
 # ADR 0011 - ext4 is the default filesystem
 
-**Status:** provisional · 2026-09-28
+**Status:** superseded for new installs by [ADR 0023](0023-system-snapshots.md) · 2026-12-06
+(ext4 stays supported and one click away in the installer; existing ext4
+installs are never converted)
 
 ## Context
 Btrfs is fashionable for snapshot-based rollback. Snapshots alone are not a

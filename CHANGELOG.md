@@ -23,6 +23,16 @@ its GitHub Release. Format: [Keep a Changelog](https://keepachangelog.com).
   queries on the local network (it announces no hardware details and shares
   no printers or files). Ghostscript is included because printers that only
   accept raster need it. `apply-to-system.sh` installs and enables it.
+- **Go back in time** (Btrfs installs, now the installer's default):
+  SimulationOS keeps snapshots of the system, before and after every update
+  and of the fresh install, plus any you take (`simos snapshots create`).
+  `simos snapshots restore N` makes one the system from the next restart;
+  when the system no longer starts, pick a snapshot in the boot menu.
+  Your files in `/home` are never rolled back, and the system as it was is
+  kept. The installer test now breaks an installed system, goes back, and
+  checks the damage is gone and `/home` intact. ext4 stays available and
+  existing installs are not converted. Snapshots are not a backup: they are
+  on the same disk.
 - **Super+Shift+B** (or the keyboard's browser key) opens the web browser:
   your default, Firefox to start with. Before, the only way to start it
   was to type its name in Search.

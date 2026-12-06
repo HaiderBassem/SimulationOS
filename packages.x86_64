@@ -263,6 +263,13 @@ gparted
 inxi
 arch-install-scripts
 grub
+# System snapshots on Btrfs installs (ADR 0023): Snapper, a snapshot before
+# and after every pacman transaction, and GRUB entries to boot one. Removed
+# again by the installer on ext4 (calamares/scripts/simulationos-snapshots).
+snapper
+snap-pac
+grub-btrfs
+inotify-tools
 efibootmgr
 os-prober
 syslinux

@@ -32,6 +32,11 @@ DEST="${SIMOS_DEST:-}"     # empty: the real system
 SKIP_PKGS=" cachyos-calamares gparted mkinitcpio-archiso livecd-sounds syslinux memtest86+ memtest86+-efi
             arch-install-scripts brltty espeakup hyperv open-vm-tools qemu-guest-agent virtualbox-guest-utils-nox
             linux-cachyos-nvidia-open nvidia-utils nvidia-prime intel-media-driver "
+# Snapshots need the Btrfs layout the installer makes (docs/adr/0023); an
+# existing system is never converted, so elsewhere they would do nothing.
+if [ "$(findmnt -no FSTYPE /.snapshots 2>/dev/null)" != btrfs ]; then
+    SKIP_PKGS+=" snapper snap-pac grub-btrfs inotify-tools "
+fi
 
 # Paths copied verbatim from airootfs/ (directories recursively). Everything
 # live-only (autologin, sudoers, polkit, archiso, installer) is left out.

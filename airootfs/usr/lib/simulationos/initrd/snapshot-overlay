@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs in the initramfs (simos-snapshot-overlay.service). If /sysroot is a
+# read-only Btrfs snapshot, mount a RAM layer over it: the system starts and
+# can write, changes vanish at power-off, the snapshot stays as it was.
+# /home, /var/log and the other subvolumes mount normally from fstab, so
+# your files stay writable and real. Anything else: do nothing.
+[ "$(btrfs property get /sysroot ro 2>/dev/null)" = "ro=true" ] || exit 0
+
+rw=/run/simos-snapshot
+mkdir -p "$rw"
+mount -t tmpfs -o mode=0755 simos-snapshot "$rw" || exit 1
+mkdir -p "$rw/upper" "$rw/work"
+# Which snapshot this is, for the desktop ("you are running snapshot N").
+btrfs subvolume show /sysroot 2>/dev/null | head -1 > "$rw/subvolume"
+mount -t overlay -o "lowerdir=/sysroot,upperdir=$rw/upper,workdir=$rw/work" simos-snapshot-root /sysroot

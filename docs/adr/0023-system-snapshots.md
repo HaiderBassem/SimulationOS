@@ -1,7 +1,7 @@
 # ADR 0023 - System snapshots with Snapper on Btrfs
 
-**Status:** open · 2026-12-05 · needs the maintainer's approval before the
-installer changes (it affects user data and bootability)
+**Status:** accepted · 2026-12-06 (maintainer's approval) · supersedes the
+provisional ADR 0011 for new installs
 
 ## Problem
 An update or a change can leave the system broken. Today `simos-update undo`
@@ -27,11 +27,12 @@ from the boot menu. See [research §3](../research/desktop-features.md#3-system-
 | Timeshift (rsync mode) on ext4 | works on the current filesystem, but copies files (slow, large, not atomic) |
 | Our own snapshot engine | no: duplicates mature tools |
 
-## Proposed decision
-- New installs: Btrfs with subvolumes `@` (root), `@home`, `@log`, `@pkg`
-  (package cache, excluded) and `@snapshots`; Snapper config for `/` only;
-  snap-pac and grub-btrfs installed and enabled; retention 10 pre/post
-  pairs and 5 manual snapshots by default.
+## Decision
+- New installs: Btrfs with subvolumes `@` (root), `@home`, `@snapshots`,
+  `@log`, `@cache` (package cache, excluded) and `@tmp`; Snapper config for
+  `/` only; snap-pac and grub-btrfs installed and enabled; number cleanup
+  keeps the last 20 snapshots (about 10 pre/post pairs); manual snapshots
+  and the first one ("Fresh install") are never cleaned up.
 - SimulationOS adds the experience on top: the history view, plain
   descriptions, storage use, restore with a clear confirmation, and the
   CI test (install → snapshot → break → boot the snapshot → roll back).
@@ -40,6 +41,20 @@ from the boot menu. See [research §3](../research/desktop-features.md#3-system-
   Existing ext4 installs are never converted.
 - The installer offers ext4 explicitly; the default switches to Btrfs only
   once the CI restore test passes.
+
+## Implementation
+| Piece | Where |
+|---|---|
+| Subvolumes, mount options (`compress=zstd:1`) | `calamares/modules/mount.conf` |
+| Snapper config written as a file, not `create-config` (which would nest `.snapshots` in `@` and lose every snapshot on restore); first snapshot after GRUB, so it holds `grub.cfg`; ext4: the packages are removed | `calamares/scripts/simulationos-snapshots` |
+| Booting a read-only snapshot: grub-btrfs's own overlay hook is busybox-only, and SimulationOS uses the systemd initramfs, where it never runs. A systemd initrd unit puts a tmpfs overlay on `/sysroot` instead | `/usr/lib/initcpio/install/simulationos-snapshot-overlay`, `/usr/lib/simulationos/initrd/` |
+| Restore: `@` renamed to `@replaced-DATE`, a writable snapshot of N becomes `@`; GRUB and fstab find root by the name. Undoes itself if the copy fails | `/usr/lib/simulationos/snapshot-restore`, behind `simos-admin snapshot-restore N` (polkit `auth_admin`, every time) |
+| What a person sees | `simos snapshots` (`simos/snapshots.py`) |
+| The test the default depends on | `scripts/install-test.py`: "Snapshots" (layout, config, first snapshot, GRUB menu, initrd unit) and "Snapshot restore" (break, restore, reboot: damage gone, `/home` intact, old system kept) |
+
+Not done yet: a Settings page for the list and restore; booting a snapshot
+from the GRUB menu is not yet driven by the automated test (the menu is
+generated and checked; the overlay unit is in the image).
 
 ## Consequences
 - Supersedes the provisional part of ADR 0011 once implemented.

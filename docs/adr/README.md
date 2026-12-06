@@ -18,7 +18,7 @@ Status values: `accepted` · `provisional` (right for now, revisit later) ·
 | [0008](0008-calamares-offline.md) | Calamares, offline unpackfs, own config dir | accepted |
 | [0009](0009-grub-for-installed-system.md) | GRUB on the installed system | provisional |
 | [0010](0010-skel-as-config-source.md) | `/etc/skel` is the single dotfile source | accepted |
-| [0011](0011-filesystem-ext4-default.md) | ext4 default; Btrfs only with a full rollback lifecycle | provisional |
+| [0011](0011-filesystem-ext4-default.md) | ext4 default; Btrfs only with a full rollback lifecycle | superseded by 0023 |
 | [0012](0012-no-custom-kernel-yet.md) | No SimulationOS kernel fork | accepted |
 | [0013](0013-profiles-as-metapackages.md) | Capability profiles as meta-packages | open |
 | [0014](0014-nftables-firewall.md) | nftables default policy | open |
@@ -30,4 +30,4 @@ Status values: `accepted` · `provisional` (right for now, revisit later) ·
 | [0020](0020-notification-center.md) | A notification center instead of popups only | accepted |
 | [0021](0021-settings-app.md) | A Settings app over `simos.conf` | accepted |
 | [0022](0022-simulation-core.md) | Simulation Core: a shared library and one command, not a daemon | accepted |
-| [0023](0023-system-snapshots.md) | System snapshots with Snapper on Btrfs | open |
+| [0023](0023-system-snapshots.md) | System snapshots with Snapper on Btrfs | accepted |
