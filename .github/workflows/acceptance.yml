@@ -98,9 +98,17 @@ jobs:
         run: sudo ./scripts/deloop-test.sh
 
   install:
-    name: Install and boot (UEFI, GPT, Btrfs, GRUB)
+    name: Install and boot (UEFI, GPT, Btrfs, GRUB${{ matrix.encrypt == '1' && ', encrypted' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # "1": tick "Encrypt system" and unlock at boot (#59). The installer
+        # offers it, so CI installs and boots it.
+        encrypt: ["0", "1"]
+    env:
+      SIMOS_TEST_ENCRYPT: ${{ matrix.encrypt }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -125,13 +133,14 @@ jobs:
         if: always()
         run: |
           if [ -f out/install-test/summary.md ]; then
-            { echo "### Installation acceptance"; cat out/install-test/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+            title="Installation acceptance"; [ "$SIMOS_TEST_ENCRYPT" = 1 ] && title="$title, encrypted"
+            { echo "### $title"; cat out/install-test/summary.md; } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload installation evidence (screenshots, logs, matrix)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: installation-test-${{ github.sha }}
+          name: installation-test-${{ matrix.encrypt == '1' && 'encrypted-' || '' }}${{ github.sha }}
           path: |
             out/install-test/
             !out/install-test/*.qcow2

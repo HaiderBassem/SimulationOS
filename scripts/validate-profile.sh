@@ -749,6 +749,7 @@ else
         'removeuser:shellprocess@deloop' \
         'shellprocess@deloop:initcpiocfg' \
         'initcpiocfg:initcpio' \
+        'luksbootkeyfile:initcpiocfg' \
         'shellprocess@deloop:users' \
         'removeuser:users' \
         'fstab:initcpio' \

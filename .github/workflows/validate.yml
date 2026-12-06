@@ -192,14 +192,34 @@ jobs:
           import re
           p = "airootfs/usr/share/simulationos/calamares/settings.conf"
           s = open(p).read()
-          s = s.replace("  - shellprocess@deloop\n  - initcpiocfg\n  - initcpio\n",
-                        "  - initcpiocfg\n  - initcpio\n  - shellprocess@deloop\n")
+          # Move deloop to just after initcpio, whatever lies between them.
+          assert s.count("  - shellprocess@deloop\n") == 1 and s.count("  - initcpio\n") == 1, \
+              "settings.conf changed shape: update this injection"
+          s = s.replace("  - shellprocess@deloop\n", "", 1)
+          s = s.replace("  - initcpio\n", "  - initcpio\n  - shellprocess@deloop\n", 1)
           open(p, "w").write(s)
           PY
           if ./scripts/validate-profile.sh >/dev/null 2>&1; then
             echo "::error::validator did NOT catch initramfs-before-deloop ordering"; exit 1
           fi
           echo "validator correctly rejected initramfs generation before de-living"
+
+          # The LUKS key file must exist before initcpiocfg lists it, or an
+          # encrypted install asks for the passphrase twice (#59).
+          git checkout -q -- .
+          python3 - <<'PY'
+          p = "airootfs/usr/share/simulationos/calamares/settings.conf"
+          s = open(p).read()
+          assert s.count("  - luksbootkeyfile\n") == 1 and s.count("  - initcpio\n") == 1, \
+              "settings.conf changed shape: update this injection"
+          s = s.replace("  - luksbootkeyfile\n", "", 1)
+          s = s.replace("  - initcpio\n", "  - initcpio\n  - luksbootkeyfile\n", 1)
+          open(p, "w").write(s)
+          PY
+          if ./scripts/validate-profile.sh >/dev/null 2>&1; then
+            echo "::error::validator did NOT catch luksbootkeyfile after initcpiocfg"; exit 1
+          fi
+          echo "validator correctly rejected the LUKS key file arriving after the initramfs configuration"
 
           # A legacy hyprland.conf means config errors on every login.
           git checkout -q -- .

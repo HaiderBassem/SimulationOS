@@ -151,10 +151,11 @@ Every release ships with:
   was built by this repository's pipeline from the tagged commit;
 - reproducible builds: the version and every timestamp come from the tag.
 
-**Known limitations:** no Secure Boot yet; the installed system uses ext4
-and GRUB; disk encryption is not yet tested end to end
-([#59](https://github.com/HaiderBassem/SimulationOS/issues/59)), so do not
-rely on it. The [roadmap](https://github.com/users/HaiderBassem/projects/4)
+**Known limitations:** no Secure Boot yet; GRUB is the only boot loader.
+Disk encryption (*Erase disk* → *Encrypt system*) is installed and booted in
+a virtual machine on every CI run, but not yet tested on real hardware, nor
+with *Install alongside* or manual partitioning
+([#59](https://github.com/HaiderBassem/SimulationOS/issues/59)). The [roadmap](https://github.com/users/HaiderBassem/projects/4)
 tracks these and more.
 
 ## Help and community
