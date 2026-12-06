@@ -212,6 +212,19 @@ bluez
 bluez-utils
 blueman
 
+## --------------------------------------------------------------------- printing
+# Driverless: network printers (IPP Everywhere, AirPrint) and USB printers that
+# speak IPP-over-USB (ipp-usb) appear by themselves through Avahi, no drivers.
+# cups.socket starts the scheduler on demand; avahi-daemon is enabled
+# (airootfs/etc/systemd/system). ghostscript is not optional: printers that
+# only take raster (PWG/URF) get PDF converted by gstoraster, which fails
+# without it (tested with ippeveprinter -f image/pwg-raster).
+cups
+ghostscript
+ipp-usb
+avahi
+system-config-printer
+
 ## ------------------------------------------------------- filesystems & storage
 btrfs-progs
 e2fsprogs

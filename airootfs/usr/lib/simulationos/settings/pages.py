@@ -340,6 +340,9 @@ PAGES = [
                    keywords="doctor diagnose",
                    action=lambda: spawn("kitty", "--class", "simos-doctor", "--title", "SimulationOS doctor",
                                         "-e", "bash", "-c", 'simos-doctor; echo; read -rsn1 -p "Press any key to close"')),
+            Button("Printers", "Printers on your network and over USB appear by themselves; "
+                               "add others, see and cancel print jobs here", label="Open",
+                   keywords="print printer cups scanner queue", action=lambda: spawn("system-config-printer")),
             Button("Updates", "Safe update with Arch news and undo", label="Update",
                    keywords="upgrade pacman", action=lambda: spawn("simos-update")),
             Button("Welcome & setup", "The first-login setup, again", label="Start",
