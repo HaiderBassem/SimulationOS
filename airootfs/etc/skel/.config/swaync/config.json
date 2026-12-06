@@ -38,6 +38,7 @@
   "widgets": ["buttons-grid", "volume", "backlight", "mpris", "title", "dnd", "notifications"],
 
   "widget-config": {
+    "notifications": { "vexpand": true },
     "title": { "text": "Notifications", "clear-all-button": true, "button-text": "Clear all" },
     "dnd": { "text": "Do Not Disturb" },
     "mpris": { "show-album-art": "when-available", "autohide": true },
